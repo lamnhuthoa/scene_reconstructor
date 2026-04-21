@@ -1,4 +1,4 @@
-# 2D-to-3D Gaussian Splatting Web App
+# Scene Reconstructor with Gaussian Splatting
 
 Train and inspect a 3D Gaussian scene from overlapping images using NVIDIA 3DGRUT, with full job management from browser upload to interactive visualization.
 
