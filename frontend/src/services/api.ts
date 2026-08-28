@@ -8,7 +8,8 @@ import {
   ViserStatus,
 } from '../types'
 
-const API_BASE = '/api'
+const BACKEND = import.meta.env.VITE_API_URL ?? ''
+const API_BASE = `${BACKEND}/api`
 
 export async function uploadImage(file: File): Promise<JobResponse> {
   return uploadImages([file], 30000)
@@ -77,7 +78,7 @@ export function getDownloadUrl(jobId: string, format: ExportFormat): string {
 }
 
 export async function checkHealth(): Promise<HealthResponse> {
-  const response = await fetch('/health', { cache: 'no-store' })
+  const response = await fetch(`${BACKEND}/health`, { cache: 'no-store' })
 
   if (!response.ok) {
     throw new Error(`Health check failed (${response.status})`)
@@ -87,10 +88,11 @@ export async function checkHealth(): Promise<HealthResponse> {
 }
 
 export function getModelUrl(filePath: string): string {
-  if (filePath.startsWith('/')) {
+  if (filePath.startsWith('http')) {
     return filePath
   }
-  return `/${filePath}`
+  const path = filePath.startsWith('/') ? filePath : `/${filePath}`
+  return `${BACKEND}${path}`
 }
 
 export async function listJobs(): Promise<JobListResponse> {

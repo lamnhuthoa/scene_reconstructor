@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -56,9 +57,15 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+_origins_env = os.environ.get(
+    "ALLOWED_ORIGINS",
+    "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173",
+)
+ALLOWED_ORIGINS = [o.strip() for o in _origins_env.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
