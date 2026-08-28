@@ -432,7 +432,7 @@ export default function ViewerPage() {
     let active = true
     async function fetchLossCurve() {
       try {
-        const response = await fetch(getModelUrl(value))
+        const response = await fetch(getModelUrl(value as string))
         if (!response.ok) return
         const payload = (await response.json()) as LossCurve
         if (!active) return
