@@ -106,7 +106,16 @@ def _drop_specks(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
     _, labels = connected_components(graph, directed=False)
     piece = labels[faces[:, 0]]
     counts = np.bincount(piece)
-    return faces[counts[piece] >= max(24, counts.max() * 0.002)]
+    enough = min(counts.max(), max(24, counts.max() * 0.002))
+    return faces[counts[piece] >= enough]
+
+
+def _corner_normals(points, faces, flat) -> np.ndarray:
+    """Average the unscaled face normals ``flat`` around each corner."""
+    normals = np.zeros_like(points)
+    for corner in range(3):
+        np.add.at(normals, faces[:, corner], flat)
+    return normals / (np.linalg.norm(normals, axis=1, keepdims=True) + 1e-12)
 
 
 def _rotation_between(source: np.ndarray, target: np.ndarray) -> np.ndarray:
@@ -179,14 +188,14 @@ def _paint(places: np.ndarray, splats: dict, voxel: float) -> np.ndarray:
     return colors
 
 
-def _bake_texture(points, faces, uvs, splats, voxel, size) -> bytes:
-    """Paint the texture and return it as a JPEG."""
+def _bake_texture(points, faces, uvs, size, paint) -> bytes:
+    """Colour each texel with ``paint(places)`` and return the image as a JPEG."""
     from PIL import Image
     from scipy import ndimage
 
     places, covered = _texel_positions(points, faces, uvs, size)
     image = np.zeros((size * size, 3), np.float32)
-    image[covered] = _paint(places[covered], splats, voxel)
+    image[covered] = paint(places[covered])
     image = image.reshape(size, size, 3)
     # Spread colours past the seams, or the background would show through.
     nearest = ndimage.distance_transform_edt(
@@ -326,15 +335,14 @@ def splat_to_glb(
     ], 1)
     if (flat * inward).sum() > 0:  # faces must look away from the solid
         faces, flat = faces[:, ::-1], -flat
-    normals = np.zeros_like(points)
-    for corner in range(3):
-        np.add.at(normals, faces[:, corner], flat)
-    normals /= np.linalg.norm(normals, axis=1, keepdims=True) + 1e-12
+    normals = _corner_normals(points, faces, flat)
 
     source, faces, uvs = unwrap(points, faces, texture_size)
     points, normals = points[source], normals[source]
     splats["axes"] = rotations(splats["turn"])
-    texture = _bake_texture(points, faces, uvs, splats, voxel, texture_size)
+    texture = _bake_texture(
+        points, faces, uvs, texture_size, lambda places: _paint(places, splats, voxel)
+    )
 
     if up is not None:
         turn = _rotation_between(np.asarray(up, float), np.array([0.0, 1.0, 0.0]))
@@ -342,4 +350,50 @@ def splat_to_glb(
     target.parent.mkdir(parents=True, exist_ok=True)
     _write_glb(target, points, normals, uvs, faces, texture)
     logger.info("Wrote %s: %d triangles", target, len(faces))
+    return len(faces)
+
+
+def finish_triposr(source: Path, target: Path, detail: Detail = Detail.BALANCED) -> int:
+    """Clean up, reduce and paint a TripoSR model; return its triangle count.
+
+    TripoSR stores a colour per corner and no material. glTF then assumes bare
+    metal, which looks almost black, and fewer corners would mean blurrier
+    colours. A texture that needs no light solves both.
+    """
+    import fast_simplification
+    import trimesh
+    from scipy.spatial import cKDTree
+
+    try:
+        mesh = trimesh.load(source, file_type="glb", force="mesh", process=False)
+        colors = np.asarray(mesh.visual.vertex_colors, np.float32)[:, :3] / 255
+        # Its model stands on Z and looks along X. glTF wants Y and Z.
+        original = np.asarray(mesh.vertices, np.float32)[:, [1, 2, 0]]
+        faces = _drop_specks(original, np.asarray(mesh.faces, np.int64))
+    except Exception as exc:  # noqa: BLE001 - many ways to be malformed
+        raise PipelineError("TripoSR wrote a model that cannot be read.") from exc
+
+    points, size = original, TEXTURE_SIZE[detail]
+    if len(faces) > TRIANGLES[detail]:
+        points, faces = fast_simplification.simplify(
+            points, faces.astype(np.int32), target_count=TRIANGLES[detail]
+        )
+    used, faces = np.unique(faces, return_inverse=True)
+    points, faces = points[used], faces.reshape(-1, 3)
+    corners = points[faces]
+    flat = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normals = _corner_normals(points, faces, flat)
+    index, faces, uvs = unwrap(points, faces, size)
+    points, normals = points[index], normals[index]
+
+    tree = cKDTree(original)
+
+    def paint(places: np.ndarray) -> np.ndarray:
+        distance, near = tree.query(places, k=4, workers=-1)
+        weight = 1 / (distance**2 + 1e-10)
+        return np.einsum("nk,nkc->nc", weight, colors[near]) / weight.sum(1, keepdims=True)
+
+    texture = _bake_texture(points, faces, uvs, size, paint)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _write_glb(target, points, normals, uvs, faces, texture)
     return len(faces)

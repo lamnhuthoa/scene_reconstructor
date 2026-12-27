@@ -20,17 +20,13 @@ from ..domain.ports import Report
 from . import artifacts as files
 from .colmap_model import estimate_up, read_views
 from .cutout import cut_out
-from .glb import copy_glb, reduce_glb
-from .mesh import splat_to_glb
+from .glb import copy_glb
+from .mesh import finish_triposr, splat_to_glb
 from .photos import normalize_photos, prepare_photo
 from .toolbox import Toolbox
 from .trainers import find_exported_ply
 
 logger = logging.getLogger(__name__)
-
-# TripoSR exports Z-up. This is the turn its own demo applies: -90 degrees
-# around X, then 90 around Y, as a quaternion (x, y, z, w).
-_UPRIGHT = {PhotoModel.TRIPOSR: (-0.5, 0.5, 0.5, 0.5)}
 
 
 @dataclass(frozen=True)
@@ -133,9 +129,10 @@ class Builder:
         triangles = TRIANGLES[options.detail]
         built = await self._tools.model_builder(options.engine).build(prepared, work, triangles)
         if options.engine == PhotoModel.TRIPOSR:
-            await self._optional("Reducing triangles", asyncio.to_thread(reduce_glb, built, triangles))
-        turn = _UPRIGHT.get(PhotoModel(options.engine))
-        await asyncio.to_thread(copy_glb, built, output / files.MODEL, turn)
+            report("training", "Painting the model...")
+            await asyncio.to_thread(finish_triposr, built, output / files.MODEL, options.detail)
+        else:
+            await asyncio.to_thread(copy_glb, built, output / files.MODEL)
         return BuildResult(self._tools.device or "cpu", "glb")
 
 

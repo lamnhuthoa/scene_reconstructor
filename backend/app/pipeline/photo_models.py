@@ -14,7 +14,7 @@ from typing import Optional
 from ..domain.engine import NAMES, PhotoModel
 from ..domain.errors import PipelineError
 from .process import ProcessRunner
-from .toolchain import venv_python
+from .toolchain import TRIPOSR_SCRIPT, venv_python
 
 FOLDERS = {
     PhotoModel.TRIPOSR: "triposr",
@@ -50,7 +50,8 @@ def build_command(
             "--output-path", str(output),
             "--faces", str(triangles),
         ], output
-    command = [python, "run.py", str(photo), "--output-dir", str(work)]
+    script = str(TRIPOSR_SCRIPT) if model == PhotoModel.TRIPOSR else "run.py"
+    command = [python, script, str(photo), "--output-dir", str(work)]
     if model == PhotoModel.TRIPOSR:
         command += ["--model-save-format", "glb"]
     else:

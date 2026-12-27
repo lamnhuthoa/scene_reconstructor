@@ -12,8 +12,7 @@ from app.pipeline.artifacts import nearest_viewer_axis
 from app.pipeline.builder import make_model
 from app.pipeline.colmap_model import estimate_up, read_views
 from app.pipeline.cutout import cut_out
-from app.pipeline.glb import reduce_glb
-from app.pipeline.mesh import splat_to_glb
+from app.pipeline.mesh import finish_triposr, splat_to_glb
 from app.pipeline.unwrap import grid_layout, unwrap
 
 
@@ -95,14 +94,27 @@ def test_point_clouds_are_refused(tmp_path):
         splat_to_glb(tmp_path / "a.ply", tmp_path / "a.glb")
 
 
-def test_photo_models_can_be_thinned_out(tmp_path):
+def test_triposr_models_are_reduced_painted_and_face_the_viewer(tmp_path, monkeypatch):
+    # As TripoSR writes them: Z is up, X is the front, and colours have no material.
     mesh = trimesh.creation.icosphere(subdivisions=5)
-    mesh.visual.vertex_colors = np.tile([200, 30, 30, 255], (len(mesh.vertices), 1))
-    mesh.export(tmp_path / "a.glb")
-    reduce_glb(tmp_path / "a.glb", 2000)
-    smaller = trimesh.load(tmp_path / "a.glb", force="mesh")
-    assert 1500 < len(smaller.faces) <= 2000
-    assert (smaller.visual.vertex_colors[:, :3] == [200, 30, 30]).all()
+    mesh.vertices *= [1, 0.5, 2]
+    front = mesh.vertices[:, 0] > 0
+    mesh.visual.vertex_colors = np.where(front[:, None], [200, 30, 30, 255], [30, 30, 200, 255])
+    speck = trimesh.creation.box([0.01] * 3).apply_translation([3, 0, 0])
+    speck.visual.vertex_colors = [0, 255, 0, 255]
+    (mesh + speck).export(tmp_path / "a.glb")
+    monkeypatch.setitem(TRIANGLES, Detail.LIGHT, 2000)
+
+    count = finish_triposr(tmp_path / "a.glb", tmp_path / "b.glb", Detail.LIGHT)
+
+    assert 1500 < count <= 2000
+    done = trimesh.load(tmp_path / "b.glb", force="mesh")
+    assert np.allclose(done.extents, [1, 4, 2], atol=0.05)  # turned, and no speck
+    colors = done.visual.to_color().vertex_colors[:, :3].astype(int)
+    assert np.abs(colors[done.vertices[:, 2] > 0.2] - [200, 30, 30]).max() < 25
+    assert np.abs(colors[done.vertices[:, 2] < -0.2] - [30, 30, 200]).max() < 25
+    assert done.volume > 0
+    assert b"KHR_materials_unlit" in (tmp_path / "b.glb").read_bytes()
 
 
 def test_simple_texture_layout_does_not_overlap():

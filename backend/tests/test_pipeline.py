@@ -6,7 +6,6 @@ would. They show that the steps connect; they say nothing about quality.
 
 import asyncio
 import json
-import struct
 import threading
 import time
 from pathlib import Path
@@ -23,6 +22,7 @@ from app.pipeline import toolchain
 from app.pipeline.builder import Builder
 from app.pipeline.cameras import extraction_command, matching_command
 from app.pipeline.glb import copy_glb
+from app.pipeline.mesh import finish_triposr
 from app.pipeline.photo_models import build_command
 from app.pipeline.photos import normalize_photos
 from app.pipeline.process import ProcessRunner
@@ -194,8 +194,8 @@ def test_cancel_stops_a_running_program(program, tmp_path):
 
 
 def test_failed_program_is_an_error(program, tmp_path):
-    broken = program(tmp_path, "broken", "raise SystemExit(3)")
-    with pytest.raises(PipelineError, match="exit code 3"):
+    broken = program(tmp_path, "broken", "print('CUDA out of memory')\nraise SystemExit(3)")
+    with pytest.raises(PipelineError, match="exit code 3.\nCUDA out of memory"):
         asyncio.run(ProcessRunner().run([broken], "Step"))
 
 
@@ -217,23 +217,13 @@ def test_mixed_orientations_are_turned_not_stretched(tmp_path):
 # ----------------------------------------------------------------------
 
 
-def glb(document: dict) -> bytes:
-    chunk = json.dumps(document).encode()
-    chunk += b" " * (-len(chunk) % 4)
-    binary = struct.pack("<II", 4, 0x004E4942) + b"data"
-    total = 20 + len(chunk) + len(binary)
-    return struct.pack("<4sIIII", b"glTF", 2, total, len(chunk), 0x4E4F534A) + chunk + binary
-
-
-SAMPLE = glb(
-    {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "m"}]}
-)
+SAMPLE = trimesh.creation.box().export(file_type="glb")
 
 FAKE_MODEL = f'''
 import pathlib, sys
 from PIL import Image
 args = sys.argv[1:]
-assert args[0] == "run.py"
+assert args[0].endswith("run_triposr.py")
 photo = Image.open(args[1])
 assert photo.format == "PNG" and photo.size == (24, 32), photo.size
 out = pathlib.Path(args[args.index("--output-dir") + 1]) / "0"
@@ -285,25 +275,14 @@ def test_exactly_one_photo_is_needed(local, ready, photo):
     assert upload(1, "3dgrt") == 400
 
 
-def test_rotation_is_stored_in_the_file(tmp_path):
-    source, target = tmp_path / "a.glb", tmp_path / "b.glb"
-    source.write_bytes(SAMPLE)
-    copy_glb(source, target, (0, 0, 0, 1))
-    data = target.read_bytes()
-    assert struct.unpack_from("<I", data, 8)[0] == len(data)
-    length = struct.unpack_from("<I", data, 12)[0]
-    document = json.loads(data[20 : 20 + length])
-    assert document["scenes"] == [{"nodes": [1]}]
-    assert document["nodes"][1] == {"rotation": [0, 0, 0, 1], "children": [0]}
-    assert data.endswith(b"data")
-
-
 @pytest.mark.parametrize("content", [b"", b"<html>", SAMPLE[:30]])
 def test_broken_model_files_are_reported(tmp_path, content):
     source = tmp_path / "a.glb"
     source.write_bytes(content)
     with pytest.raises(PipelineError):
-        copy_glb(source, tmp_path / "b.glb", (0, 0, 0, 1))
+        copy_glb(source, tmp_path / "b.glb")
+    with pytest.raises(PipelineError):
+        finish_triposr(source, tmp_path / "b.glb")
 
 
 def test_photo_model_commands_ask_for_the_triangle_count(tmp_path):

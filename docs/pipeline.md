@@ -19,7 +19,7 @@
 
 ## One photo to a model
 
-The photo is turned upright, its metadata is dropped, and the chosen model runs in its own environment. TripoSR writes Z-up files, so the app turns them. The hidden sides are a guess. For a true copy of something you can walk around, use many photos.
+The photo is turned upright, its metadata is dropped, and the chosen model runs in its own environment. The app turns TripoSR models to stand on Y and face Z, removes floating specks, reduces the triangles and moves the colours into an unlit texture. The hidden sides are a guess. For a true copy of something you can walk around, use many photos.
 
 ## Which tools, and why
 
@@ -38,4 +38,4 @@ Checked in December 2026 against each project's repository.
 | [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) | MIT, asks for at least 24 GB of GPU memory | Not added |
 | [Hunyuan3D 2.1](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1) | 29 GB for shape and texture. Custom licence | Not added |
 
-The numbers are the projects' own. None of the optional engines has been run on real photos in this repository yet, so compare them on your own captures.
+The numbers are the projects' own. TripoSR has been run here on two real photos: one to two minutes each on four CPU cores without a GPU. The front was recognisable, while fine details were soft and the hidden sides were guessed. The trainers and the other photo models have not been run on real photos in this repository yet, so compare them on your own captures.

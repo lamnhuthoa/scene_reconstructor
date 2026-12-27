@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Callable, Optional, Sequence, Union
 
@@ -79,16 +80,21 @@ class ProcessRunner:
             step,
             command if isinstance(command, str) else " ".join(command),
         )
+        last_lines: deque[str] = deque(maxlen=3)
         try:
-            code = await asyncio.to_thread(self._stream, command, step, cwd, env, on_line)
+            code = await asyncio.to_thread(
+                self._stream, command, step, cwd, env, on_line, last_lines
+            )
         except JobCancelledError:
             raise
         except Exception as exc:
             raise PipelineError(f"{step} failed: {exc}") from exc
         if code != 0:
-            raise PipelineError(f"{step} failed with exit code {code}")
+            # The last lines nearly always name the cause.
+            said = "\n".join(last_lines)
+            raise PipelineError(f"{step} failed with exit code {code}.\n{said}".strip())
 
-    def _stream(self, command, step, cwd, env, on_line) -> int:
+    def _stream(self, command, step, cwd, env, on_line, last_lines) -> int:
         job_id = current_job_id.get()
         self.check_cancelled()
         process = subprocess.Popen(
@@ -122,6 +128,7 @@ class ProcessRunner:
                     for part in raw.replace("\r", "\n").split("\n")
                     if (line := _ANSI_RE.sub("", part).strip())
                 ]
+                last_lines.extend(lines)
                 handled = [on_line(line) for line in lines] if on_line else []
                 if any(handled):
                     continue

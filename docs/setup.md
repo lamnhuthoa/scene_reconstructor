@@ -60,8 +60,12 @@ cd triposr
 python -m venv .venv
 source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install torch            # pick the build for your CUDA version on pytorch.org
-pip install -r requirements.txt
+pip install -r ../../backend/scripts/triposr-requirements.txt
 ```
+
+For TripoSR, use Python 3.10 to 3.12 and the requirements file of this repository, as shown. The project's own file needs a C++ and CUDA compiler for `torchmcubes`, which the app replaces with scikit-image. The first model takes longer, because it downloads about 2 GB.
+
+For the other two, follow the installation steps on their own pages. They have not been tried in this repository.
 
 | Model | Folder | GPU memory | Result | Licence |
 | --- | --- | --- | --- | --- |
