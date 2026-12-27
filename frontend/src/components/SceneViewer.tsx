@@ -5,10 +5,11 @@ import {
   Bounds,
   cameraPosition,
   FALLBACK_BOUNDS,
+  manifestUp,
   manifestUpAxis,
   nextUpAxis,
   UP_VECTORS,
-  UpAxis,
+  UpChoice,
   Vec3,
 } from '../lib/framing'
 import { SceneManifest } from '../types'
@@ -174,23 +175,24 @@ export default function SceneViewer({
   const canvasRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Stage | null>(null)
   const boundsRef = useRef<Bounds>(FALLBACK_BOUNDS)
+  const exactUpRef = useRef<Vec3>([0, 1, 0])
   const startRef = useRef<{ position: Vec3; target: Vec3 } | null>(null)
 
   const [progress, setProgress] = useState(0)
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [upAxis, setUpAxis] = useState<UpAxis>('+y')
+  const [upAxis, setUpAxis] = useState<UpChoice>('+y')
   const [rotating, setRotating] = useState(false)
   const [guides, setGuides] = useState(false)
   const [background, setBackground] = useState(0)
 
-  const frame = useCallback((axis: UpAxis) => {
+  const frame = useCallback((axis: UpChoice) => {
     const stage = stageRef.current
     if (!stage) return
     const { camera, controls } = stage
     const bounds = boundsRef.current
-    const up = UP_VECTORS[axis]
+    const up = axis === 'auto' ? exactUpRef.current : UP_VECTORS[axis]
     const start = axis === '+y' ? startRef.current : null
 
     camera.up.set(...up)
@@ -269,7 +271,9 @@ export default function SceneViewer({
       const { initialCameraPosition: position, initialCameraLookAt: target } = manifest?.viewer ?? {}
       startRef.current = useManifestCamera && position && target ? { position, target } : null
 
-      const axis = manifestUpAxis(manifest)
+      const exact = manifestUp(manifest)
+      if (exact) exactUpRef.current = exact
+      const axis = exact ? 'auto' : manifestUpAxis(manifest)
       setUpAxis(axis)
       frame(axis)
       observer = new ResizeObserver(resize)

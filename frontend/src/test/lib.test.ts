@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { cameraPosition, FALLBACK_BOUNDS, manifestUpAxis, UP_AXES, UP_VECTORS } from '../lib/framing'
+import { cameraPosition, FALLBACK_BOUNDS, manifestUp, manifestUpAxis, nextUpAxis, UP_AXES, UP_VECTORS } from '../lib/framing'
 import { formatBytes, formatDuration, sceneName } from '../lib/format'
 import { plyProblem } from '../lib/ply'
 import { batchFiles } from '../services/api'
@@ -25,6 +25,17 @@ test('the manifest can choose the up axis', () => {
   expect(manifestUpAxis(manifest([0, -1, 0]))).toBe('-y')
   expect(manifestUpAxis(manifest([0, -1, -0.6]))).toBe('+y')
   expect(manifestUpAxis(null)).toBe('+y')
+})
+
+test('the manifest can give the exact up direction', () => {
+  const manifest = (up: unknown) => ({ viewer: { up } }) as SceneManifest
+  expect(manifestUp(manifest([0, -3, -4]))).toEqual([0, -0.6, -0.8])
+  for (const up of [undefined, null, [0, 0, 0], [1, 2], ['a', 0, 1]]) expect(manifestUp(manifest(up))).toBeNull()
+  expect(nextUpAxis('auto')).toBe('+y')
+  // The camera looks slightly down, wherever up is.
+  const [x, y, z] = cameraPosition(FALLBACK_BOUNDS, [0, -0.6, -0.8], 1.5)
+  const height = y * -0.6 + z * -0.8
+  expect(height / Math.hypot(x, y, z)).toBeCloseTo(0.4 / Math.hypot(0.9, 0.4, 0.3), 5)
 })
 
 test('formatting', () => {

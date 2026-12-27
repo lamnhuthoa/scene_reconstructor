@@ -3,6 +3,9 @@ import { SceneManifest } from '../types'
 export type Vec3 = [number, number, number]
 export type UpAxis = '+y' | '-y' | '+z' | '-z'
 
+/** `auto` is the exact direction found from the photos. */
+export type UpChoice = UpAxis | 'auto'
+
 export const UP_VECTORS: Record<UpAxis, Vec3> = {
   '+y': [0, 1, 0],
   '-y': [0, -1, 0],
@@ -26,8 +29,9 @@ export const FALLBACK_BOUNDS: Bounds = {
   max: [8, 8, 8],
 }
 
-export function nextUpAxis(axis: UpAxis): UpAxis {
-  return UP_AXES[(UP_AXES.indexOf(axis) + 1) % UP_AXES.length]
+export function nextUpAxis(axis: UpChoice): UpAxis {
+  // From `auto`, indexOf gives -1, so the first axis follows.
+  return UP_AXES[(UP_AXES.indexOf(axis as UpAxis) + 1) % UP_AXES.length]
 }
 
 /** The up axis a manifest suggests, or Y when it says nothing usable. */
@@ -36,9 +40,20 @@ export function manifestUpAxis(manifest: SceneManifest | null): UpAxis {
   return UP_AXES.find((axis) => UP_VECTORS[axis].every((v, i) => v === hint?.[i])) ?? '+y'
 }
 
+/** The exact up direction in a manifest, as a unit vector. */
+export function manifestUp(manifest: SceneManifest | null): Vec3 | null {
+  const up = manifest?.viewer?.up
+  if (!Array.isArray(up) || up.length !== 3 || !up.every(Number.isFinite)) return null
+  const length = Math.hypot(...up)
+  return length > 0.01 ? (up.map((v) => v / length) as Vec3) : null
+}
+
 /** A direction perpendicular to `up`, slightly raised and to one side. */
 function viewDirection([ux, uy, uz]: Vec3): Vec3 {
-  const right: Vec3 = Math.abs(ux) > 0.9 ? [0, 1, 0] : [1, 0, 0]
+  const side: Vec3 = Math.abs(ux) > 0.9 ? [0, 1, 0] : [1, 0, 0]
+  const along = side[0] * ux + side[1] * uy + side[2] * uz
+  const flat = [side[0] - along * ux, side[1] - along * uy, side[2] - along * uz]
+  const right = flat.map((v) => v / Math.hypot(...flat)) as Vec3
   const forward: Vec3 = [
     uy * right[2] - uz * right[1],
     uz * right[0] - ux * right[2],

@@ -86,15 +86,55 @@ def read_views(model_dir: Path) -> list[View]:
 
 
 def estimate_up(views: list[View]) -> Optional[np.ndarray]:
-    """The average "up" of the cameras.
+    """The direction that is up in the scene.
 
-    People hold cameras upright, so this is close to the real up direction.
-    Returns ``None`` when the cameras disagree, for example when they all look
-    straight down.
+    People tilt a camera up and down but keep it level sideways, so up is the
+    direction at right angles to the horizontal axes of all cameras. If the
+    photos are too alike for that, the average "up" of the cameras is used,
+    which leans when they look down from one side.
+
+    Returns ``None`` when the cameras disagree about which way is up.
     """
     if not views:
         return None
     # The second row of the rotation is the camera's Y axis, which points down.
     total = -np.sum([view.rotation[1] for view in views], 0)
     length = float(np.linalg.norm(total))
-    return total / length if length > 0.5 * len(views) else None
+    if length <= 0.5 * len(views):
+        return None
+    average = total / length
+    sideways = np.array([view.rotation[0] for view in views])
+    spread, axes = np.linalg.eigh(sideways.T @ sideways / len(views))
+    level = axes[:, 0] * (1 if axes[:, 0] @ average > 0 else -1)
+    clear = spread[1] > 0.02 and spread[0] < 0.1 * spread[1]
+    return level if clear and level @ average > 0.5 else average
+
+
+def first_camera(views: list[View]) -> Optional[np.ndarray]:
+    """Where the first photo was taken from, which is usually the front."""
+    if not views:
+        return None
+    view = min(views, key=lambda one: one.name)
+    return -view.rotation.T @ view.translation
+
+
+def estimate_focus(views: list[View]) -> Optional[tuple[np.ndarray, float]]:
+    """The place the cameras look at together, and how far around it to keep.
+
+    ``None`` when they do not look at one place, as in photos of a room taken
+    from its middle.
+    """
+    if len(views) < 3:
+        return None
+    places = np.array([-view.rotation.T @ view.translation for view in views])
+    ahead = np.array([view.rotation[2] for view in views])
+    # The point closest to all lines of sight.
+    across = np.eye(3) - ahead[:, :, None] * ahead[:, None, :]
+    if np.linalg.cond(across.sum(0)) > 1e4:
+        return None
+    focus = np.linalg.solve(across.sum(0), np.einsum("nij,nj->i", across, places))
+    depth = ((focus - places) * ahead).sum(1)
+    beside = np.linalg.norm(np.einsum("nij,nj->ni", across, focus - places), axis=1)
+    if np.mean((depth > 0) & (beside < 0.5 * depth)) < 0.8:
+        return None
+    return focus, float(np.median(np.linalg.norm(focus - places, axis=1))) * 0.6

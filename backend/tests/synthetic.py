@@ -19,16 +19,22 @@ def _sphere(count: int, radius: float) -> np.ndarray:
     return radius * np.stack([ring * np.cos(turn), up, ring * np.sin(turn)], 1)
 
 
-def write_ply(path: Path, ball: int = 4000, room: int = 3000) -> None:
-    points = np.concatenate([_sphere(ball, RADIUS), _sphere(room, 8.0)])
-    colors = np.concatenate([np.tile([0.9, 0.1, 0.1], (ball, 1)), np.tile([0.1, 0.9, 0.1], (room, 1))])
+def write_splats(path: Path, points: np.ndarray, size, colors=(0.5, 0.5, 0.5)) -> None:
     rows = np.zeros(len(points), [(name, "<f4") for name in FIELDS])
+    colors = np.broadcast_to(colors, points.shape)
     for i, axis in enumerate("xyz"):
         rows[axis] = points[:, i]
         rows[f"f_dc_{i}"] = (colors[:, i] - 0.5) / 0.28209479
-        rows[f"scale_{i}"] = np.log(np.where(np.arange(len(points)) < ball, 0.025, 0.2))
+        rows[f"scale_{i}"] = np.log(size)
     rows["opacity"], rows["rot_0"] = 5, 1
     PlyData([PlyElement.describe(rows, "vertex")]).write(str(path))
+
+
+def write_ply(path: Path, ball: int = 4000, room: int = 3000) -> None:
+    points = np.concatenate([_sphere(ball, RADIUS), _sphere(room, 8.0)])
+    in_ball = np.arange(len(points)) < ball
+    colors = np.where(in_ball[:, None], [0.9, 0.1, 0.1], [0.1, 0.9, 0.1])
+    write_splats(path, points, np.where(in_ball, 0.025, 0.2), colors)
 
 
 def write_dataset(dataset: Path, views: int = 12) -> None:

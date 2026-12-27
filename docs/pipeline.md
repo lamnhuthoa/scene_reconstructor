@@ -15,7 +15,7 @@
 
 **Background removal.** The scene is trained with its background, because COLMAP needs that texture. Then each splat is projected into up to 48 photos, and stays only if it lies on the object in at least 75% of the photos that show it. If fewer than three photos have a clear object, the scene is left as it is.
 
-**GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from the original splats. The average up direction of the cameras makes it stand upright. On four CPU cores, a test scene of 90,000 splats took 13 seconds with 20,000 triangles and 29 seconds with 50,000.
+**GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from the original splats. Only the area that the cameras look at together is used, because the far background is too vague for a mesh. The sideways axes of the cameras tell which way is up, and the model is set down on y = 0 along the axes. On four CPU cores, a test scene of 90,000 splats took 13 seconds with 20,000 triangles and 29 seconds with 50,000.
 
 ## One photo to a model
 
@@ -38,4 +38,8 @@ Checked in December 2026 against each project's repository.
 | [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) | MIT, asks for at least 24 GB of GPU memory | Not added |
 | [Hunyuan3D 2.1](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1) | 29 GB for shape and texture. Custom licence | Not added |
 
-The numbers are the projects' own. TripoSR has been run here on two real photos: one to two minutes each on four CPU cores without a GPU. The front was recognisable, while fine details were soft and the hidden sides were guessed. The trainers and the other photo models have not been run on real photos in this repository yet, so compare them on your own captures.
+The numbers are the projects' own. TripoSR has been run here on two real photos: one to two minutes each on four CPU cores without a GPU. The front was recognisable, while fine details were soft and the hidden sides were guessed.
+
+Background removal and GLB export have been tried on the "kitchen" scene of Mip-NeRF 360: 48 of its 279 photos, its published camera positions and a published 7,000-step splat scene. The toy bulldozer was separated from the room and became a model of 50,000 triangles in about two minutes on four CPU cores. A little of the table stayed under it. The up direction was 0.9 degrees off the table.
+
+COLMAP, the trainers and the other photo models have not been run on real photos in this repository yet, so compare them on your own captures.

@@ -115,9 +115,10 @@ def test_scene_without_cuda(tools, photos, tmp_path):
 
     manifest = json.loads((artifacts / "scene_manifest.json").read_text())
     assert manifest["viewer"]["cameraUp"] == [0, -1, 0]
+    assert manifest["viewer"]["up"] == pytest.approx([0, -1, 0])
     assert manifest["viewer"]["sceneBounds"]["radius"] < 1  # the room is gone
     model = trimesh.load(artifacts / "model.glb", force="mesh")
-    assert abs(model.vertices).max() < 0.6
+    assert model.extents.max() < 1.2 and abs(model.bounds[0][1]) < 1e-5
 
 
 @pytest.mark.parametrize(

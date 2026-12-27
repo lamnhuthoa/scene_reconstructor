@@ -128,6 +128,45 @@ def _rotation_between(source: np.ndarray, target: np.ndarray) -> np.ndarray:
     return np.eye(3) + skew + skew @ skew / (1 + cosine)
 
 
+def _square_up(points: np.ndarray, ahead: Optional[np.ndarray]) -> np.ndarray:
+    """The turn around Y that lines the model up with the X and Z axes.
+
+    Uses the smallest rectangle around the model as seen from above. Of its four
+    sides, the one closest to ``ahead`` is turned towards Z.
+    """
+    from scipy.spatial import ConvexHull, QhullError
+
+    # A few stray corners must not decide the direction.
+    ground = points[:, [0, 2]]
+    low, high = np.percentile(ground, [0.5, 99.5], axis=0)
+    ground = ground[((ground >= low) & (ground <= high)).all(1)]
+    try:
+        outline = ground[ConvexHull(ground).vertices]
+    except (QhullError, ValueError):
+        return np.eye(3)
+    edges = np.roll(outline, -1, 0) - outline
+    angles = np.unique(np.arctan2(edges[:, 1], edges[:, 0]) % (np.pi / 2))
+    cosine, sine = np.cos(angles), np.sin(angles)
+    across = outline @ np.stack([cosine, sine])
+    along = outline @ np.stack([-sine, cosine])
+    angle = angles[np.argmin(np.ptp(across, axis=0) * np.ptp(along, axis=0))]
+    # Turning by -angle puts the rectangle on the axes; quarter turns keep it so.
+    if ahead is None:
+        quarter = round(-angle / (np.pi / 2))
+    else:
+        facing = np.arctan2(ahead[2], ahead[0]) - angle
+        quarter = round((np.pi / 2 - facing) / (np.pi / 2))
+    turn = -angle + quarter * np.pi / 2
+    cosine, sine = np.cos(turn), np.sin(turn)
+    return np.array([[cosine, 0, -sine], [0, 1, 0], [sine, 0, cosine]])
+
+
+def _set_down(points: np.ndarray) -> np.ndarray:
+    """Move the model so that it stands on y = 0, centred on the origin."""
+    low, high = points.min(0), points.max(0)
+    return points - [(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2]
+
+
 def _texel_positions(points, faces, uvs, size):
     """Find the 3D point behind each covered texel."""
     corner = uvs[faces] * size - 0.5
@@ -271,17 +310,26 @@ def splat_to_glb(
     target: Path,
     up: Optional[np.ndarray] = None,
     detail: Detail = Detail.BALANCED,
+    focus: Optional[tuple[np.ndarray, float]] = None,
+    front: Optional[np.ndarray] = None,
 ) -> int:
     """Write a mesh of ``ply`` to ``target``; return its triangle count.
 
     ``up`` is the direction that points up in the scene. The mesh is turned so
-    that it becomes Y, as glTF and Three.js expect.
+    that it becomes Y, as glTF and Three.js expect. ``focus`` is the centre and
+    radius of the part worth keeping: the far background is vague, and a grid
+    that includes it has no room left for the subject. ``front`` is a place in
+    front of the subject; that side is turned towards Z.
     """
     import fast_simplification
     from scipy import ndimage
     from skimage.measure import marching_cubes
 
     splats = _load_splats(ply)
+    if focus is not None:
+        close = np.linalg.norm(splats["center"] - focus[0], axis=1) < focus[1]
+        if close.sum() >= 50:
+            splats = {name: values[close] for name, values in splats.items()}
     if len(splats["center"]) < 50:
         raise PipelineError("The scene has too few solid splats for a mesh.")
 
@@ -347,6 +395,10 @@ def splat_to_glb(
     if up is not None:
         turn = _rotation_between(np.asarray(up, float), np.array([0.0, 1.0, 0.0]))
         points, normals = points @ turn.T, normals @ turn.T
+        ahead = None if front is None else turn @ front - points.mean(0)
+        turn = _square_up(points, ahead)
+        points, normals = points @ turn.T, normals @ turn.T
+    points = _set_down(points)
     target.parent.mkdir(parents=True, exist_ok=True)
     _write_glb(target, points, normals, uvs, faces, texture)
     logger.info("Wrote %s: %d triangles", target, len(faces))
@@ -402,6 +454,7 @@ def finish_triposr(
         return np.einsum("nk,nkc->nc", weight, colors[near]) / weight.sum(1, keepdims=True)
 
     texture = _bake_texture(points, faces, uvs, size, paint)
+    points = _set_down(points)
     target.parent.mkdir(parents=True, exist_ok=True)
     _write_glb(target, points, normals, uvs, faces, texture)
     return len(faces)

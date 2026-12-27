@@ -96,6 +96,7 @@ export interface SceneManifest {
   }
   viewer: {
     cameraUp?: [number, number, number]
+    up?: [number, number, number]
     initialCameraPosition?: [number, number, number]
     initialCameraLookAt?: [number, number, number]
     splatAlphaRemovalThreshold?: number

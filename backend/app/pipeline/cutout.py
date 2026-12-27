@@ -104,6 +104,13 @@ def cut_out(
         extent = np.ptp(np.percentile(centers[keep], [2, 98], axis=0), axis=0).max()
         keep &= size < max(extent * 0.25, 1e-6)
 
+    # Specks in front of or behind the object fall on its outline in the few
+    # photos that show them. Left in, they make the object tiny in the viewer.
+    if keep.any():
+        low, high = np.percentile(centers[keep], [1, 99], axis=0)
+        margin = (high - low).max() * 0.25
+        keep &= ((centers > low - margin) & (centers < high + margin)).all(1)
+
     count = int(keep.sum())
     if count < 50:
         raise PipelineError("Almost nothing was left after removing the background.")

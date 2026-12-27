@@ -12,13 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-import numpy as np
 
 from ..domain.engine import NAMES, TILT, TRIANGLES, Detail, JobOptions, PhotoModel
 from ..domain.errors import JobCancelledError, PipelineError
 from ..domain.ports import Report
 from . import artifacts as files
-from .colmap_model import estimate_up, read_views
+from .colmap_model import estimate_focus, estimate_up, first_camera, read_views
 from .cutout import cut_out
 from .glb import copy_glb
 from .mesh import finish_triposr, splat_to_glb
@@ -91,7 +90,10 @@ class Builder:
         report("training", "Making the GLB model...")
         await self._optional(
             "GLB export",
-            asyncio.to_thread(splat_to_glb, scene, output / files.MODEL, up, options.detail),
+            asyncio.to_thread(
+                splat_to_glb, scene, output / files.MODEL, up, options.detail,
+                estimate_focus(views), first_camera(views),
+            ),
         )
         return BuildResult(device, "gaussian_ply", method, len(views) or len(photos))
 
@@ -141,5 +143,8 @@ class Builder:
 def make_model(job_dir: Path, detail: Detail) -> None:
     """Make or replace the GLB of a finished scene."""
     scene = job_dir / "artifacts" / files.SCENE
-    up: Optional[np.ndarray] = estimate_up(read_views(job_dir / "workspace" / "dataset" / "sparse" / "0"))
-    splat_to_glb(scene, job_dir / "artifacts" / files.MODEL, up, detail)
+    views = read_views(job_dir / "workspace" / "dataset" / "sparse" / "0")
+    target = job_dir / "artifacts" / files.MODEL
+    splat_to_glb(
+        scene, target, estimate_up(views), detail, estimate_focus(views), first_camera(views)
+    )

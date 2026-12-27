@@ -65,7 +65,9 @@ def write_manifest(
             ),
         },
         "viewer": {
+            # An axis for web apps that know only axes, and the exact direction.
             "cameraUp": nearest_viewer_axis(up),
+            "up": None if up is None else [round(float(value), 5) for value in up],
             "splatAlphaRemovalThreshold": ALPHA_THRESHOLD,
             "sceneBounds": compute_scene_bounds(artifacts / SCENE),
         },

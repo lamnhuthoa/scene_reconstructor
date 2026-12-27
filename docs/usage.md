@@ -34,7 +34,7 @@ The page shows only what your server supports. After training, the scene page ca
 <a id="three-js"></a>
 ## Three.js
 
-The model is upright (Y up) and has one mesh and one texture. Its material is unlit, because the photos already contain the light. To light it yourself:
+The model stands on y = 0, centred on the origin, with Y up. Models from many photos are lined up with the X and Z axes, and the side of the first photo faces +Z. Models from one photo show that photo from +Z. Sizes have no unit, because photos do not tell how large something is. Models from TripoSR and from many photos have one mesh and one texture. Its material is unlit, because the photos already contain the light. To light it yourself:
 
 ```js
 model.traverse((part) => {
