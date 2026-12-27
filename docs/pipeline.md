@@ -15,7 +15,7 @@
 
 **Background removal.** The scene is trained with its background, because COLMAP needs that texture. Then each splat is projected into up to 48 photos, and stays only if it lies on the object in at least 75% of the photos that show it. If fewer than three photos have a clear object, the scene is left as it is.
 
-**GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from the original splats. Only the area that the cameras look at together is used, because the far background is too vague for a mesh. The sideways axes of the cameras tell which way is up, and the model is set down on y = 0 along the axes. On four CPU cores, a test scene of 90,000 splats took 13 seconds with 20,000 triangles and 29 seconds with 50,000.
+**GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. Splats only make a shell, so a place that no camera looked through, with surface on most sides, also counts as solid. This needs at least 8 photos. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from up to 40 of the photos: the sharpest and most direct ones count most. Places that no photo shows get the colour of the splats. Only the area that the cameras look at together is used, because the far background is too vague for a mesh. The sideways axes of the cameras tell which way is up, and the model is set down on y = 0 along the axes. It works too when some photos were stored sideways. On four CPU cores, the Buddha head below took three and a half minutes with 50,000 triangles.
 
 ## One photo to a model
 
@@ -53,5 +53,7 @@ The three ways to find cameras were compared on the same 48 photos, 1,558 pixels
 The global mapper was no real gain with many photos, and with few it reported success for a wrong result. ALIKED finds more, but check its result: some photos were placed wrongly. More photos are better than another method.
 
 The whole path was also run from the photos to the GLB, with Brush on the CPU: 1,500 steps at 400 pixels, 18 minutes in total. The object was recognisable and stood upright, but soft. On a graphics card, use the normal settings.
+
+A second run used the 67 photos of [dataset_buddha](https://github.com/alicevision/dataset_buddha), about half of them stored sideways. All 67 were placed. With 2,500 Brush steps at 560 pixels, the whole path took 36 minutes. The splat scene is clear from all sides and stands upright. The GLB has some rough edges, and a little of the table stayed under it.
 
 3DGUT, Stable Fast 3D and TripoSG have not been run in this repository yet. They need an NVIDIA card or, for Stable Fast 3D, an account with access to its model.

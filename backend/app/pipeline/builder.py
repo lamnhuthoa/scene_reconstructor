@@ -92,7 +92,7 @@ class Builder:
             "GLB export",
             asyncio.to_thread(
                 splat_to_glb, scene, output / files.MODEL, up, options.detail,
-                estimate_focus(views), first_camera(views),
+                estimate_focus(views), first_camera(views), (views, dataset / "images"),
             ),
         )
         return BuildResult(device, "gaussian_ply", method, len(views) or len(photos))
@@ -146,5 +146,6 @@ def make_model(job_dir: Path, detail: Detail) -> None:
     views = read_views(job_dir / "workspace" / "dataset" / "sparse" / "0")
     target = job_dir / "artifacts" / files.MODEL
     splat_to_glb(
-        scene, target, estimate_up(views), detail, estimate_focus(views), first_camera(views)
+        scene, target, estimate_up(views), detail, estimate_focus(views), first_camera(views),
+        (views, job_dir / "workspace" / "dataset" / "images"),
     )
