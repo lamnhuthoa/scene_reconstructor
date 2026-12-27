@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CamerasIcon, PhotosIcon, SplatsIcon } from '../components/icons'
+import { SETUP_URL } from '../components/ServerNotice'
 import { ButtonLink } from '../components/ui'
 import { useBackend } from '../hooks/useBackend'
 
@@ -50,6 +51,15 @@ export default function HomePage() {
           </>
         )}
       </div>
+      {state === 'offline' && (
+        <p className="mx-auto mt-4 max-w-xl text-sm text-ink-soft">
+          The demo runs here. To build from your own photos, use your own computer and graphics card:{' '}
+          <a href={SETUP_URL} className="font-medium text-jade underline underline-offset-4">
+            read the setup guide
+          </a>
+          .
+        </p>
+      )}
 
       <Link to="/demo" className="mx-auto mt-10 block max-w-2xl rounded-3xl">
         <img

@@ -4,7 +4,7 @@ import { AlertIcon, KeyIcon, UnpluggedIcon } from './icons'
 import { REPO_URL } from './Layout'
 import { Button, buttonClass, ButtonLink, Loading, Message } from './ui'
 
-const SETUP_URL = `${REPO_URL}/blob/master/docs/setup.md`
+export const SETUP_URL = `${REPO_URL}/blob/master/docs/setup.md`
 
 function DemoLink() {
   return (
@@ -116,10 +116,10 @@ export default function ServerNotice({ state }: { state: Exclude<BackendState, '
       }
     >
       <p>
-        Training a scene needs a computer with a graphics card, so it does not run on this website.
-        You can{' '}
+        Building in 3D runs on your own computer and graphics card, not on this website, so your photos
+        stay with you.{' '}
         <a href={SETUP_URL} className="font-medium text-jade underline underline-offset-4">
-          run your own server
+          Set it up on your computer
         </a>
         , or look at a finished scene here.
       </p>
