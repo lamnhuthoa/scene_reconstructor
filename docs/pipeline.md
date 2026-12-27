@@ -1,100 +1,41 @@
-# Pipeline Documentation
+# Pipeline
 
-This app uses NVIDIA's 3DGRUT (3D Gaussian Ray Tracing / Unscented Transform) as the reconstruction backend, following the NuRec mono-camera workflow.
+## Many photos to a scene
 
-## Runtime
+| Step | Tool | Result |
+| --- | --- | --- |
+| Prepare | Pillow | Upright JPEGs of one size. Photos in the other orientation are turned, not stretched |
+| Find cameras | COLMAP | Camera positions and undistorted photos |
+| Train | 3DGRT, 3DGUT or Brush | `scene.ply` |
+| Remove background (optional) | rembg | Only the splats that lie on the object |
+| Render (3DGRUT only) | 3DGRUT | Pictures from the camera positions |
+| Export | scikit-image, xatlas | `model.glb` |
 
-- Pose estimation: COLMAP (called directly via CLI)
-- Optimizer: `nv-tlabs/3dgrut` with MCMC densification (`colmap_3dgut_mcmc.yaml`)
-- Browser viewer: `@mkkellogg/gaussian-splats-3d`
-- Primary artifact: `.ply` Gaussian splat scene
-- Auxiliary artifacts: `scene_manifest.json`, `loss_curve.json`, and novel-view PNG renders
+**Cameras.** COLMAP runs with relaxed settings for phone photos, and once more with looser ones if that fails. The optional methods fall back to the original one if they fail.
 
-## End-to-end flow
+**Background removal.** The scene is trained with its background, because COLMAP needs that texture. Then each splat is projected into up to 48 photos, and stays only if it lies on the object in at least 75% of the photos that show it. If fewer than three photos have a clear object, the scene is left as it is.
 
-```text
-Uploaded views
-    ->
-outputs/{job_id}/uploads
-    ->
-workspace/dataset/input (normalized to common resolution)
-    ->
-COLMAP feature_extractor (SIMPLE_RADIAL camera model)
-    ->
-COLMAP exhaustive_matcher
-    ->
-COLMAP mapper (relaxed, then desperate retry on failure)
-    ->
-COLMAP image_undistorter
-    ->
-workspace/dataset (images/, sparse/, database.db)
-    ->
-3DGRUT train.py (colmap_3dgut_mcmc + export_ply)
-    ->
-workspace/model/scene/export_last.ply
-    ->
-outputs/{job_id}/artifacts/scene.ply
-outputs/{job_id}/artifacts/scene_manifest.json
-outputs/{job_id}/artifacts/loss_curve.json
-outputs/{job_id}/artifacts/renders/view_*.png
-```
+**GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from the original splats. The average up direction of the cameras makes it stand upright. On four CPU cores, a test scene of 90,000 splats took 13 seconds with 20,000 triangles and 29 seconds with 50,000.
 
-## Backend orchestration
+## One photo to a model
 
-The backend service in `backend/app/services/inference_service.py` does four things:
+The photo is turned upright, its metadata is dropped, and the chosen model runs in its own environment. TripoSR writes Z-up files, so the app turns them. The hidden sides are a guess. For a true copy of something you can walk around, use many photos.
 
-1. Validates that the external runtime exists:
-   - `ai_pipeline/3dgrut/train.py`
-   - `ai_pipeline/3dgrut/.venv/Scripts/python.exe`
-   - `colmap` on `PATH`
-   - CUDA availability
-2. Copies uploaded views into a COLMAP-compatible dataset layout (normalized dimensions)
-3. Runs COLMAP steps with robust mapping fallback and diagnostic failure analysis
-4. Runs `3dgrut/train.py` with selected training iterations (`7000|15000|30000`) and `export_ply.enabled=true`
-5. Runs `render.py` wrapper for novel-view PNG export
-6. Captures training loss samples and writes `loss_curve.json`
+## Which tools, and why
 
-## Artifact contract
+Checked in December 2026 against each project's repository.
 
-Each completed job exposes:
+| Option | Finding | Decision |
+| --- | --- | --- |
+| 3DGRT with MCMC | The original pipeline | Default |
+| [3DGUT](https://github.com/nv-tlabs/3dgrut) with MCMC | Same install, rasterised. 27.78 dB on MipNeRF360, about 10 minutes per scene in the project's own table | Option |
+| Neural Harmonic Textures (3DGRUT 2.0) | 28.08 dB in the same tables, so 0.3 dB better, but 4,558 instead of 597 seconds of training. Needs its own neural decoder, which web viewers do not have | Not added |
+| [COLMAP 4](https://github.com/colmap/colmap) | Built-in ALIKED and LightGlue, and the former GLOMAP as `global_mapper` | Two options |
+| [Brush](https://github.com/ArthurBrussee/brush) | Apache-2.0, one program, no CUDA | Option |
+| [LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio) | Capable and very active. GPL-3.0, needs CUDA 12.8, Windows builds are paid | Not added. Can read this app's COLMAP folders and PLY files |
+| [Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3) | Finds cameras without COLMAP. The large models that also predict splats are CC BY-NC | Not added |
+| TripoSR, Stable Fast 3D, TripoSG | Run on 6 to 8 GB cards | Options |
+| [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) | MIT, asks for at least 24 GB of GPU memory | Not added |
+| [Hunyuan3D 2.1](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1) | 29 GB for shape and texture. Custom licence | Not added |
 
-- `gaussian_ply`: the trained `.ply` scene
-- `scene_manifest`: a JSON file containing viewer defaults and training metadata
-- `loss_curve`: sampled training loss points (`step`, `loss`)
-- `renders`: novel-view PNG sequence from the final checkpoint
-
-The manifest includes:
-
-- `cameraUp`
-- `splatAlphaRemovalThreshold`
-- `sceneBounds`
-- training metadata (pipeline, config, registered views, device)
-- artifact links (`gaussian_ply`, optional `renders`, optional `loss_curve`)
-
-## Operational constraints
-
-- At least 1 image is accepted, but 8-16 overlapping views produce the best results
-- A CUDA GPU is required for 3DGRUT training
-- Training time depends on selected preset (`7000`, `15000`, `30000`)
-- Failure modes are usually:
-  - poor view overlap / COLMAP registration failure
-  - missing CUDA / COLMAP / 3DGRUT venv
-  - out-of-memory during training
-- Users can cancel active jobs from the processing page
-- Failed jobs can be deleted from the jobs dashboard
-
-## Why 3DGRUT over vanilla Gaussian Splatting
-
-- MCMC densification strategy adaptively samples uncertain regions
-- Better PSNR/SSIM on standard benchmarks
-- Native Windows support via `install_env_uv.ps1`
-- No need to patch PyTorch headers or nvcc flags
-- Active development by NVIDIA (unlike the archived graphdeco repo)
-
-## References
-
-1. [NVIDIA NuRec Documentation](https://docs.nvidia.com/nurec/index.html)
-2. [nv-tlabs/3dgrut](https://github.com/nv-tlabs/3dgrut)
-3. [3DGRT Paper](https://research.nvidia.com/labs/toronto-ai/3DGRT)
-4. [3DGUT Paper](https://research.nvidia.com/labs/toronto-ai/3DGUT)
-5. [GaussianSplats3D Viewer](https://github.com/mkkellogg/GaussianSplats3D)
+The numbers are the projects' own. None of the optional engines has been run on real photos in this repository yet, so compare them on your own captures.

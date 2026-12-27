@@ -1,108 +1,86 @@
-# Application Architecture
+# Architecture
 
-This document describes how this application wraps a 3DGRUT training pipeline behind a FastAPI backend and a browser viewer.
+One backend process, one web app, and files on disk. The backend normally runs on the computer with the graphics card, for one person or a small group. That is why there is no message broker, database or set of services: they would add things to run and secure without solving a problem this app has.
 
-## High-level flow
+## Backend layers
 
 ```mermaid
-flowchart LR
-    upload[UploadPage] --> api[FastAPIUploadRoute]
-    api --> job[JobManager]
-    job --> colmap[COLMAPPipeline]
-    colmap --> train[3DGRUTTrain]
-    train --> artifacts[PLYManifestLossRenders]
-    artifacts --> static[OutputsStaticMount]
-    static --> viewer[GaussianSplats3DViewer]
+flowchart TD
+    api["api/<br/>HTTP: routes, status codes, who may call"] --> services["services/<br/>use cases: submit, run, cancel, export"]
+    services --> pipeline["pipeline/<br/>the steps and the tools behind them"]
+    services --> storage["storage/<br/>job records on disk"]
+    pipeline --> domain
+    services --> domain
+    storage --> domain["domain/<br/>jobs, options, interfaces, errors"]
+    container["container.py<br/>builds and connects everything"] -.-> api
 ```
 
-## Backend responsibilities
+| Folder | Holds | Must not |
+| --- | --- | --- |
+| `domain/` | Job, options, engine names, interfaces, errors | Know about HTTP, files or tools |
+| `pipeline/` | COLMAP, trainers, cut-out, mesh export, process control | Know about HTTP |
+| `storage/` | Reading and writing job records | Decide what a job may do |
+| `services/` | The job lifecycle, uploads, drafts, viser | Build HTTP answers for jobs |
+| `api/` | Routes, access checks, turning errors into answers | Contain pipeline logic |
+| `core/` | Settings, access rules, log buffer | Depend on the layers above |
 
-### `backend/app/routes/jobs.py`
+## Patterns, and why
 
-- Accepts uploaded images (1+)
-- Accepts training iteration preset (`7000`, `15000`, `30000`)
-- Stores them under `outputs/{job_id}/uploads`
-- Starts a background task
-- Exposes status, result, jobs list, log stream, cancel, delete-failed, download, and viser endpoints
+**Interfaces with interchangeable parts** (`domain/ports.py`). `SceneTrainer`, `CameraSolver`, `ModelBuilder` and `Segmenter` are small protocols. Research moves fast here, so replacing an engine must be cheap. To add one: write its class, add its id to `domain/engine.py`, list it in `pipeline/toolbox.py`, and add its name to `frontend/src/lib/engines.ts`.
 
-### `backend/app/services/inference_service.py`
+**One place that detects tools** (`Toolbox`). It checks the machine at startup and gives a reason for everything that cannot run. The API reports that, and the web app shows only what works.
 
-- Validates runtime prerequisites (3DGRUT venv, COLMAP, CUDA)
-- Stages a COLMAP-compatible dataset (normalized image dimensions)
-- Runs COLMAP CLI directly (feature extraction, matching, mapping, undistortion)
-- Runs 3DGRUT `train.py` with `colmap_3dgut_mcmc.yaml` and `export_ply.enabled=true`
-- Copies the final PLY into `outputs/{job_id}/artifacts/scene.ply`
-- Writes `scene_manifest.json` for the frontend viewer
-- Captures and exports `loss_curve.json`
-- Exports novel-view renders to `artifacts/renders/`
-- Supports cancellation by tracking and terminating active subprocesses
+**Recipes without tools** (`Builder`). It knows the order of the steps and calls interfaces. Steps the result can do without, such as background removal, renders and GLB, may fail without losing hours of training.
 
-### `backend/app/models/job.py`
+**Repository** (`JobRepository`). Running jobs live in memory, and each change is written to `job.json` in the job's folder. Finished scenes survive a restart, and a folder can be copied as a whole. A job that was running when the server stopped is reported as failed.
 
-Job states:
+**Explicit wiring** (`container.py`). Nothing is a global, so each test builds its own app with stand-ins.
 
-- `uploaded`
-- `posing`
-- `training`
-- `cancelled`
-- `ready`
-- `failed`
+**A queue of one.** Two trainings on one card slow each other down or run out of memory, so jobs take turns (`MAX_RUNNING_JOBS`). More than `MAX_ACTIVE_JOBS` waiting or running are refused.
 
-## Frontend responsibilities
+**External programs as processes.** Engines need conflicting versions of CUDA and PyTorch, so each has its own environment. A process can be cancelled, and a crash does not take the server down.
 
-### `frontend/src/pages/UploadPage.tsx`
+## Life of a job
 
-- Enforces a multi-view upload flow
-- Guides the user toward overlapping captures
-- Lets users choose training quality presets (`7000`, `15000`, `30000`)
-
-### `frontend/src/pages/ProcessingPage.tsx`
-
-- Polls the backend while the job moves through pose estimation and training
-- Streams backend logs in real time
-- Supports user-triggered cancellation
-
-### `frontend/src/pages/JobsPage.tsx`
-
-- Lists all discoverable jobs from disk and in-memory state
-- Supports filtering by status
-- Supports deleting failed jobs
-- Supports global backend log panel
-
-### `frontend/src/components/ModelViewer.tsx`
-
-- Loads the trained `.ply` artifact
-- Optionally reads `scene_manifest.json`
-- Renders the splats using `@mkkellogg/gaussian-splats-3d`
-
-### `frontend/src/pages/ViewerPage.tsx`
-
-- Shows model metrics, downloads, and novel-view renders
-- Displays training loss chart from `loss_curve.json`
-- Embeds optional NVIDIA viser sidecar session
-
-## Artifact layout
+```mermaid
+stateDiagram-v2
+    [*] --> uploaded: photos checked and stored
+    uploaded --> posing: its turn
+    posing --> training: cameras found
+    training --> ready
+    posing --> failed
+    training --> failed
+    uploaded --> cancelled
+    posing --> cancelled
+    training --> cancelled
+```
 
 ```text
-outputs/{job_id}/
-├── uploads/
-│   ├── view_000.jpg
-│   └── ...
-├── workspace/
-│   ├── dataset/        (COLMAP input & output)
-│   └── model/          (3DGRUT training output)
-└── artifacts/
-    ├── scene.ply
-    └── scene_manifest.json
-    ├── loss_curve.json
-    └── renders/
-        ├── view_000.png
-        └── ...
+outputs/<job id>/
+├── job.json            record and chosen options
+├── thumbnail.webp      preview without metadata   (public)
+├── uploads/            the photos                 (operator only)
+├── workspace/          COLMAP and training files  (operator only)
+└── artifacts/          scene.ply, model.glb, scene_manifest.json,
+                        loss_curve.json, renders/  (public with the id)
 ```
 
-## Operational notes
+## Security
 
-- 3DGRUT runs in its own Python venv at `ai_pipeline/3dgrut/.venv`
-- The backend venv is separate (runs FastAPI/uvicorn only)
-- COLMAP is called directly via subprocess (no wrapper script)
-- `/health` exposes whether the runtime is ready to process jobs
+| Threat | Answer |
+| --- | --- |
+| A stranger uses or stops the server | `API_TOKEN`, compared in constant time. Without a token, only direct requests from the same computer count, which excludes tunnels and proxies |
+| A web page posts to `localhost` | Writes need a known `Origin`. Checking `Host` stops DNS rebinding |
+| A job id such as `..` reaches other files | A strict pattern for ids, and the real path must be inside `outputs/` |
+| A huge upload fills the disk | The body is counted while it streams. Files, size and pixel count are limited |
+| A file that is not a photo | Only JPEG, PNG and WebP decoders are tried, and files get names chosen by the server |
+| Private data leaks through links | Only viewer files are public. Errors shown to visitors contain no server paths |
+| Command injection | Programs get argument lists. The one shell command, needed for Visual Studio on Windows, contains only paths and numbers chosen by the server |
+
+What it does not cover: there are no user accounts, so everyone with the token can do everything. There is no rate limit; use Cloudflare for that when the server is public. The engines are third-party code with full access to the computer they run on. viser listens on port 8080 without a password, so do not open that port.
+
+## Web app
+
+React with Vite and Tailwind. `hooks/useBackend.tsx` turns the server's health into one state (offline, locked, starting, ready and so on), and `ServerNotice` explains it. The 3D code loads only on pages that show a scene. `SceneViewer` draws splats with GaussianSplats3D and GLB files with Three.js. It works without cross-origin isolation, which GitHub Pages cannot provide.
+
+The access key is kept in the tab's session storage and sent only to the configured backend.
