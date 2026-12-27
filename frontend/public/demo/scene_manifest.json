@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "type": "generated_scene",
+  "format": "splat",
+  "assets": {
+    "gaussian_ply": "pagoda.splat"
+  },
+  "viewer": {
+    "cameraUp": [
+      0,
+      1,
+      0
+    ],
+    "initialCameraPosition": [
+      9.6,
+      7.0,
+      14.2
+    ],
+    "initialCameraLookAt": [
+      0,
+      1.75,
+      0
+    ],
+    "splatAlphaRemovalThreshold": 1,
+    "sceneBounds": {
+      "min": [
+        -6.69,
+        -0.35,
+        -6.651
+      ],
+      "max": [
+        6.696,
+        5.942,
+        6.651
+      ],
+      "center": [
+        0.003,
+        2.796,
+        -0.0
+      ],
+      "radius": 9.947,
+      "numSplats": 184080
+    }
+  }
+}
