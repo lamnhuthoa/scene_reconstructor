@@ -27,6 +27,7 @@ class JobMetrics(BaseModel):
     iterations: Optional[int] = None
     artifact_format: str = "gaussian_ply"
     pipeline_mode: str = "3dgrut"
+    camera_method: Optional[str] = None
     device: str = "cpu"
 
 

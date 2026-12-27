@@ -16,6 +16,7 @@ from starlette.datastructures import FormData, UploadFile
 
 from ..config import settings
 from ..utils.image_processing import InvalidImageError, inspect_image, make_thumbnail
+from .engines import Engine
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,20 @@ def parse_iterations(form: FormData) -> int:
             ),
         )
     return value
+
+
+def parse_engine(form: FormData, field: str, choices: list[Engine]) -> str:
+    """Return the chosen engine, or the first one that works."""
+    chosen = str(form.get(field) or "")
+    available = [engine.id for engine in choices if engine.available]
+    if not chosen and available:
+        return available[0]
+    if chosen in available:
+        return chosen
+    raise HTTPException(
+        status_code=400,
+        detail=f"{field} must be one of: {', '.join(available) or 'none available'}.",
+    )
 
 
 def check_images(form: FormData) -> list[CheckedImage]:

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .routes import files_router, inference_service, jobs_router
 from .security import access_mode
+from .services.engines import Engine
 from .services.log_buffer import install as install_log_buffer
 from .services.repo_manager import ensure_all_repos
 
@@ -82,6 +83,18 @@ async def root():
     }
 
 
+def _describe(choices: list[Engine], access: str) -> list[dict]:
+    return [
+        {
+            "id": engine.id,
+            "available": engine.available,
+            # Reasons can contain server paths.
+            "reason": engine.reason if access == "granted" else None,
+        }
+        for engine in choices
+    ]
+
+
 @app.get("/health")
 async def health_check(request: Request):
     """Health check endpoint."""
@@ -98,6 +111,10 @@ async def health_check(request: Request):
         "pipeline": "3dgrut",
         "runtime_error": runtime_error,
         "access": access,
+        "engines": {
+            "trainers": _describe(inference_service.trainers, access),
+            "camera_methods": _describe(inference_service.camera_methods, access),
+        },
         "limits": {
             "min_images": settings.min_images,
             "max_images": settings.max_images,

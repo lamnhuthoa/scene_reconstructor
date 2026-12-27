@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from ..config import settings
+from . import engines
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +107,16 @@ class InferenceService:
         self._initialized = False
         self._runtime_error: Optional[str] = None
         self._colmap_executable: Optional[str] = None
+        self._brush: Optional[str] = None
+        self._brush_steps_flag: Optional[str] = None
+        self._trainers = [
+            engines.Engine(name, "The server is still starting.")
+            for name in engines.TRAINERS
+        ]
+        self._camera_methods = [
+            engines.Engine(name, "The server is still starting.")
+            for name in engines.CAMERA_METHODS
+        ]
         self._cancel_lock = threading.Lock()
         self._cancelled_jobs: set[str] = set()
         self._active_processes: dict[str, subprocess.Popen] = {}
@@ -236,15 +247,21 @@ class InferenceService:
         self._auto_bootstrap_repos()
         self._device = self.get_device()
         self._colmap_executable = self._find_colmap_executable()
-        self._runtime_error = self._validate_runtime()
+        self._camera_methods = engines.detect_camera_methods(self._colmap_executable)
+        self._detect_brush()
+        self._runtime_error = self._detect_trainers()
 
         if self._runtime_error:
-            logger.warning("3DGRUT runtime not ready: %s", self._runtime_error)
+            logger.warning("Training runtime not ready: %s", self._runtime_error)
             self._initialized = False
             return False
 
         self._initialized = True
-        logger.info("3DGRUT runtime ready: %s", THREEDGRUT_REPO)
+        logger.info(
+            "Runtime ready. Trainers: %s. Camera methods: %s.",
+            ", ".join(e.id for e in self._trainers if e.available),
+            ", ".join(e.id for e in self._camera_methods if e.available),
+        )
         return True
 
     async def run_inference(
@@ -253,6 +270,8 @@ class InferenceService:
         output_dir: Path,
         training_iterations: Optional[int] = None,
         status_callback: Optional[Callable[[str, str], None]] = None,
+        camera_method: str = engines.SIFT,
+        trainer: Optional[str] = None,
     ) -> dict[str, object]:
         if not self._initialized:
             await self.initialize()
@@ -262,6 +281,16 @@ class InferenceService:
             raise RuntimeError(
                 f"3DGRUT requires at least {self.MIN_INPUT_IMAGES} overlapping images."
             )
+
+        trainer = trainer or self.default_trainer
+        for engine_id, choices in (
+            (trainer, self._trainers),
+            (camera_method, self._camera_methods),
+        ):
+            engine = next((e for e in choices if e.id == engine_id), None)
+            if engine is None or not engine.available:
+                reason = engine.reason if engine else "Unknown option."
+                raise RuntimeError(f"{engine_id} cannot be used: {reason}")
 
         output_dir.mkdir(parents=True, exist_ok=True)
         workspace_dir = output_dir / "workspace"
@@ -273,15 +302,20 @@ class InferenceService:
 
         if status_callback:
             status_callback("posing", "Estimating cameras with COLMAP...")
-        await self._run_colmap(dataset_dir)
+        used_method = await self._solve_cameras(dataset_dir, camera_method)
 
         iters = training_iterations or self.TRAIN_ITERATIONS
         if status_callback:
             status_callback(
                 "training",
-                f"Training 3DGRUT (Gaussian Ray Tracing) for {iters:,} iterations...",
+                f"Training with {trainer} for {iters:,} iterations...",
             )
-        await self._run_training(dataset_dir, model_dir, iterations=iters)
+        if trainer == engines.BRUSH:
+            await self._run_brush(dataset_dir, model_dir, iterations=iters)
+        else:
+            await self._run_training(
+                dataset_dir, model_dir, iterations=iters, trainer=trainer
+            )
 
         # Novel-view rendering from the final checkpoint. Non-fatal: if this
         # fails we still return the trained scene.
@@ -294,7 +328,7 @@ class InferenceService:
                 await self._run_view_rendering(checkpoint_path, dataset_dir, eval_dir)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Novel-view rendering failed: %s", exc)
-        else:
+        elif trainer != engines.BRUSH:
             logger.warning(
                 "No ckpt_last.pt found under %s; skipping novel-view rendering.",
                 model_dir,
@@ -308,7 +342,9 @@ class InferenceService:
             artifacts_dir,
             eval_dir,
             iters,
+            trainer,
         )
+        result["metrics"]["camera_method"] = used_method
         return result
 
     # ------------------------------------------------------------------
@@ -394,26 +430,49 @@ class InferenceService:
                 return str(candidate)
         return None
 
-    def _validate_runtime(self) -> Optional[str]:
+    def _detect_brush(self) -> None:
+        self._brush = engines.find_brush()
+        self._brush_steps_flag = (
+            engines.brush_steps_flag(self._brush) if self._brush else None
+        )
+
+    def _detect_trainers(self) -> Optional[str]:
+        """Record which trainers work; return an error only if none does."""
+        grut_error = self._check_3dgrut()
+        brush_error = None
+        if not self._brush:
+            brush_error = "Brush is not installed. Set BRUSH_PATH to its program."
+        elif not self._brush_steps_flag:
+            brush_error = "This Brush version is not supported."
+        self._trainers = [
+            engines.Engine(engines.GRT, grut_error),
+            engines.Engine(engines.GUT, grut_error),
+            engines.Engine(engines.BRUSH, brush_error),
+        ]
+        if not self._colmap_executable:
+            return (
+                "COLMAP executable not found on PATH or in ai_pipeline/colmap "
+                "/ Program Files"
+            )
+        return grut_error if grut_error and brush_error else None
+
+    def _check_3dgrut(self) -> Optional[str]:
         if self._device == "cpu":
             return "CUDA GPU is required for 3DGRUT training."
         missing = []
         if not (THREEDGRUT_REPO / "train.py").exists():
             missing.append(f"{THREEDGRUT_REPO / 'train.py'}")
         if not THREEDGRUT_PYTHON.exists():
+            installer = "install_env_uv.ps1" if os.name == "nt" else "install_env_uv.sh"
             missing.append(
                 f"3DGRUT venv not found at {THREEDGRUT_PYTHON} -- "
-                "run install_env_uv.ps1 in ai_pipeline/3dgrut"
-            )
-        if not self._colmap_executable:
-            missing.append(
-                "COLMAP executable not found on PATH or in ai_pipeline/colmap / Program Files"
+                f"run {installer} in ai_pipeline/3dgrut"
             )
         if missing:
             return (
                 "3DGRUT dependencies are missing. "
-                f"Expected nv-tlabs/3dgrut at '{THREEDGRUT_REPO}' "
-                "and COLMAP on PATH. Missing: " + ", ".join(missing)
+                f"Expected nv-tlabs/3dgrut at '{THREEDGRUT_REPO}'. "
+                "Missing: " + ", ".join(missing)
             )
         return None
 
@@ -455,7 +514,37 @@ class InferenceService:
     # COLMAP: call CLI directly (NuRec mono-camera workflow)
     # ------------------------------------------------------------------
 
-    async def _run_colmap(self, dataset_dir: Path) -> None:
+    async def _solve_cameras(self, dataset_dir: Path, method: str) -> str:
+        """Solve camera positions; return the method that produced the result.
+
+        The optional methods depend on how COLMAP was built (ONNX, for one), so
+        if one fails the job continues with the original SIFT pipeline.
+        """
+        if method != engines.SIFT:
+            try:
+                await self._run_colmap(dataset_dir, method)
+                return method
+            except JobCancelledError:
+                raise
+            except RuntimeError as exc:
+                logger.warning(
+                    "Camera method %s failed (%s). Retrying with SIFT.", method, exc
+                )
+                self._reset_colmap_output(dataset_dir)
+        await self._run_colmap(dataset_dir, engines.SIFT)
+        return engines.SIFT
+
+    @staticmethod
+    def _reset_colmap_output(dataset_dir: Path) -> None:
+        """Remove partial COLMAP results, keeping the input photos."""
+        for path in dataset_dir.glob("database.db*"):
+            path.unlink(missing_ok=True)
+        for name in ("sparse", "images"):
+            shutil.rmtree(dataset_dir / name, ignore_errors=True)
+
+    async def _run_colmap(
+        self, dataset_dir: Path, method: str = engines.SIFT
+    ) -> None:
         """Run COLMAP SfM pipeline directly via CLI (feature extract, match, map, undistort).
 
         The parameter choices below are tuned for consumer-camera captures
@@ -486,30 +575,31 @@ class InferenceService:
         sparse_dir = dataset_dir / "sparse"
         sparse_dir.mkdir(parents=True, exist_ok=True)
 
+        use_gpu = (self._device or "").startswith("cuda")
+        database = Path(db_path)
         await self._run_command(
-            [
-                colmap, "feature_extractor",
-                "--database_path", db_path,
-                "--image_path", input_dir,
-                "--ImageReader.single_camera", "1",
-                "--ImageReader.camera_model", "SIMPLE_RADIAL",
-                "--SiftExtraction.max_num_features", "8192",
-                "--FeatureExtraction.max_image_size", "3200",
-                "--FeatureExtraction.use_gpu", "1",
-            ],
+            engines.extraction_command(
+                colmap, method, database, Path(input_dir), use_gpu
+            ),
             "COLMAP feature extraction",
         )
-
         await self._run_command(
-            [
-                colmap, "exhaustive_matcher",
-                "--database_path", db_path,
-                "--FeatureMatching.use_gpu", "1",
-                "--FeatureMatching.guided_matching", "1",
-                "--SiftMatching.max_ratio", "0.8",
-            ],
+            engines.matching_command(colmap, method, database, use_gpu),
             "COLMAP feature matching",
         )
+
+        if method == engines.GLOBAL:
+            await self._run_command(
+                engines.global_mapping_command(
+                    colmap, database, Path(input_dir), sparse_dir
+                ),
+                "COLMAP global mapping",
+            )
+            sparse_model = self._find_sparse_model(sparse_dir)
+            if sparse_model is None:
+                raise RuntimeError("COLMAP global mapping produced no model")
+            await self._undistort(colmap, input_dir, sparse_model, dataset_dir)
+            return
 
         # First mapping attempt: relaxed settings tuned for typical consumer
         # captures (30-60 images, decent overlap, some baseline). These also
@@ -574,6 +664,11 @@ class InferenceService:
                 dataset_dir, Path(db_path)
             ))
 
+        await self._undistort(colmap, input_dir, sparse_model, dataset_dir)
+
+    async def _undistort(
+        self, colmap: str, input_dir: str, sparse_model: Path, dataset_dir: Path
+    ) -> None:
         await self._run_command(
             [
                 colmap, "image_undistorter",
@@ -795,8 +890,15 @@ class InferenceService:
     # 3DGRUT training
     # ------------------------------------------------------------------
 
-    async def _run_training(self, dataset_dir: Path, model_dir: Path, *, iterations: int) -> None:
-        """Train a 3DGUT scene using the MCMC densification strategy with PLY export.
+    async def _run_training(
+        self,
+        dataset_dir: Path,
+        model_dir: Path,
+        *,
+        iterations: int,
+        trainer: str = engines.GRT,
+    ) -> None:
+        """Train a 3DGRT or 3DGUT scene using the MCMC densification strategy with PLY export.
 
         On Windows we wrap the command in `call vcvarsall.bat x64 && python ...`
         and execute with shell=True so that the MSVC build toolchain
@@ -907,7 +1009,7 @@ class InferenceService:
             shell_cmd = (
                 f'call "{vcvarsall}" x64 >NUL && '
                 f'"{THREEDGRUT_PYTHON}" train.py '
-                f'--config-name apps/colmap_3dgrt_mcmc.yaml '
+                f'--config-name {engines.GRUT_CONFIGS[trainer]} '
                 f'{quoted_overrides}'
             )
             await self._run_shell_command(
@@ -917,12 +1019,32 @@ class InferenceService:
             command = [
                 str(THREEDGRUT_PYTHON),
                 "train.py",
-                "--config-name", "apps/colmap_3dgrt_mcmc.yaml",
+                "--config-name", engines.GRUT_CONFIGS[trainer],
                 *train_overrides,
             ]
             await self._run_command(
                 command, "3DGRUT training", cwd=THREEDGRUT_REPO, env=env
             )
+
+    async def _run_brush(
+        self, dataset_dir: Path, model_dir: Path, *, iterations: int
+    ) -> None:
+        """Train with Brush, which also runs on AMD, Intel and Apple GPUs."""
+        assert self._brush is not None and self._brush_steps_flag is not None
+        export_dir = model_dir / "scene"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        staged = await asyncio.to_thread(
+            engines.prepare_brush_dataset,
+            dataset_dir,
+            dataset_dir.parent / "brush_dataset",
+        )
+        command = engines.brush_command(
+            self._brush, self._brush_steps_flag, staged, export_dir, iterations
+        )
+        # Its progress bar needs a terminal, so ask for plain log lines.
+        await self._run_command(
+            command, "Brush training", env={**os.environ, "RUST_LOG": "info"}
+        )
 
     # ------------------------------------------------------------------
     # Novel-view rendering from the final checkpoint
@@ -1248,6 +1370,7 @@ class InferenceService:
         artifacts_dir: Path,
         eval_dir: Optional[Path] = None,
         iterations: Optional[int] = None,
+        trainer: str = engines.GRT,
     ) -> dict[str, object]:
         artifacts_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1260,7 +1383,7 @@ class InferenceService:
                 all_plys = list(model_dir.rglob("*.ply"))
                 if not all_plys:
                     raise RuntimeError(
-                        "3DGRUT training did not produce a PLY artifact. "
+                        "Training did not produce a PLY artifact. "
                         f"Searched {model_dir} recursively."
                     )
                 source_ply = all_plys[0]
@@ -1361,8 +1484,8 @@ class InferenceService:
                 "sceneBounds": scene_bounds,
             },
             "training": {
-                "pipeline": "3dgrut",
-                "config": "colmap_3dgut_mcmc",
+                "pipeline": trainer,
+                "config": engines.GRUT_CONFIGS.get(trainer, trainer),
                 "iterations": iterations,
                 "registeredViews": len(image_paths),
                 "device": self._device or "cpu",
@@ -1384,7 +1507,7 @@ class InferenceService:
                 "registered_views": len(image_paths),
                 "iterations": iterations,
                 "artifact_format": "gaussian_ply",
-                "pipeline_mode": "3dgrut",
+                "pipeline_mode": trainer,
                 "device": self._device or "cpu",
             },
         }
@@ -1404,6 +1527,19 @@ class InferenceService:
     @property
     def device(self) -> Optional[str]:
         return self._device
+
+    @property
+    def trainers(self) -> list[engines.Engine]:
+        return self._trainers
+
+    @property
+    def camera_methods(self) -> list[engines.Engine]:
+        return self._camera_methods
+
+    @property
+    def default_trainer(self) -> str:
+        """The first trainer that works on this machine."""
+        return next((e.id for e in self._trainers if e.available), engines.GRT)
 
     @property
     def runtime_error(self) -> Optional[str]:

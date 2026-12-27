@@ -18,6 +18,7 @@ from app import security
 from app.main import app
 from app.routes import jobs
 from app.services import upload_service
+from app.services.engines import Engine
 
 TOKEN = "test-token-with-enough-length"
 
@@ -45,10 +46,12 @@ def ready(monkeypatch):
     """Pretend the GPU runtime works, and record the jobs it is given."""
     started = []
 
-    async def fake_process(job_id, image_paths, iterations=None):
-        started.append((job_id, image_paths, iterations))
+    async def fake_process(job_id, image_paths, iterations=None, camera_method=None, trainer=None):
+        started.append((job_id, image_paths, iterations, camera_method, trainer))
 
     monkeypatch.setattr(jobs.inference_service, "_initialized", True)
+    monkeypatch.setattr(jobs.inference_service, "_trainers", [Engine("3dgrt"), Engine("3dgut"), Engine("brush", "missing")])
+    monkeypatch.setattr(jobs.inference_service, "_camera_methods", [Engine("sift"), Engine("aliked_lightglue"), Engine("sift_global", "missing")])
     monkeypatch.setattr(jobs, "process_job", fake_process)
     return started
 

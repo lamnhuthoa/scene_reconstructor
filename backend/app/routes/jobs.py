@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from ..config import settings
 from ..models.job import Job, JobResponse, JobResult, JobStatus
 from ..security import JobId, OperatorOnly, is_operator, resolve_inside
+from ..services import engines
 from ..services.inference_service import (
     InferenceService,
     JobCancelledError,
@@ -26,6 +27,7 @@ from ..services.upload_service import (
     THUMBNAIL_NAME,
     check_images,
     open_form,
+    parse_engine,
     parse_iterations,
     store_images,
 )
@@ -47,6 +49,8 @@ async def process_job(
     job_id: str,
     image_paths: list[Path],
     training_iterations: int | None = None,
+    camera_method: str = engines.SIFT,
+    trainer: str | None = None,
 ):
     """Background task to process a reconstruction job."""
     job = job_manager.get_job(job_id)
@@ -66,7 +70,7 @@ async def process_job(
     try:
         if job.status == JobStatus.CANCELLED:
             raise JobCancelledError("cancelled before it started")
-        logger.info("Processing 3dgrut job %s", job_id)
+        logger.info("Processing job %s", job_id)
         job_manager.update_status(
             job_id,
             JobStatus.POSING,
@@ -77,6 +81,8 @@ async def process_job(
             job_manager.get_job_dir(job_id),
             training_iterations=training_iterations,
             status_callback=_status_callback,
+            camera_method=camera_method,
+            trainer=trainer,
         )
 
         files: dict[str, object] = {}
@@ -97,6 +103,7 @@ async def process_job(
         job.metrics.iterations = metrics.get("iterations")
         job.metrics.artifact_format = metrics.get("artifact_format", "gaussian_ply")
         job.metrics.pipeline_mode = metrics.get("pipeline_mode", "3dgrut")
+        job.metrics.camera_method = metrics.get("camera_method")
         job.metrics.device = metrics.get("device", inference_service.device or "cpu")
 
         job_manager.set_files(job_id, files)
@@ -105,7 +112,7 @@ async def process_job(
             JobStatus.READY,
             message="Gaussian splat ready for viewing and download.",
         )
-        logger.info("3DGRUT job %s completed in %.2fs", job_id, job.metrics.processing_time_s)
+        logger.info("Job %s completed in %.2fs", job_id, job.metrics.processing_time_s)
     except JobCancelledError as exc:
         logger.info("Job %s cancelled by user: %s", job_id, exc)
         job_manager.update_status(
@@ -145,6 +152,14 @@ _UPLOAD_SCHEMA = {
                             "enum": [7000, 15000, 30000, 50000],
                             "default": 30000,
                         },
+                        "camera_method": {
+                            "type": "string",
+                            "enum": list(engines.CAMERA_METHODS),
+                        },
+                        "trainer": {
+                            "type": "string",
+                            "enum": list(engines.TRAINERS),
+                        },
                     },
                 }
             }
@@ -182,6 +197,10 @@ async def upload_image(request: Request, background_tasks: BackgroundTasks):
 
     async with open_form(request) as form:
         training_iterations = parse_iterations(form)
+        camera_method = parse_engine(
+            form, "camera_method", inference_service.camera_methods
+        )
+        trainer = parse_engine(form, "trainer", inference_service.trainers)
         images = await asyncio.to_thread(check_images, form)
         filenames = [image.upload.filename or "" for image in images]
 
@@ -191,7 +210,8 @@ async def upload_image(request: Request, background_tasks: BackgroundTasks):
         job.input_filenames = filenames
         job.metrics.input_count = len(images)
         job.metrics.iterations = training_iterations
-        job.metrics.pipeline_mode = "3dgrut"
+        job.metrics.pipeline_mode = trainer
+        job.metrics.camera_method = camera_method
         job_manager.save(job)
 
         try:
@@ -205,14 +225,16 @@ async def upload_image(request: Request, background_tasks: BackgroundTasks):
                 status_code=500, detail="Failed to save uploaded files"
             ) from exc
 
-    background_tasks.add_task(process_job, job.id, saved_paths, training_iterations)
+    background_tasks.add_task(
+        process_job, job.id, saved_paths, training_iterations, camera_method, trainer
+    )
 
     return JobResponse(
         job_id=job.id,
         status=job.status,
         message=(
             f"{len(saved_paths)} views uploaded. "
-            f"Starting COLMAP + 3DGRUT training "
+            f"Starting COLMAP + {trainer} training "
             f"({training_iterations:,} iterations)."
         ),
     )
@@ -234,9 +256,9 @@ async def get_status(job_id: JobId, request: Request):
     messages = {
         JobStatus.UPLOADED: "Views uploaded. Waiting for background worker.",
         JobStatus.POSING: "Estimating camera poses for the uploaded views...",
-        JobStatus.TRAINING: "Training 3DGRUT from the calibrated scene...",
+        JobStatus.TRAINING: "Training the scene...",
         JobStatus.CANCELLED: "Job cancelled.",
-        JobStatus.READY: "3DGRUT scene ready.",
+        JobStatus.READY: "Scene ready.",
         JobStatus.FAILED: f"Processing failed: {job.error or 'Unknown error'}",
     }
 
