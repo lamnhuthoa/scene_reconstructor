@@ -15,6 +15,7 @@ class JobStatus(str, Enum):
 
 class JobFiles(BaseModel):
     gaussian_ply: Optional[str] = None
+    mesh_glb: Optional[str] = None
     scene_manifest: Optional[str] = None
     renders: list[str] = []
     loss_curve: Optional[str] = None

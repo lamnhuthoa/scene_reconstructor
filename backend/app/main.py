@@ -114,6 +114,7 @@ async def health_check(request: Request):
         "engines": {
             "trainers": _describe(inference_service.trainers, access),
             "camera_methods": _describe(inference_service.camera_methods, access),
+            "object_engines": _describe(inference_service.object_engines, access),
         },
         "limits": {
             "min_images": settings.min_images,

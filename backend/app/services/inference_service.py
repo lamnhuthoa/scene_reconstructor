@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from ..config import settings
+from ..utils.glb import copy_glb
+from ..utils.image_processing import prepare_photo
 from . import engines
 
 logger = logging.getLogger(__name__)
@@ -23,11 +25,7 @@ _TRAIN_LOSS_RE = re.compile(r"\bloss:\s*([0-9]*\.?[0-9]+)\b", re.IGNORECASE)
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
 AI_PIPELINE_DIR = REPO_ROOT / "ai_pipeline"
 THREEDGRUT_REPO = REPO_ROOT / "ai_pipeline" / "3dgrut"
-THREEDGRUT_PYTHON = (
-    THREEDGRUT_REPO / ".venv" / "Scripts" / "python.exe"
-    if os.name == "nt"
-    else THREEDGRUT_REPO / ".venv" / "bin" / "python"
-)
+THREEDGRUT_PYTHON = engines.venv_python(THREEDGRUT_REPO)
 LOCAL_COLMAP_DIR = REPO_ROOT / "ai_pipeline" / "colmap"
 RENDER_SCRIPT = REPO_ROOT / "backend" / "scripts" / "render_views.py"
 
@@ -116,6 +114,10 @@ class InferenceService:
         self._camera_methods = [
             engines.Engine(name, "The server is still starting.")
             for name in engines.CAMERA_METHODS
+        ]
+        self._object_engines = [
+            engines.Engine(name, "The server is still starting.")
+            for name in engines.OBJECT_ENGINES
         ]
         self._cancel_lock = threading.Lock()
         self._cancelled_jobs: set[str] = set()
@@ -249,6 +251,9 @@ class InferenceService:
         self._colmap_executable = self._find_colmap_executable()
         self._camera_methods = engines.detect_camera_methods(self._colmap_executable)
         self._detect_brush()
+        self._object_engines = engines.detect_object_engines(
+            AI_PIPELINE_DIR, self._device
+        )
         self._runtime_error = self._detect_trainers()
 
         if self._runtime_error:
@@ -258,9 +263,10 @@ class InferenceService:
 
         self._initialized = True
         logger.info(
-            "Runtime ready. Trainers: %s. Camera methods: %s.",
+            "Runtime ready. Trainers: %s. Camera methods: %s. One photo: %s.",
             ", ".join(e.id for e in self._trainers if e.available),
             ", ".join(e.id for e in self._camera_methods if e.available),
+            ", ".join(e.id for e in self._object_engines if e.available) or "none",
         )
         return True
 
@@ -277,20 +283,18 @@ class InferenceService:
             await self.initialize()
         if not self._initialized:
             raise RuntimeError(self._runtime_error or "3DGRUT runtime is not ready")
+        if trainer in engines.OBJECT_ENGINES:
+            return await self._run_object_engine(
+                image_paths[0], output_dir, trainer, status_callback
+            )
         if len(image_paths) < self.MIN_INPUT_IMAGES:
             raise RuntimeError(
                 f"3DGRUT requires at least {self.MIN_INPUT_IMAGES} overlapping images."
             )
 
         trainer = trainer or self.default_trainer
-        for engine_id, choices in (
-            (trainer, self._trainers),
-            (camera_method, self._camera_methods),
-        ):
-            engine = next((e for e in choices if e.id == engine_id), None)
-            if engine is None or not engine.available:
-                reason = engine.reason if engine else "Unknown option."
-                raise RuntimeError(f"{engine_id} cannot be used: {reason}")
+        self._require_engine(trainer, self._trainers)
+        self._require_engine(camera_method, self._camera_methods)
 
         output_dir.mkdir(parents=True, exist_ok=True)
         workspace_dir = output_dir / "workspace"
@@ -346,6 +350,56 @@ class InferenceService:
         )
         result["metrics"]["camera_method"] = used_method
         return result
+
+    @staticmethod
+    def _require_engine(engine_id: str, choices: list[engines.Engine]) -> None:
+        engine = next((e for e in choices if e.id == engine_id), None)
+        if engine is None or not engine.available:
+            reason = engine.reason if engine else "Unknown option."
+            raise RuntimeError(f"{engine_id} cannot be used: {reason}")
+
+    async def _run_object_engine(
+        self,
+        image_path: Path,
+        output_dir: Path,
+        engine: str,
+        status_callback: Optional[Callable[[str, str], None]],
+    ) -> dict[str, object]:
+        """Build a GLB mesh of the object in one photo."""
+        self._require_engine(engine, self._object_engines)
+        work = (output_dir / "workspace" / "object").resolve()
+        artifacts = output_dir / "artifacts"
+        await asyncio.to_thread(shutil.rmtree, work, True)
+        work.mkdir(parents=True)
+        artifacts.mkdir(parents=True, exist_ok=True)
+
+        photo = work / "photo.png"
+        await asyncio.to_thread(prepare_photo, image_path, photo)
+        if status_callback:
+            status_callback("training", f"Building the model with {engine}...")
+        folder = engines.object_engine_dir(AI_PIPELINE_DIR, engine)
+        command, output = engines.object_command(engine, folder, photo, work)
+        await self._run_command(
+            command,
+            f"{engine} model",
+            cwd=folder,
+            env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
+        )
+        if not output.exists():
+            raise RuntimeError(f"{engine} did not write a model.")
+
+        model = artifacts / "model.glb"
+        turn = engines.OBJECT_ROTATIONS.get(engine)
+        await asyncio.to_thread(copy_glb, output, model, turn)
+        return {
+            "files": {"mesh_glb": str(model)},
+            "metrics": {
+                "iterations": None,
+                "artifact_format": "glb",
+                "pipeline_mode": engine,
+                "device": self._device or "cpu",
+            },
+        }
 
     # ------------------------------------------------------------------
     # Runtime discovery
@@ -437,7 +491,7 @@ class InferenceService:
         )
 
     def _detect_trainers(self) -> Optional[str]:
-        """Record which trainers work; return an error only if none does."""
+        """Record which trainers work; return an error only if nothing does."""
         grut_error = self._check_3dgrut()
         brush_error = None
         if not self._brush:
@@ -450,11 +504,16 @@ class InferenceService:
             engines.Engine(engines.BRUSH, brush_error),
         ]
         if not self._colmap_executable:
-            return (
+            no_colmap = (
                 "COLMAP executable not found on PATH or in ai_pipeline/colmap "
                 "/ Program Files"
             )
-        return grut_error if grut_error and brush_error else None
+            self._trainers = [
+                engines.Engine(e.id, e.reason or no_colmap) for e in self._trainers
+            ]
+        if any(e.available for e in (*self._trainers, *self._object_engines)):
+            return None
+        return self._trainers[0].reason
 
     def _check_3dgrut(self) -> Optional[str]:
         if self._device == "cpu":
@@ -1535,6 +1594,10 @@ class InferenceService:
     @property
     def camera_methods(self) -> list[engines.Engine]:
         return self._camera_methods
+
+    @property
+    def object_engines(self) -> list[engines.Engine]:
+        return self._object_engines
 
     @property
     def default_trainer(self) -> str:

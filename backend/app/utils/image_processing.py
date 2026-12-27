@@ -44,6 +44,17 @@ def inspect_image(source: BinaryIO | Path) -> str:
     return _EXTENSION_BY_FORMAT[image_format or ""]
 
 
+def prepare_photo(source: Path, target: Path, max_side: int = 2048) -> None:
+    """Save an upright PNG, keeping transparency, small enough for a model."""
+    with Image.open(source) as img:
+        photo = ImageOps.exif_transpose(img)
+        photo = photo.convert("RGBA" if "A" in photo.getbands() else "RGB")
+        photo.thumbnail((max_side, max_side))
+        clean = Image.new(photo.mode, photo.size)
+        clean.paste(photo)
+        clean.save(target, "PNG")
+
+
 def make_thumbnail(source: Path, target: Path) -> bool:
     """Write a small preview without the photo's metadata (GPS, camera)."""
     try:

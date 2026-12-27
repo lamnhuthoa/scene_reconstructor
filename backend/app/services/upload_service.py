@@ -103,7 +103,9 @@ def parse_engine(form: FormData, field: str, choices: list[Engine]) -> str:
     )
 
 
-def check_images(form: FormData) -> list[CheckedImage]:
+def check_images(
+    form: FormData, minimum: int | None = None, maximum: int | None = None
+) -> list[CheckedImage]:
     """Validate every uploaded file without writing anything to the job store."""
     uploads = [
         item
@@ -112,13 +114,16 @@ def check_images(form: FormData) -> list[CheckedImage]:
     ]
     if not uploads:
         raise HTTPException(status_code=400, detail="No files provided")
-    if len(uploads) < settings.min_images:
+    minimum = minimum or settings.min_images
+    if len(uploads) < minimum:
         raise HTTPException(
             status_code=400,
-            detail=(
-                f"3DGRUT requires at least {settings.min_images} image(s). "
-                f"You uploaded {len(uploads)}."
-            ),
+            detail=f"At least {minimum} photos are needed. You uploaded {len(uploads)}.",
+        )
+    if maximum and len(uploads) > maximum:
+        raise HTTPException(
+            status_code=400,
+            detail=f"This option uses {maximum} photo. You uploaded {len(uploads)}.",
         )
 
     checked = []

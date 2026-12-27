@@ -74,7 +74,7 @@ async def process_job(
         job_manager.update_status(
             job_id,
             JobStatus.POSING,
-            message="Preparing multi-view reconstruction workspace...",
+            message="Preparing the workspace...",
         )
         result = await inference_service.run_inference(
             image_paths,
@@ -110,7 +110,7 @@ async def process_job(
         job_manager.update_status(
             job_id,
             JobStatus.READY,
-            message="Gaussian splat ready for viewing and download.",
+            message="Ready for viewing and download.",
         )
         logger.info("Job %s completed in %.2fs", job_id, job.metrics.processing_time_s)
     except JobCancelledError as exc:
@@ -158,7 +158,7 @@ _UPLOAD_SCHEMA = {
                         },
                         "trainer": {
                             "type": "string",
-                            "enum": list(engines.TRAINERS),
+                            "enum": [*engines.TRAINERS, *engines.OBJECT_ENGINES],
                         },
                     },
                 }
@@ -197,11 +197,18 @@ async def upload_image(request: Request, background_tasks: BackgroundTasks):
 
     async with open_form(request) as form:
         training_iterations = parse_iterations(form)
-        camera_method = parse_engine(
-            form, "camera_method", inference_service.camera_methods
-        )
-        trainer = parse_engine(form, "trainer", inference_service.trainers)
-        images = await asyncio.to_thread(check_images, form)
+        # One photo makes an object; several overlapping photos make a scene.
+        one_photo = form.get("trainer") in engines.OBJECT_ENGINES
+        if one_photo:
+            trainer = parse_engine(form, "trainer", inference_service.object_engines)
+            camera_method = engines.SIFT
+            images = await asyncio.to_thread(check_images, form, 1, 1)
+        else:
+            trainer = parse_engine(form, "trainer", inference_service.trainers)
+            camera_method = parse_engine(
+                form, "camera_method", inference_service.camera_methods
+            )
+            images = await asyncio.to_thread(check_images, form)
         filenames = [image.upload.filename or "" for image in images]
 
         # Checked again: other uploads may have started while this one arrived.
@@ -209,9 +216,9 @@ async def upload_image(request: Request, background_tasks: BackgroundTasks):
         job = job_manager.create_job(original_filename=filenames[0])
         job.input_filenames = filenames
         job.metrics.input_count = len(images)
-        job.metrics.iterations = training_iterations
+        job.metrics.iterations = None if one_photo else training_iterations
         job.metrics.pipeline_mode = trainer
-        job.metrics.camera_method = camera_method
+        job.metrics.camera_method = None if one_photo else camera_method
         job_manager.save(job)
 
         try:
@@ -233,7 +240,9 @@ async def upload_image(request: Request, background_tasks: BackgroundTasks):
         job_id=job.id,
         status=job.status,
         message=(
-            f"{len(saved_paths)} views uploaded. "
+            f"Photo uploaded. Starting {trainer}."
+            if one_photo
+            else f"{len(saved_paths)} views uploaded. "
             f"Starting COLMAP + {trainer} training "
             f"({training_iterations:,} iterations)."
         ),
@@ -356,7 +365,7 @@ def delete_job(job_id: JobId):
 def _file_urls(job: Job) -> dict[str, object]:
     """Public URLs of the artifacts a job has."""
     files: dict[str, object] = {}
-    for key in ("gaussian_ply", "scene_manifest", "loss_curve"):
+    for key in ("gaussian_ply", "mesh_glb", "scene_manifest", "loss_curve"):
         relative = getattr(job.files, key)
         if relative:
             files[key] = f"/outputs/{relative}"
@@ -404,8 +413,10 @@ def _build_job_summary(job: Job) -> dict:
     """Describe a job for the job list."""
     job_dir = job_manager.get_job_dir(job.id)
     ply_path = job_dir / "artifacts" / "scene.ply"
-    has_artifact = ply_path.exists()
-    if has_artifact:
+    result_path = next(
+        (p for p in (ply_path, job_dir / "artifacts" / "model.glb") if p.exists()), None
+    )
+    if result_path == ply_path:
         _backfill_scene_bounds(job_dir)
 
     return {
@@ -418,15 +429,15 @@ def _build_job_summary(job: Job) -> dict:
         "metrics": job.metrics.model_dump(),
         "error": job.error,
         "thumbnail": _thumbnail_url(job_dir),
-        "ply_bytes": ply_path.stat().st_size if has_artifact else None,
-        "has_artifact": has_artifact,
+        "ply_bytes": result_path.stat().st_size if result_path else None,
+        "has_artifact": result_path is not None,
     }
 
 
 # The only files the viewer needs. Photos, checkpoints and logs stay private.
 _PUBLIC_FILE_RE = re.compile(
     r"thumbnail\.webp"
-    r"|artifacts/(scene\.ply|scene_manifest\.json|loss_curve\.json)"
+    r"|artifacts/(scene\.ply|model\.glb|scene_manifest\.json|loss_curve\.json)"
     r"|artifacts/renders/[A-Za-z0-9_-]+\.png"
 )
 
@@ -614,7 +625,7 @@ async def get_logs(
 @router.get("/download/{job_id}")
 async def download_file(
     job_id: JobId,
-    format: str = Query(default="ply", description="File format: ply or manifest"),
+    format: str = Query(default="ply", description="File format: ply, glb or manifest"),
 ):
     """Download the trained 3DGRUT scene artifact."""
     job = job_manager.get_job(job_id)
@@ -632,6 +643,10 @@ async def download_file(
         if job.files.gaussian_ply:
             file_path = OUTPUTS_DIR / job.files.gaussian_ply
         media_type = "application/octet-stream"
+    elif format == "glb":
+        if job.files.mesh_glb:
+            file_path = OUTPUTS_DIR / job.files.mesh_glb
+        media_type = "model/gltf-binary"
     elif format == "manifest":
         if job.files.scene_manifest:
             file_path = OUTPUTS_DIR / job.files.scene_manifest

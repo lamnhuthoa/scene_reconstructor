@@ -27,6 +27,17 @@ GUT = "3dgut"
 BRUSH = "brush"
 TRAINERS = (GRT, GUT, BRUSH)
 
+# Models that build a mesh from one photo. They guess the sides the photo does
+# not show, while the trainers above only use what the photos contain.
+TRIPOSR = "triposr"
+SF3D = "stable_fast_3d"
+TRIPOSG = "triposg"
+OBJECT_ENGINES = (TRIPOSR, SF3D, TRIPOSG)
+
+# TripoSR exports Z-up. This is the turn its own demo applies: -90 degrees
+# around X, then 90 around Y, as a quaternion (x, y, z, w).
+OBJECT_ROTATIONS = {TRIPOSR: (-0.5, 0.5, 0.5, 0.5)}
+
 # Both 3DGRUT trainers come from the same install and differ only by config.
 GRUT_CONFIGS = {
     GRT: "apps/colmap_3dgrt_mcmc.yaml",
@@ -89,6 +100,48 @@ def detect_camera_methods(colmap: Optional[str]) -> list[Engine]:
         Engine(LEARNED, None if learned else "Needs COLMAP 4 or newer."),
         Engine(GLOBAL, None if global_mapper else "Needs COLMAP 4 or newer."),
     ]
+
+
+def venv_python(folder: Path) -> Path:
+    """The Python of a tool that lives in its own virtual environment."""
+    if os.name == "nt":
+        return folder / ".venv" / "Scripts" / "python.exe"
+    return folder / ".venv" / "bin" / "python"
+
+
+def object_engine_dir(pipeline_dir: Path, engine: str) -> Path:
+    return pipeline_dir / {TRIPOSR: "triposr", SF3D: "stable-fast-3d", TRIPOSG: "triposg"}[engine]
+
+
+def detect_object_engines(pipeline_dir: Path, device: str) -> list[Engine]:
+    found = []
+    for name in OBJECT_ENGINES:
+        folder = object_engine_dir(pipeline_dir, name)
+        script = "scripts/inference_triposg.py" if name == TRIPOSG else "run.py"
+        reason = None
+        if not (folder / script).exists() or not venv_python(folder).exists():
+            reason = f"Not installed in {folder}. See docs/setup.md."
+        elif name == TRIPOSG and not device.startswith("cuda"):
+            reason = "Needs an NVIDIA GPU with 8 GB of memory."
+        found.append(Engine(name, reason))
+    return found
+
+
+def object_command(engine: str, folder: Path, image: Path, work: Path) -> tuple[list[str], Path]:
+    """The command that turns ``image`` into a GLB, and where it writes it."""
+    python = str(venv_python(folder))
+    if engine == TRIPOSG:
+        output = work / "mesh.glb"
+        return [
+            python, "-m", "scripts.inference_triposg",
+            "--image-input", str(image),
+            "--output-path", str(output),
+        ], output
+    command = [python, "run.py", str(image), "--output-dir", str(work)]
+    if engine == TRIPOSR:
+        command += ["--model-save-format", "glb"]
+    # Both scripts number their results, starting at 0.
+    return command, work / "0" / "mesh.glb"
 
 
 def extraction_command(

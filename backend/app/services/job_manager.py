@@ -158,7 +158,8 @@ class JobManager:
     @staticmethod
     def _describe_folder(job_id: str, job_dir: Path) -> Job:
         """Build a record for a folder that has no ``job.json``."""
-        finished = (job_dir / "artifacts" / "scene.ply").exists()
+        artifacts = job_dir / "artifacts"
+        finished = any((artifacts / name).exists() for name in ("scene.ply", "model.glb"))
         uploads = job_dir / "uploads"
         training = (read_manifest(job_dir) or {}).get("training") or {}
         modified = datetime.fromtimestamp(job_dir.stat().st_mtime, timezone.utc)
@@ -185,6 +186,7 @@ class JobManager:
 
         return JobFiles(
             gaussian_ply=relative(artifacts / "scene.ply"),
+            mesh_glb=relative(artifacts / "model.glb"),
             scene_manifest=relative(artifacts / "scene_manifest.json"),
             loss_curve=relative(artifacts / "loss_curve.json"),
             renders=[

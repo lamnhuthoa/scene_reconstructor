@@ -52,6 +52,7 @@ def ready(monkeypatch):
     monkeypatch.setattr(jobs.inference_service, "_initialized", True)
     monkeypatch.setattr(jobs.inference_service, "_trainers", [Engine("3dgrt"), Engine("3dgut"), Engine("brush", "missing")])
     monkeypatch.setattr(jobs.inference_service, "_camera_methods", [Engine("sift"), Engine("aliked_lightglue"), Engine("sift_global", "missing")])
+    monkeypatch.setattr(jobs.inference_service, "_object_engines", [Engine("triposr"), Engine("triposg", "missing")])
     monkeypatch.setattr(jobs, "process_job", fake_process)
     return started
 
