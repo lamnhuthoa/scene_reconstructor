@@ -3,7 +3,8 @@
 Splats are soft blobs without a surface, so most 3D apps and engines cannot use
 them. Here they fill a voxel grid, hidden hollows are closed, and marching
 cubes traces the outline. The outline is then reduced to the requested number of
-triangles, and the fine colours go into a texture painted from the splats.
+triangles, and the fine colours go into a texture painted from the photos,
+or from the splats where no photo shows the surface.
 The mesh is lighter and works everywhere, but thin parts, hair, glass and
 reflections look better as splats.
 """
@@ -21,7 +22,9 @@ import numpy as np
 
 from ..domain.engine import TRIANGLES, Detail
 from ..domain.errors import PipelineError
-from .colmap_model import rotations
+from .colmap_model import View, rotations
+from .hollow import unseen_inside
+from .photo_paint import paint_from_photos
 from .ply import read_points
 from .unwrap import unwrap
 
@@ -229,14 +232,15 @@ def _paint(places: np.ndarray, splats: dict, voxel: float) -> np.ndarray:
     return colors
 
 
-def _bake_texture(points, faces, uvs, size, paint) -> bytes:
-    """Colour each texel with ``paint(places)`` and return the image as a JPEG."""
+def _bake_texture(points, normals, faces, uvs, size, paint) -> bytes:
+    """Colour each texel with ``paint(places, normals)``; return a JPEG."""
     from PIL import Image
     from scipy import ndimage
 
     places, covered = _texel_positions(points, faces, uvs, size)
     image = np.zeros((size * size, 3), np.float32)
-    image[covered] = paint(places[covered])
+    directions, _ = _texel_positions(normals, faces, uvs, size)
+    image[covered] = paint(places[covered], directions[covered])
     image = image.reshape(size, size, 3)
     # Spread colours past the seams, or the background would show through.
     nearest = ndimage.distance_transform_edt(
@@ -314,6 +318,7 @@ def splat_to_glb(
     detail: Detail = Detail.BALANCED,
     focus: Optional[tuple[np.ndarray, float]] = None,
     front: Optional[np.ndarray] = None,
+    photos: Optional[tuple[list[View], Path]] = None,
 ) -> int:
     """Write a mesh of ``ply`` to ``target``; return its triangle count.
 
@@ -321,7 +326,8 @@ def splat_to_glb(
     that it becomes Y, as glTF and Three.js expect. ``focus`` is the centre and
     radius of the part worth keeping: the far background is vague, and a grid
     that includes it has no room left for the subject. ``front`` is a place in
-    front of the subject; that side is turned towards Z.
+    front of the subject; that side is turned towards Z. ``photos`` are the views
+    and the folder of their pictures, which give sharper colours than splats.
     """
     import fast_simplification
     from scipy import ndimage
@@ -360,6 +366,14 @@ def splat_to_glb(
     solid = ndimage.gaussian_filter(solid, 0.8)
     # Close hollows that cannot be seen, so that no hidden inner walls are made.
     inside = solid > SURFACE_LEVEL
+    # Small gaps between splats are missing detail, not openings.
+    sealed = ndimage.binary_closing(inside, ndimage.generate_binary_structure(3, 2), 2)
+    solid[sealed & ~inside] = SURFACE_LEVEL * 2
+    inside |= sealed
+    if photos is not None:
+        hidden = unseen_inside(inside, low, voxel, photos[0])
+        solid[hidden] = 1
+        inside |= hidden
     solid[ndimage.binary_fill_holes(inside) & ~inside] = 1
     if solid.max() <= SURFACE_LEVEL or solid.min() >= SURFACE_LEVEL:
         raise PipelineError("The scene is too thin or transparent for a mesh.")
@@ -390,8 +404,16 @@ def splat_to_glb(
     source, faces, uvs = unwrap(points, faces, texture_size)
     points, normals = points[source], normals[source]
     splats["axes"] = rotations(splats["turn"])
+
+    def paint(places: np.ndarray, directions: np.ndarray) -> np.ndarray:
+        colors = _paint(places, splats, voxel)
+        if photos is None or not photos[0]:
+            return colors
+        evenly = places[:: max(1, len(places) // 1_500_000)]
+        return paint_from_photos(places, directions, evenly, *photos, colors)
+
     texture = _bake_texture(
-        points, faces, uvs, texture_size, lambda places: _paint(places, splats, voxel)
+        points, normals, faces, uvs, texture_size, paint
     )
 
     if up is not None:
@@ -450,12 +472,12 @@ def finish_triposr(
 
     tree = cKDTree(original)
 
-    def paint(places: np.ndarray) -> np.ndarray:
+    def paint(places: np.ndarray, _normals: np.ndarray) -> np.ndarray:
         distance, near = tree.query(places, k=4, workers=-1)
         weight = 1 / (distance**2 + 1e-10)
         return np.einsum("nk,nkc->nc", weight, colors[near]) / weight.sum(1, keepdims=True)
 
-    texture = _bake_texture(points, faces, uvs, size, paint)
+    texture = _bake_texture(points, normals, faces, uvs, size, paint)
     points = _set_down(points)
     target.parent.mkdir(parents=True, exist_ok=True)
     _write_glb(target, points, normals, uvs, faces, texture)
