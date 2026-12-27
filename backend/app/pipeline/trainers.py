@@ -131,8 +131,9 @@ class BrushTrainer:
                 "--export-name", EXPORT_NAME,
             ],
             "Brush training",
-            # Its progress bar needs a terminal, so ask for plain log lines.
-            env={**os.environ, "RUST_LOG": "info"},
+            # Its progress bar needs a terminal, so ask for plain log lines. The
+            # two quieter parts print a list of all photos for each one they load.
+            env={**os.environ, "RUST_LOG": "info,brush_dataset=warn,cubecl_runtime=warn"},
         )
 
     async def render_views(self, dataset: Path, model_dir: Path) -> None:

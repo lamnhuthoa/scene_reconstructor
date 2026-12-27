@@ -33,7 +33,8 @@ def extraction_command(
         ]
     return [
         *command,
-        "--SiftExtraction.max_num_features", "8192",
+        # Matching on the CPU slows down with the square of this number.
+        "--SiftExtraction.max_num_features", "8192" if use_gpu else "4096",
         "--FeatureExtraction.max_image_size", "3200",
     ]
 
@@ -50,7 +51,8 @@ def matching_command(
         return [*command, "--FeatureMatching.type", "ALIKED_LIGHTGLUE"]
     return [
         *command,
-        "--FeatureMatching.guided_matching", "1",
+        # On the CPU this compares all features at once and can take 4 GB per thread.
+        "--FeatureMatching.guided_matching", str(int(use_gpu)),
         "--SiftMatching.max_ratio", "0.8",
     ]
 

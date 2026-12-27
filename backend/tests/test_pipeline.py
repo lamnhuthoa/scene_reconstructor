@@ -6,6 +6,7 @@ would. They show that the steps connect; they say nothing about quality.
 
 import asyncio
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -164,6 +165,13 @@ def test_default_commands_are_the_original_pipeline(tmp_path):
     }
 
 
+def test_matching_without_a_gpu_needs_little_memory(tmp_path):
+    db = tmp_path / "database.db"
+    extract = " ".join(extraction_command("colmap", "sift", db, tmp_path, False))
+    assert "--SiftExtraction.max_num_features 4096" in extract
+    assert "guided_matching 0" in " ".join(matching_command("colmap", "sift", db, False))
+
+
 def test_3dgrut_reports_its_loss(tmp_path, program):
     repo = tmp_path / "3dgrut"
     program(repo / ".venv" / "bin", "python", '''
@@ -198,6 +206,13 @@ def test_failed_program_is_an_error(program, tmp_path):
     broken = program(tmp_path, "broken", "print('CUDA out of memory')\nraise SystemExit(3)")
     with pytest.raises(PipelineError, match="exit code 3.\nCUDA out of memory"):
         asyncio.run(ProcessRunner().run([broken], "Step"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such signal")
+def test_running_out_of_memory_is_explained(program, tmp_path):
+    greedy = program(tmp_path, "greedy", "import os\nos.kill(os.getpid(), 9)")
+    with pytest.raises(PipelineError, match="memory ran out"):
+        asyncio.run(ProcessRunner().run([greedy], "Step"))
 
 
 def test_mixed_orientations_are_turned_not_stretched(tmp_path):
