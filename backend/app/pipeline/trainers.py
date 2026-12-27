@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 # Both 3DGRUT trainers come from the same install and differ only by config.
 GRUT_CONFIGS = {
-    Trainer.GRT: "apps/colmap_3dgrt_mcmc.yaml",
     Trainer.GUT: "apps/colmap_3dgut_mcmc.yaml",
 }
 
@@ -63,7 +62,7 @@ class TrainingProgress:
 
 
 class GrutTrainer:
-    """NVIDIA 3DGRUT, ray traced (3DGRT) or rasterised (3DGUT)."""
+    """NVIDIA 3DGRUT, in its rasterised form (3DGUT)."""
 
     def __init__(self, repo: Path, config: str, runner: ProcessRunner) -> None:
         self._repo = repo

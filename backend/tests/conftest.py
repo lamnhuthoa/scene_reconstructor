@@ -67,9 +67,9 @@ def ready(container):
     """Pretend that some engines work, and record the jobs they get."""
     tools = container.toolbox
     tools.detecting = False
-    tools.trainers = [Engine("3dgrt"), Engine("3dgut"), Engine("brush", "missing")]
+    tools.trainers = [Engine("3dgut"), Engine("brush", "missing")]
     tools.camera_methods = [
-        Engine("sift"), Engine("aliked_lightglue"), Engine("sift_global", "missing"),
+        Engine("sift"), Engine("aliked_lightglue"),
     ]
     tools.photo_models = [Engine("triposr"), Engine("triposg", "missing")]
     container.jobs._builder = RecordingBuilder()

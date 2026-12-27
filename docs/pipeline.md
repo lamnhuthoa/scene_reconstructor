@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Prepare | Pillow | Upright JPEGs of one size. Photos in the other orientation are turned, not stretched |
 | Find cameras | COLMAP | Camera positions and undistorted photos |
-| Train | 3DGRT, 3DGUT or Brush | `scene.ply` |
+| Train | 3DGUT or Brush | `scene.ply` |
 | Remove background (optional) | rembg | Only the splats that lie on the object |
 | Render (3DGRUT only) | 3DGRUT | Pictures from the camera positions |
 | Export | scikit-image, xatlas | `model.glb` |
@@ -27,10 +27,10 @@ Checked in December 2026 against each project's repository.
 
 | Option | Finding | Decision |
 | --- | --- | --- |
-| 3DGRT with MCMC | The original pipeline | Default |
-| [3DGUT](https://github.com/nv-tlabs/3dgrut) with MCMC | Same install, rasterised. 27.78 dB on MipNeRF360, about 10 minutes per scene in the project's own table | Option |
+| 3DGRT | The original trainer. In the project's own tables, with the same graphics card and the standard strategy, it scores lower than 3DGUT on MipNeRF360 (27.22 against 27.43 dB) and trains four times longer (2,869 against 686 seconds). Its ray tracing is lost anyway once the scene is a PLY file for the browser | Removed |
+| [3DGUT](https://github.com/nv-tlabs/3dgrut) with MCMC | Same install, rasterised. 27.78 dB on MipNeRF360, about 10 minutes per scene in the project's own table | Default |
 | Neural Harmonic Textures (3DGRUT 2.0) | 28.08 dB in the same tables, so 0.3 dB better, but 4,558 instead of 597 seconds of training. Needs its own neural decoder, which web viewers do not have | Not added |
-| [COLMAP 4](https://github.com/colmap/colmap) | Built-in ALIKED and LightGlue, and the former GLOMAP as `global_mapper` | Two options |
+| [COLMAP 4](https://github.com/colmap/colmap) | Built-in ALIKED and LightGlue, and the former GLOMAP as `global_mapper`. Both were measured, see below | ALIKED is an option, the global mapper was removed |
 | [Brush](https://github.com/ArthurBrussee/brush) | Apache-2.0, one program, no CUDA | Option |
 | [LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio) | Capable and very active. GPL-3.0, needs CUDA 12.8, Windows builds are paid | Not added. Can read this app's COLMAP folders and PLY files |
 | [Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3) | Finds cameras without COLMAP. The large models that also predict splats are CC BY-NC | Not added |
@@ -42,4 +42,16 @@ The numbers are the projects' own. TripoSR has been run here on two real photos:
 
 Background removal and GLB export have been tried on the "kitchen" scene of Mip-NeRF 360: 48 of its 279 photos, its published camera positions and a published 7,000-step splat scene. The toy bulldozer was separated from the room and became a model of 50,000 triangles in about two minutes on four CPU cores. A little of the table stayed under it. The up direction was 0.9 degrees off the table.
 
-COLMAP, the trainers and the other photo models have not been run on real photos in this repository yet, so compare them on your own captures.
+The three ways to find cameras were compared on the same 48 photos, 1,558 pixels wide, on four CPU cores. A photo counts as right when it is within 5 degrees and within 10% of the average camera distance of the published position. With only 12 of the photos, neighbours overlap little.
+
+| Method | 48 photos: right | Time | 12 photos: placed | Right | Time |
+| --- | --- | --- | --- | --- | --- |
+| SIFT (default) | 48, 0.11% position error | 3 minutes | 4 | 4 | 31 seconds |
+| SIFT with the global mapper | 48, 0.10% position error | 3.3 minutes | 4 | 2 | 28 seconds |
+| ALIKED and LightGlue | Not finished, too slow on the CPU | | 12 | 8 | 6 minutes |
+
+The global mapper was no real gain with many photos, and with few it reported success for a wrong result. ALIKED finds more, but check its result: some photos were placed wrongly. More photos are better than another method.
+
+The whole path was also run from the photos to the GLB, with Brush on the CPU: 1,500 steps at 400 pixels, 18 minutes in total. The object was recognisable and stood upright, but soft. On a graphics card, use the normal settings.
+
+3DGUT, Stable Fast 3D and TripoSG have not been run in this repository yet. They need an NVIDIA card or, for Stable Fast 3D, an account with access to its model.

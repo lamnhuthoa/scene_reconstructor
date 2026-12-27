@@ -14,13 +14,11 @@ class CameraMethod(str, Enum):
 
     SIFT = "sift"
     LEARNED = "aliked_lightglue"
-    GLOBAL = "sift_global"
 
 
 class Trainer(str, Enum):
     """What trains a scene from many photos, in order of preference."""
 
-    GRT = "3dgrt"
     GUT = "3dgut"
     BRUSH = "brush"
 
@@ -55,7 +53,6 @@ TRIANGLES = {Detail.LIGHT: 20_000, Detail.BALANCED: 50_000, Detail.DETAILED: 120
 ITERATIONS = (7000, 15000, 30000, 50000)
 
 NAMES: dict[str, str] = {
-    Trainer.GRT: "3DGRT",
     Trainer.GUT: "3DGUT",
     Trainer.BRUSH: "Brush",
     PhotoModel.TRIPOSR: "TripoSR",
@@ -81,7 +78,7 @@ class Engine:
 class JobOptions(BaseModel):
     """Everything the user chose for a job."""
 
-    engine: str = Trainer.GRT.value
+    engine: str = Trainer.GUT.value
     camera_method: str = CameraMethod.SIFT.value
     iterations: int = 30000
     # Keep only the photographed object and drop what is around it.

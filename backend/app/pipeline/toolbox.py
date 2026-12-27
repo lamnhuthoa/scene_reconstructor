@@ -65,17 +65,13 @@ class Toolbox:
 
     def _detect_camera_methods(self) -> None:
         missing = None if self._colmap else "COLMAP is not installed."
-        learned = global_mapper = missing
+        learned = missing
         if self._colmap:
-            old = "Needs COLMAP 4 or newer."
             options = toolchain.help_text([self._colmap, "feature_extractor", "-h"])
-            learned = None if "AlikedExtraction" in options else old
-            commands = toolchain.help_text([self._colmap, "help"])
-            global_mapper = None if "global_mapper" in commands else old
+            learned = None if "AlikedExtraction" in options else "Needs COLMAP 4 or newer."
         self.camera_methods = [
             Engine(CameraMethod.SIFT.value, missing),
             Engine(CameraMethod.LEARNED.value, learned),
-            Engine(CameraMethod.GLOBAL.value, global_mapper),
         ]
 
     def _detect_trainers(self) -> None:
@@ -89,7 +85,6 @@ class Toolbox:
         elif not flag:
             brush_problem = "This Brush version is not supported."
         self.trainers = [
-            Engine(Trainer.GRT.value, grut),
             Engine(Trainer.GUT.value, grut),
             Engine(Trainer.BRUSH.value, brush_problem),
         ]

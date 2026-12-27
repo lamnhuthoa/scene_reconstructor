@@ -47,6 +47,28 @@ def test_only_the_object_stays(scene):
     assert count > 3900
 
 
+def test_large_flat_splats_leave_no_holes(tmp_path):
+    """A 2 x 2 x 0.5 box made of a few large, thin splats."""
+    spots = []
+    steps = np.linspace(-0.9, 0.9, 7)
+    for a in steps:
+        for b in steps:
+            spots += [[a, b, 0.25], [a, b, -0.25]]
+    # Many small splats elsewhere make the voxels fine.
+    rim = np.linspace(-1, 1, 400)
+    spots += [[x, y, 0] for x in rim for y in (-1, 1)]
+    size = np.where(np.arange(len(spots)) < 98, 0.13, 0.01)
+    synthetic.write_splats(tmp_path / "a.ply", np.array(spots), size)
+    data = PlyData.read(str(tmp_path / "a.ply"))
+    data["vertex"]["scale_2"] = np.log(0.01)
+    data.write(str(tmp_path / "flat.ply"))
+    splat_to_glb(tmp_path / "flat.ply", tmp_path / "a.glb", None, Detail.LIGHT)
+    mesh = trimesh.load(tmp_path / "a.glb", force="mesh")
+    seen_from_front = np.abs(mesh.area_faces * mesh.face_normals[:, 2]).sum() / 4
+    # Two panels, each with a front and a back, of about 2 x 2.
+    assert seen_from_front > 0.8 * np.prod(mesh.extents[:2])
+
+
 def test_far_specks_on_the_outline_are_removed(tmp_path):
     class Generous:
         """An outline three times too large lets some of the room through."""

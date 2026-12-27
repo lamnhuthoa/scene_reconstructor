@@ -12,7 +12,7 @@ const READY = {
   runtime_error: null,
   access: 'granted',
   engines: {
-    trainers: [{ id: '3dgrt', available: true }, { id: 'brush', available: false }],
+    trainers: [{ id: '3dgut', available: true }, { id: 'brush', available: false }],
     camera_methods: [{ id: 'sift', available: true }, { id: 'aliked_lightglue', available: true }],
     object_engines: [{ id: 'triposr', available: true }],
   },

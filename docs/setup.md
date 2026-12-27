@@ -14,7 +14,7 @@ uvicorn app.main:app --port 8002 --env-file .env
 
 Install [COLMAP](https://colmap.github.io/install.html) and make sure `colmap` runs in a terminal. On Windows, unpacking it to `C:\Program Files\COLMAP` also works.
 
-COLMAP 4 or newer adds two options to the upload page: **Difficult photos** (ALIKED and LightGlue) and **Many photos** (the global mapper). Difficult photos also needs a build with ONNX.
+COLMAP 4 or newer, built with ONNX, adds **Difficult photos** (ALIKED and LightGlue) to the upload page.
 
 ## 3. A trainer
 

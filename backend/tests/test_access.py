@@ -108,7 +108,7 @@ def test_operator_can_read_every_file_of_a_job(local, finished_job):
 def test_server_paths_are_hidden_from_visitors(local, remote, container):
     secret = "/srv/private/3dgrut is missing"
     container.toolbox.detecting = False
-    container.toolbox.trainers = [Engine("3dgrt", secret)]
+    container.toolbox.trainers = [Engine("3dgut", secret)]
     job = container.repository.create_job("a.jpg")
     container.repository.update_status(job.id, JobStatus.FAILED, error=secret, message=secret)
 

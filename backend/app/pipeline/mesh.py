@@ -28,8 +28,11 @@ logger = logging.getLogger(__name__)
 
 LONGEST_SIDE = 320  # voxels
 MAX_VOXELS = 24_000_000
+# Per splat. Short trainings cover whole panels with one large splat, which gets
+# holes when it has fewer points than the voxels it passes through.
+MAX_POINTS = 6000
 TEXTURE_SIZE = {Detail.LIGHT: 2048, Detail.BALANCED: 3072, Detail.DETAILED: 4096}
-MIN_OPACITY = 0.3
+MIN_OPACITY = 0.2
 SURFACE_LEVEL = 0.25
 _SH_C0 = 0.28209479177387814
 _CHUNK = 400_000
@@ -69,8 +72,8 @@ def _fill_grid(splats: dict, low: np.ndarray, voxel: float, shape: tuple) -> np.
     # Enough points for each splat to cover the voxels it touches. Very large
     # splats get fewer, heavier points.
     wanted = (1 + 2.5 * splats["scale"] / voxel).prod(1)
-    copies = np.ceil(wanted.clip(1, 400)).astype(int)
-    opacity = splats["opacity"] * np.maximum(1, wanted / 400)
+    copies = np.ceil(wanted.clip(1, MAX_POINTS)).astype(int)
+    opacity = splats["opacity"] * np.maximum(1, wanted / MAX_POINTS)
     ends = np.cumsum(copies)
     start = 0
     while start < len(copies):
@@ -337,7 +340,7 @@ def splat_to_glb(
     low, high = np.percentile(splats["center"], [0.5, 99.5], axis=0)
     margin = (high - low).max() * 0.15 + 1e-6
     near = ((splats["center"] > low - margin) & (splats["center"] < high + margin)).all(1)
-    near &= splats["scale"].max(1) < (high - low).max() * 0.1
+    near &= splats["scale"].max(1) < (high - low).max() * 0.2
     splats = {name: values[near] for name, values in splats.items()}
     low, high = splats["center"].min(0), splats["center"].max(0)
     size = high - low + 1e-6

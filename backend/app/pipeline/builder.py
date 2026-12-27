@@ -57,7 +57,9 @@ class Builder:
         method = await self._tools.camera_solver().solve(dataset, options.camera_method)
 
         name = NAMES[options.engine]
-        report("training", f"Training with {name} for {options.iterations:,} steps...")
+        views = await asyncio.to_thread(read_views, dataset / "sparse" / "0")
+        used = f" on {len(views)} of {len(photos)} photos" if views else ""
+        report("training", f"Training with {name} for {options.iterations:,} steps{used}...")
         trainer = self._tools.trainer(options.engine)
         await trainer.train(dataset, model_dir, options.iterations)
 
@@ -75,7 +77,6 @@ class Builder:
         await self._optional("Rendering views", trainer.render_views(dataset, model_dir))
         await asyncio.to_thread(files.copy_renders, model_dir, output)
 
-        views = await asyncio.to_thread(read_views, dataset / "sparse" / "0")
         up = estimate_up(views)
         device = self._tools.device or "cpu"
         await asyncio.to_thread(

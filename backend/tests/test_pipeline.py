@@ -39,10 +39,9 @@ args = sys.argv[1:]
 here = pathlib.Path(__file__).parent
 with (here / "calls.txt").open("a") as f: f.write(" ".join(args) + "\\n")
 options = dict(zip(args[1::2], args[2::2]))
-if args[0] == "help": print("mapper\\nglobal_mapper"); sys.exit()
 if args[-1] == "-h": print("--AlikedExtraction.max_num_features"); sys.exit()
 if (here / "break").exists() and "ALIKED_LIGHTGLUE" in args: sys.exit(1)
-if args[0] in ("mapper", "global_mapper"):
+if args[0] == "mapper":
     folder = pathlib.Path(options["--output_path"]) / "0"
     folder.mkdir(parents=True)
     for name in ("cameras.bin", "images.bin", "points3D.bin"): (folder / name).write_bytes(b"x")
@@ -108,7 +107,7 @@ def build(tools, photos, out, **options):
 
 
 def test_scene_without_cuda(tools, photos, tmp_path):
-    assert [e.available for e in tools.trainers] == [False, False, True]
+    assert [e.available for e in tools.trainers] == [False, True]
     result, steps = build(tools, photos, tmp_path / "job", cutout=True)
     artifacts = tmp_path / "job" / "artifacts"
     assert (result.camera_method, result.registered_views) == ("sift", 12)
@@ -122,14 +121,10 @@ def test_scene_without_cuda(tools, photos, tmp_path):
     assert model.extents.max() < 1.2 and abs(model.bounds[0][1]) < 1e-5
 
 
-@pytest.mark.parametrize(
-    ("method", "expected"),
-    [("aliked_lightglue", "ALIKED_N16ROT"), ("sift_global", "global_mapper")],
-)
-def test_optional_camera_methods(tools, quick_glb, photos, tmp_path, method, expected):
-    result, _ = build(tools, photos, tmp_path / "job", camera_method=method)
-    assert result.camera_method == method
-    assert expected in (tmp_path / "bin" / "calls.txt").read_text()
+def test_optional_camera_method(tools, quick_glb, photos, tmp_path):
+    result, _ = build(tools, photos, tmp_path / "job", camera_method="aliked_lightglue")
+    assert result.camera_method == "aliked_lightglue"
+    assert "ALIKED_N16ROT" in (tmp_path / "bin" / "calls.txt").read_text()
 
 
 def test_failed_camera_method_falls_back_to_sift(tools, quick_glb, photos, tmp_path):

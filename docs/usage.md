@@ -16,8 +16,8 @@
 | --- | --- |
 | Quality | 7,000, 15,000, 30,000 or 50,000 training steps |
 | What to keep | The whole scene, or only the object |
-| Photo matching | Standard, difficult photos, or many photos |
-| Training method | 3DGRT, 3DGUT or Brush |
+| Photo matching | Standard or difficult photos |
+| Training method | 3DGUT or Brush |
 | Camera position (one photo, TripoSR) | Level, a little above, or high above. Stands the model upright again |
 | GLB model | 20,000, 50,000 or 120,000 triangles |
 

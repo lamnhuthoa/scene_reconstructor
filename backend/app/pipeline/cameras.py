@@ -109,14 +109,7 @@ class ColmapSolver:
             "COLMAP feature matching",
         )
 
-        if method == CameraMethod.GLOBAL:
-            await self._map("global_mapper", dataset, "COLMAP global mapping", {})
-            model = find_sparse_model(sparse)
-            if model is None:
-                raise PipelineError("COLMAP global mapping produced no model")
-        else:
-            model = await self._map_incrementally(dataset)
-
+        model = await self._map_incrementally(dataset)
         await self._runner.run(
             [
                 self._colmap, "image_undistorter",
@@ -131,21 +124,21 @@ class ColmapSolver:
 
     async def _map_incrementally(self, dataset: Path) -> Path:
         sparse = dataset / "sparse"
-        await self._map("mapper", dataset, "COLMAP mapping (relaxed)", RELAXED)
+        await self._map(dataset, "COLMAP mapping (relaxed)", RELAXED)
         model = find_sparse_model(sparse)
         if model is None:
             logger.warning("COLMAP mapping failed; retrying with the loosest settings.")
             shutil.rmtree(sparse, ignore_errors=True)
             sparse.mkdir()
-            await self._map("mapper", dataset, "COLMAP mapping (desperate)", DESPERATE)
+            await self._map(dataset, "COLMAP mapping (desperate)", DESPERATE)
             model = find_sparse_model(sparse)
         if model is None:
             raise PipelineError(explain_mapping_failure(dataset, dataset / "database.db"))
         return model
 
-    async def _map(self, mapper: str, dataset: Path, label: str, options: dict[str, str]) -> None:
+    async def _map(self, dataset: Path, label: str, options: dict[str, str]) -> None:
         command = [
-            self._colmap, mapper,
+            self._colmap, "mapper",
             "--database_path", str(dataset / "database.db"),
             "--image_path", str(dataset / "input"),
             "--output_path", str(dataset / "sparse"),
