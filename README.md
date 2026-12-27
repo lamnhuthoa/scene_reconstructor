@@ -108,6 +108,14 @@ Measured on four CPU cores, without a graphics card:
 
 3DGUT is the default because of the 3DGRUT project's own benchmark. It has not been run in this repository yet. The [pipeline page](docs/pipeline.md#which-tools-and-why) has all measurements, and the methods that were tried and removed.
 
+### In the app
+
+| Add photos | Choose what to build |
+| --- | --- |
+| ![The upload page with 67 photos](docs/images/upload.webp) | ![Quality, background removal, photo matching and triangle count](docs/images/options.webp) |
+| **Follow the build** | **Look around and measure** |
+| ![The three steps of a build, with the log](docs/images/progress.webp) | ![The GLB model with its size box and axes](docs/images/glb.webp) |
+
 ### One photo
 
 TripoSR builds a model with 50,000 triangles in one to two minutes on the same computer. The side in the photo is recognisable, but fine details are soft and the hidden sides are guessed. For a true copy, walk around the object and take many photos.
