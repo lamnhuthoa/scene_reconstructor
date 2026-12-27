@@ -14,6 +14,8 @@
 
 Scene Reconstructor is a web app and a Python backend. Upload photos, let the backend build the scene, then explore it in the browser or download it for Three.js, Blender or a game engine.
 
+**It runs on your own computer and graphics card.** Your photos stay there, and there is no account or fee. A published copy of the web app only shows the demo and opens 3D files, unless you connect your own backend.
+
 | You have | You get | How |
 | --- | --- | --- |
 | 20 or more overlapping photos of a place or an object | A Gaussian splat scene (`.ply`) and a textured model (`.glb`) | COLMAP finds the cameras, then 3DGUT or Brush trains the scene |
