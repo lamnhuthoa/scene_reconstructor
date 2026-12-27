@@ -16,7 +16,7 @@
     "@mkkellogg/gaussian-splats-3d": "^0.4.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-dropzone": "^14.2.3",
+    "react-dropzone": "^20.2.3",
     "react-router-dom": "^7.0.0",
     "three": "^0.172.0"
   },
