@@ -14,7 +14,7 @@ from typing import Optional
 
 import numpy as np
 
-from ..domain.engine import NAMES, TRIANGLES, Detail, JobOptions, PhotoModel
+from ..domain.engine import NAMES, TILT, TRIANGLES, Detail, JobOptions, PhotoModel
 from ..domain.errors import JobCancelledError, PipelineError
 from ..domain.ports import Report
 from . import artifacts as files
@@ -130,7 +130,9 @@ class Builder:
         built = await self._tools.model_builder(options.engine).build(prepared, work, triangles)
         if options.engine == PhotoModel.TRIPOSR:
             report("training", "Painting the model...")
-            await asyncio.to_thread(finish_triposr, built, output / files.MODEL, options.detail)
+            await asyncio.to_thread(
+                finish_triposr, built, output / files.MODEL, options.detail, TILT[options.photo_angle]
+            )
         else:
             await asyncio.to_thread(copy_glb, built, output / files.MODEL)
         return BuildResult(self._tools.device or "cpu", "glb")

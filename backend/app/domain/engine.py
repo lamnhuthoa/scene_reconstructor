@@ -41,6 +41,16 @@ class Detail(str, Enum):
     DETAILED = "detailed"
 
 
+class PhotoAngle(str, Enum):
+    """How steeply the camera looked down in a single photo."""
+
+    LEVEL = "level"
+    ABOVE = "above"
+    HIGH = "high"
+
+
+# Degrees between the view and the horizon. People cannot judge it closely.
+TILT = {PhotoAngle.LEVEL: 0, PhotoAngle.ABOVE: 30, PhotoAngle.HIGH: 55}
 TRIANGLES = {Detail.LIGHT: 20_000, Detail.BALANCED: 50_000, Detail.DETAILED: 120_000}
 ITERATIONS = (7000, 15000, 30000, 50000)
 
@@ -77,6 +87,7 @@ class JobOptions(BaseModel):
     # Keep only the photographed object and drop what is around it.
     cutout: bool = False
     detail: Detail = Detail.BALANCED
+    photo_angle: PhotoAngle = PhotoAngle.LEVEL
 
     @property
     def one_photo(self) -> bool:

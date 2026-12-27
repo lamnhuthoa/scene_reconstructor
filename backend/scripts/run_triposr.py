@@ -1,11 +1,12 @@
-"""Run TripoSR's own ``run.py`` with two dependencies replaced.
+"""Run TripoSR's own ``run.py`` with its weak spots replaced.
 
 TripoSR needs ``torchmcubes``, which must be compiled against the exact PyTorch
 and CUDA of the computer, and often fails to. When it is missing, scikit-image
 does the same step, a few seconds slower.
 
 Its background remover is rembg, whose default model is now a 1 GB download for
-non-commercial use only. The smaller IS-Net model has no such limit.
+non-commercial use only. The smaller IS-Net model has no such limit, but leaves
+a faint haze. TripoSR would count that as part of the object and make it small.
 
 Runs in TripoSR's environment, from its folder, with the arguments of ``run.py``.
 """
@@ -42,8 +43,29 @@ def provide_marching_cubes() -> None:
     sys.modules["torchmcubes"] = module
 
 
+def clean_edges(image):
+    """Remove nearly transparent pixels and small loose spots."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+
+    pixels = np.array(image)
+    alpha = pixels[..., 3]
+    pieces, count = ndimage.label(alpha > 40)
+    if count:
+        sizes = np.bincount(pieces.ravel())
+        sizes[0] = 0
+        # One texel more keeps the soft edge.
+        keep = ndimage.binary_dilation(sizes[pieces] >= sizes.max() * 0.01)
+        pixels[..., 3] = np.where(keep, alpha, 0)
+    return Image.fromarray(pixels)
+
+
 def choose_background_model() -> None:
     import rembg
+
+    remove = rembg.remove
+    rembg.remove = lambda image, **options: clean_edges(remove(image, **options))
 
     create = rembg.new_session
     rembg.new_session = lambda name="isnet-general-use", *args, **options: create(

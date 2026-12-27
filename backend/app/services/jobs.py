@@ -12,7 +12,7 @@ from pathlib import Path
 from ..core.config import Settings
 from ..core.logs import current_job_id
 from ..core.security import resolve_inside
-from ..domain.engine import CameraMethod, Detail, Engine, JobOptions
+from ..domain.engine import CameraMethod, Detail, Engine, JobOptions, PhotoAngle
 from ..domain.errors import (
     JobCancelledError,
     JobConflictError,
@@ -62,13 +62,14 @@ class JobService:
             )
 
     def resolve_options(
-        self, *, engine: str, camera_method: str, iterations: int, cutout: bool, detail: Detail
+        self, *, engine: str, camera_method: str, iterations: int, cutout: bool, detail: Detail,
+        photo_angle: PhotoAngle = PhotoAngle.LEVEL,
     ) -> JobOptions:
         """Fill in the best available engines; refuse those that cannot run."""
         models = [e.id for e in self._tools.photo_models]
         if engine in models:
             self._require(engine, self._tools.photo_models, "trainer")
-            return JobOptions(engine=engine, detail=detail)
+            return JobOptions(engine=engine, detail=detail, photo_angle=photo_angle)
         engine = engine or self._first(self._tools.trainers)
         self._require(engine, self._tools.trainers, "trainer")
         camera_method = camera_method or CameraMethod.SIFT.value

@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from starlette.datastructures import FormData
 
 from ..core.security import JobId, OperatorOnly
-from ..domain.engine import ITERATIONS, NAMES, CameraMethod, Detail, JobOptions, PhotoModel, Trainer
+from ..domain.engine import ITERATIONS, NAMES, CameraMethod, Detail, JobOptions, PhotoAngle, PhotoModel, Trainer
 from ..domain.job import JobResponse
 from ..services.uploads import CheckedImage, check_images, open_form
 from .deps import ContainerDep
@@ -22,6 +22,7 @@ _OPTIONS = {
     "camera_method": {"type": "string", "enum": [m.value for m in CameraMethod]},
     "cutout": {"type": "boolean", "default": False},
     "detail": {"type": "string", "enum": [d.value for d in Detail], "default": "balanced"},
+    "photo_angle": {"type": "string", "enum": [a.value for a in PhotoAngle], "default": "level"},
 }
 
 
@@ -48,6 +49,9 @@ def _read_options(form: FormData, container: ContainerDep) -> JobOptions:
     detail = text("detail", Detail.BALANCED.value)
     if detail not in {d.value for d in Detail}:
         raise HTTPException(400, "detail must be one of: light, balanced, detailed.")
+    angle = text("photo_angle", PhotoAngle.LEVEL.value)
+    if angle not in {a.value for a in PhotoAngle}:
+        raise HTTPException(400, "photo_angle must be one of: level, above, high.")
     try:
         return container.jobs.resolve_options(
             engine=text("trainer"),
@@ -55,6 +59,7 @@ def _read_options(form: FormData, container: ContainerDep) -> JobOptions:
             iterations=iterations,
             cutout=text("cutout").lower() in {"1", "true"},
             detail=Detail(detail),
+            photo_angle=PhotoAngle(angle),
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc

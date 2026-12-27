@@ -8,7 +8,7 @@
 
 **An object such as a guitar.** Put it on a stand in soft light, with things around it that have texture. Walk around it at two or three heights, then choose **Only the object**. The room helps COLMAP find the cameras, and the app removes it afterwards. Expect trouble with strings, chrome and high-gloss wood: they are thin or reflect the room.
 
-**One photo.** Use one object, fully inside the photo, in front of a plain background. A view slightly from above and from one side shows the most shape.
+**One photo.** Use one object, fully inside the photo, in front of a plain background. Hold the camera level with the object: the model assumes that, so a photo from above gives a leaning, distorted shape. **Where was the camera?** on the upload page corrects the lean, but not the distortion.
 
 ## Options
 
@@ -18,6 +18,7 @@
 | What to keep | The whole scene, or only the object |
 | Photo matching | Standard, difficult photos, or many photos |
 | Training method | 3DGRT, 3DGUT or Brush |
+| Camera position (one photo, TripoSR) | Level, a little above, or high above. Stands the model upright again |
 | GLB model | 20,000, 50,000 or 120,000 triangles |
 
 The page shows only what your server supports. After training, the scene page can make the GLB again with another triangle count, without training again.

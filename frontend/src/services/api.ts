@@ -67,6 +67,7 @@ export interface UploadOptions {
   trainer?: string
   cameraMethod?: string
   cutout?: boolean
+  photoAngle?: string
   detail?: Detail
 }
 
@@ -112,6 +113,7 @@ function optionsForm(options: UploadOptions): FormData {
   if (options.trainer) form.append('trainer', options.trainer)
   if (options.cameraMethod) form.append('camera_method', options.cameraMethod)
   if (options.cutout) form.append('cutout', 'true')
+  if (options.photoAngle) form.append('photo_angle', options.photoAngle)
   if (options.detail) form.append('detail', options.detail)
   return form
 }

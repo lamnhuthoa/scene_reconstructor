@@ -117,6 +117,17 @@ def test_triposr_models_are_reduced_painted_and_face_the_viewer(tmp_path, monkey
     assert b"KHR_materials_unlit" in (tmp_path / "b.glb").read_bytes()
 
 
+def test_a_model_seen_from_above_is_stood_up(tmp_path):
+    # A pole whose top leans 30 degrees towards the viewer, who is on +X.
+    pole = trimesh.creation.cylinder(0.1, 2)
+    pole.apply_transform(trimesh.transformations.rotation_matrix(np.radians(30), [0, 1, 0]))
+    pole.visual.vertex_colors = [90, 90, 90, 255]
+    pole.export(tmp_path / "a.glb")
+    finish_triposr(tmp_path / "a.glb", tmp_path / "b.glb", Detail.LIGHT, tilt=30)
+    done = trimesh.load(tmp_path / "b.glb", force="mesh")
+    assert np.allclose(done.extents, [0.2, 2, 0.2], atol=0.01)
+
+
 def test_simple_texture_layout_does_not_overlap():
     faces = np.arange(21).reshape(-1, 3)
     source, corners, uvs = grid_layout(faces, 256)

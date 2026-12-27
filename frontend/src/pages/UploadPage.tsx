@@ -33,6 +33,12 @@ const MODES: { id: Mode; name: string; description: string }[] = [
   { id: 'object', name: 'From one photo', description: 'A 3D model of one object. The AI guesses the hidden sides' },
 ]
 
+const ANGLES = [
+  { id: 'level', name: 'Level', description: 'You see the side, hardly any of the top. Gives the best shape.' },
+  { id: 'above', name: 'A little above', description: 'You see the side and some of the top.' },
+  { id: 'high', name: 'High above', description: 'You look into a cup or down onto a plate.' },
+]
+
 interface Photo {
   id: number
   file: File
@@ -107,6 +113,7 @@ function UploadForm() {
   const [cameraMethod, setCameraMethod] = useState<string>()
   const [objectEngine, setObjectEngine] = useState<string>()
   const [cutout, setCutout] = useState(false)
+  const [photoAngle, setPhotoAngle] = useState('level')
   const [detail, setDetail] = useState<Detail>('balanced')
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -149,6 +156,8 @@ function UploadForm() {
     disabled: uploading,
   })
 
+  const engine = objectEngine ?? objectEngines[0]?.id
+
   async function submit() {
     if (totalBytes > limits.max_upload_bytes) {
       setError(`These photos are ${formatBytes(totalBytes)} together. The limit is ${formatBytes(limits.max_upload_bytes)}.`)
@@ -160,7 +169,7 @@ function UploadForm() {
       const job = await uploadImages(
         photos.map((p) => p.file),
         mode === 'object'
-          ? { iterations, detail, trainer: objectEngine ?? objectEngines[0].id }
+          ? { iterations, detail, photoAngle, trainer: engine }
           : { iterations, detail, cutout, trainer, cameraMethod },
         setProgress,
       )
@@ -314,14 +323,34 @@ function UploadForm() {
               />
             </>
           ) : (
-            <EngineChoices
-              legend="Model"
-              name="object-engine"
-              engines={objectEngines}
-              value={objectEngine ?? objectEngines[0]?.id}
-              onChange={setObjectEngine}
-              disabled={uploading}
-            />
+            <>
+              <EngineChoices
+                legend="Model"
+                name="object-engine"
+                engines={objectEngines}
+                value={engine}
+                onChange={setObjectEngine}
+                disabled={uploading}
+              />
+              {engine === 'triposr' && (
+                <fieldset>
+                  <legend className="mx-auto mb-3 font-medium">Where was the camera?</legend>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {ANGLES.map(({ id, name, description }) => (
+                      <Choice
+                        key={id}
+                        name="photo-angle"
+                        title={name}
+                        description={description}
+                        checked={photoAngle === id}
+                        disabled={uploading}
+                        onSelect={() => setPhotoAngle(id)}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </>
           )}
 
           <fieldset>
@@ -374,7 +403,7 @@ function UploadForm() {
         </h2>
         <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
           {mode === 'object'
-            ? 'Use one object, fully inside the photo, in even light and in front of a plain background. A view slightly from above and from one side shows the most shape.'
+            ? 'Use one object, fully inside the photo, in even light and in front of a plain background. Hold the camera level with the object: a photo from above gives a leaning, distorted shape.'
             : 'Take 20 to 60 sharp photos while walking around the subject, each overlapping the last by more than half. Keep the light the same, and avoid glass, mirrors and anything that moves.'}
         </p>
       </section>

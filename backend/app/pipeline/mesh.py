@@ -353,12 +353,17 @@ def splat_to_glb(
     return len(faces)
 
 
-def finish_triposr(source: Path, target: Path, detail: Detail = Detail.BALANCED) -> int:
+def finish_triposr(
+    source: Path, target: Path, detail: Detail = Detail.BALANCED, tilt: float = 0
+) -> int:
     """Clean up, reduce and paint a TripoSR model; return its triangle count.
 
     TripoSR stores a colour per corner and no material. glTF then assumes bare
     metal, which looks almost black, and fewer corners would mean blurrier
     colours. A texture that needs no light solves both.
+
+    TripoSR assumes a level camera. An object seen from above comes out leaning
+    towards the viewer, so it is turned back by ``tilt`` degrees.
     """
     import fast_simplification
     import trimesh
@@ -369,6 +374,9 @@ def finish_triposr(source: Path, target: Path, detail: Detail = Detail.BALANCED)
         colors = np.asarray(mesh.visual.vertex_colors, np.float32)[:, :3] / 255
         # Its model stands on Z and looks along X. glTF wants Y and Z.
         original = np.asarray(mesh.vertices, np.float32)[:, [1, 2, 0]]
+        sine, cosine = np.sin(np.radians(tilt)), np.cos(np.radians(tilt))
+        lean = np.array([[1, 0, 0], [0, cosine, sine], [0, -sine, cosine]], np.float32)
+        original = original @ lean.T
         faces = _drop_specks(original, np.asarray(mesh.faces, np.int64))
     except Exception as exc:  # noqa: BLE001 - many ways to be malformed
         raise PipelineError("TripoSR wrote a model that cannot be read.") from exc
