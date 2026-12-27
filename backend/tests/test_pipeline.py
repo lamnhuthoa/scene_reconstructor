@@ -12,10 +12,10 @@ import time
 from pathlib import Path
 
 import pytest
+import synthetic
 import trimesh
 from PIL import Image
 
-import synthetic
 from app.core.logs import current_job_id
 from app.domain.engine import JobOptions, PhotoModel
 from app.domain.errors import JobCancelledError, PipelineError

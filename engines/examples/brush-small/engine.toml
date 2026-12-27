@@ -1,0 +1,18 @@
+# Brush with small pictures, for computers with a weak graphics card.
+# Copy this folder to engines/brush-small. brush_app must run in a terminal;
+# otherwise write its full path in the command.
+id = "brush_small"
+name = "Brush, small photos"
+description = "Trains on photos of 800 pixels. Quicker and softer."
+kind = "scene"
+command = [
+  "brush_app", "{dataset}",
+  "--total-steps", "{steps}",
+  "--max-resolution", "800",
+  "--export-every", "{steps}",
+  "--export-path", "{output}",
+  "--export-name", "scene.ply",
+]
+result = "scene.ply"
+license = "Apache-2.0"
+homepage = "https://github.com/ArthurBrussee/brush"

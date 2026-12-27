@@ -120,7 +120,7 @@ class BrushTrainer:
     async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None:
         export_dir = model_dir / "scene"
         export_dir.mkdir(parents=True, exist_ok=True)
-        staged = self._stage(dataset, dataset.parent / "brush_dataset")
+        staged = stage_dataset(dataset, dataset.parent / "brush_dataset")
         await self._runner.run(
             [
                 self._program, str(staged),
@@ -138,17 +138,17 @@ class BrushTrainer:
     async def render_views(self, dataset: Path, model_dir: Path) -> None:
         """Brush leaves no checkpoint to render from."""
 
-    @staticmethod
-    def _stage(dataset: Path, target: Path) -> Path:
-        """Copy only the undistorted photos and their camera model.
 
-        Brush looks photos up by name in the whole folder, and the dataset also
-        holds the original, distorted ones under the same names.
-        """
-        shutil.rmtree(target, ignore_errors=True)
-        shutil.copytree(dataset / "images", target / "images")
-        shutil.copytree(dataset / "sparse" / "0", target / "sparse" / "0")
-        return target
+def stage_dataset(dataset: Path, target: Path) -> Path:
+    """Copy only the undistorted photos and their camera model.
+
+    Trainers look photos up by name in the whole folder, and the dataset also
+    holds the original, distorted ones under the same names.
+    """
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(dataset / "images", target / "images")
+    shutil.copytree(dataset / "sparse" / "0", target / "sparse" / "0")
+    return target
 
 
 def find_checkpoint(model_dir: Path) -> Optional[Path]:

@@ -2,10 +2,9 @@
 
 import numpy as np
 import pytest
-import trimesh
-from plyfile import PlyData
-
 import synthetic
+import trimesh
+
 from app.domain.engine import TRIANGLES, Detail
 from app.domain.errors import PipelineError
 from app.pipeline.artifacts import nearest_viewer_axis
@@ -13,6 +12,7 @@ from app.pipeline.builder import make_model
 from app.pipeline.colmap_model import View, estimate_focus, estimate_up, read_views
 from app.pipeline.cutout import cut_out, select_object
 from app.pipeline.mesh import finish_triposr, splat_to_glb
+from app.pipeline.ply import read_points, write_points
 from app.pipeline.unwrap import grid_layout, unwrap
 
 
@@ -24,7 +24,7 @@ def scene(tmp_path):
 
 
 def centers(ply):
-    vertex = PlyData.read(str(ply))["vertex"]
+    vertex = read_points(ply)
     return np.stack([vertex[a] for a in "xyz"], 1)
 
 
@@ -59,9 +59,9 @@ def test_large_flat_splats_leave_no_holes(tmp_path):
     spots += [[x, y, 0] for x in rim for y in (-1, 1)]
     size = np.where(np.arange(len(spots)) < 98, 0.13, 0.01)
     synthetic.write_splats(tmp_path / "a.ply", np.array(spots), size)
-    data = PlyData.read(str(tmp_path / "a.ply"))
-    data["vertex"]["scale_2"] = np.log(0.01)
-    data.write(str(tmp_path / "flat.ply"))
+    data = np.array(read_points(tmp_path / "a.ply"))
+    data["scale_2"] = np.log(0.01)
+    write_points(tmp_path / "flat.ply", data)
     splat_to_glb(tmp_path / "flat.ply", tmp_path / "a.glb", None, Detail.LIGHT)
     mesh = trimesh.load(tmp_path / "a.glb", force="mesh")
     seen_from_front = np.abs(mesh.area_faces * mesh.face_normals[:, 2]).sum() / 4
@@ -115,12 +115,10 @@ def test_glb_is_a_clean_textured_mesh(scene):
 
 
 def test_glb_stands_upright(scene):
-    splats = PlyData.read(str(scene / "scene.ply"))
-    ball = splats["vertex"].data[:4000].copy()
+    ball = np.array(read_points(scene / "scene.ply")[:4000])
     ball["y"] = np.where(ball["y"] < 0, ball["y"] * 3, ball["y"])  # long towards -Y: up
-    splats["vertex"].data = ball
     (scene / "artifacts").mkdir()
-    splats.write(str(scene / "artifacts" / "scene.ply"))
+    write_points(scene / "artifacts" / "scene.ply", ball)
     (scene / "workspace").mkdir()
     (scene / "dataset").rename(scene / "workspace" / "dataset")
     make_model(scene, Detail.LIGHT)

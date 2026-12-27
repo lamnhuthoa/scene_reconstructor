@@ -22,6 +22,7 @@ import numpy as np
 from ..domain.engine import TRIANGLES, Detail
 from ..domain.errors import PipelineError
 from .colmap_model import rotations
+from .ply import read_points
 from .unwrap import unwrap
 
 logger = logging.getLogger(__name__)
@@ -39,10 +40,8 @@ _CHUNK = 400_000
 
 
 def _load_splats(ply: Path) -> dict[str, np.ndarray]:
-    from plyfile import PlyData
-
     try:
-        vertex = PlyData.read(str(ply), mmap=True)["vertex"]
+        vertex = read_points(ply)
 
         def columns(*names: str) -> np.ndarray:
             return np.stack([np.asarray(vertex[n], np.float32) for n in names], 1)

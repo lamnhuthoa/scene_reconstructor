@@ -17,6 +17,7 @@ import numpy as np
 from ..domain.errors import PipelineError
 from ..domain.ports import Segmenter
 from .colmap_model import View, read_views
+from .ply import read_points, write_points
 
 logger = logging.getLogger(__name__)
 
@@ -88,13 +89,10 @@ def cut_out(
     checkpoint: Callable[[], None] = lambda: None,
 ) -> int:
     """Rewrite ``ply`` with only the object; return how many splats remain."""
-    from plyfile import PlyData, PlyElement
-
     views = read_views(dataset / "sparse" / "0")
     if not views:
         raise PipelineError("The camera positions could not be read.")
-    data = PlyData.read(str(ply))
-    vertex = data["vertex"].data
+    vertex = read_points(ply)
     centers = np.stack([vertex[axis].astype(np.float64) for axis in "xyz"], 1)
     keep = select_object(centers, views, dataset / "images", segmenter, checkpoint)
 
@@ -115,7 +113,8 @@ def cut_out(
     if count < 50:
         raise PipelineError("Almost nothing was left after removing the background.")
     temp = ply.with_suffix(".tmp")
-    PlyData([PlyElement.describe(vertex[keep], "vertex")], byte_order="<").write(str(temp))
+    write_points(temp, vertex[keep])
+    del vertex  # Windows cannot replace a file that is still mapped
     temp.replace(ply)
     logger.info("Kept %d of %d splats as the object.", count, len(keep))
     return count

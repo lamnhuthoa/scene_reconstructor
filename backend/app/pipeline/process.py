@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -99,6 +100,8 @@ class ProcessRunner:
     def _stream(self, command, step, cwd, env, on_line, last_lines) -> int:
         job_id = current_job_id.get()
         self.check_cancelled()
+        # Engines are other people's programs and must not learn the access key.
+        env = {k: v for k, v in (env or os.environ).items() if k != "API_TOKEN"}
         process = subprocess.Popen(
             command,
             cwd=cwd,

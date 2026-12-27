@@ -29,6 +29,11 @@ outputs/
 # Ignore everything inside ai_pipeline
 ai_pipeline/*
 !ai_pipeline/.gitkeep
+
+# Engines people add on their own computer
+engines/*
+!engines/README.md
+!engines/examples/
 dataset/
 
 # Ignore large data

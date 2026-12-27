@@ -105,7 +105,7 @@ async function loadSplats(
   onProgress: (p: number) => void,
 ): Promise<Loaded> {
   const splats = await import('@mkkellogg/gaussian-splats-3d')
-  // Shared memory needs headers that static hosts such as GitHub Pages do not
+  // Shared memory needs headers that many static hosts do not
   // send. Asking for it there makes the viewer fail.
   const shared = window.crossOriginIsolated
   const viewer = new splats.Viewer({

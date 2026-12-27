@@ -1,8 +1,8 @@
 import pytest
+from conftest import TOKEN
 
 from app.domain.engine import Engine
 from app.domain.job import JobStatus
-from conftest import TOKEN
 
 OPERATOR_ROUTES = [
     ("POST", "/api/upload"),

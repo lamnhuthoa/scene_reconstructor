@@ -1,9 +1,12 @@
 {
   // The web app on Cloudflare Workers static assets.
-  // Build first (npm run build in frontend/), then: npx wrangler deploy
+  // Build and publish with: npx wrangler deploy
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "scene-reconstructor",
   "compatibility_date": "2026-12-17",
+  "build": {
+    "command": "npm ci --prefix frontend && npm run build --prefix frontend"
+  },
   "assets": {
     "directory": "./frontend/dist",
     "not_found_handling": "single-page-application"

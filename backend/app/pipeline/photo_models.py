@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from ..domain.engine import NAMES, PhotoModel
+from ..domain.engine import INFO, PhotoModel
 from ..domain.errors import PipelineError
 from .process import ProcessRunner
 from .toolchain import TRIPOSR_SCRIPT, venv_python
@@ -73,10 +73,10 @@ class ScriptModelBuilder:
         command, output = build_command(self._model, self._folder, photo, work, triangles)
         await self._runner.run(
             command,
-            f"{NAMES[self._model]} model",
+            f"{INFO[self._model.value].name} model",
             cwd=self._folder,
             env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
         )
         if not output.exists():
-            raise PipelineError(f"{NAMES[self._model]} did not write a model.")
+            raise PipelineError(f"{INFO[self._model.value].name} did not write a model.")
         return output

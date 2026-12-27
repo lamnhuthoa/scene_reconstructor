@@ -26,7 +26,7 @@ flowchart TD
 
 ## Patterns, and why
 
-**Interfaces with interchangeable parts** (`domain/ports.py`). `SceneTrainer`, `CameraSolver`, `ModelBuilder` and `Segmenter` are small protocols. Research moves fast here, so replacing an engine must be cheap. To add one: write its class, add its id to `domain/engine.py`, list it in `pipeline/toolbox.py`, and add its name to `frontend/src/lib/engines.ts`.
+**Interfaces with interchangeable parts** (`domain/ports.py`). `SceneTrainer`, `CameraSolver`, `ModelBuilder` and `Segmenter` are small protocols. Research moves fast here, so replacing an engine must be cheap. People add their own with a folder in `engines/` ([how](../engines/README.md)); `pipeline/custom.py` runs it. To build one in: write its class, add its id and licence to `domain/engine.py`, list it in `pipeline/toolbox.py`, and add its text to `frontend/src/lib/engines.ts`.
 
 **One place that detects tools** (`Toolbox`). It checks the machine at startup and gives a reason for everything that cannot run. The API reports that, and the web app shows only what works.
 
@@ -77,10 +77,10 @@ outputs/<job id>/
 | Private data leaks through links | Only viewer files are public. Errors shown to visitors contain no server paths |
 | Command injection | Programs get argument lists. The one shell command, needed for Visual Studio on Windows, contains only paths and numbers chosen by the server |
 
-What it does not cover: there are no user accounts, so everyone with the token can do everything. There is no rate limit; use Cloudflare for that when the server is public. The engines are third-party code with full access to the computer they run on. viser listens on port 8080 without a password, so do not open that port.
+What it does not cover: there are no user accounts, so everyone with the token can do everything. There is no rate limit; use Cloudflare for that when the server is public. The engines, also those people add, are third-party code with full access to the computer they run on. They do not get `API_TOKEN`, but a harmful one could read it from disk. viser listens on port 8080 without a password, so do not open that port.
 
 ## Web app
 
-React with Vite and Tailwind. `hooks/useBackend.tsx` turns the server's health into one state (offline, locked, starting, ready and so on), and `ServerNotice` explains it. The 3D code loads only on pages that show a scene. `SceneViewer` draws splats with GaussianSplats3D and GLB files with Three.js. It works without cross-origin isolation, which GitHub Pages cannot provide.
+React with Vite and Tailwind. `hooks/useBackend.tsx` turns the server's health into one state (offline, locked, starting, ready and so on), and `ServerNotice` explains it. The 3D code loads only on pages that show a scene. `SceneViewer` draws splats with GaussianSplats3D and GLB files with Three.js. It works without cross-origin isolation, which many static hosts cannot provide.
 
 The access key is kept in the tab's session storage and sent only to the configured backend.

@@ -14,7 +14,10 @@ const READY = {
   engines: {
     trainers: [{ id: '3dgut', available: true }, { id: 'brush', available: false }],
     camera_methods: [{ id: 'sift', available: true }, { id: 'aliked_lightglue', available: true }],
-    object_engines: [{ id: 'triposr', available: true }],
+    object_engines: [
+      { id: 'triposr', available: true, name: 'TripoSR', license: 'MIT', homepage: 'https://example.com/t' },
+      { id: 'mine', available: true, name: 'My engine', description: 'Made at home.', license: 'CC BY-NC 4.0', homepage: 'https://example.com/m', non_commercial: true },
+    ],
   },
 }
 
@@ -116,4 +119,16 @@ test('an unknown job is explained', async () => {
   })
   open('/processing/nope')
   expect(await screen.findByText('This job does not exist')).toBeVisible()
+})
+
+test('engines people add are offered with their licence', async () => {
+  serve({ '/health': () => ({ body: READY }) })
+  render(<MemoryRouter initialEntries={['/upload']}><App /></MemoryRouter>)
+  await userEvent.click(await screen.findByText('From one photo'))
+  await userEvent.upload(screen.getByLabelText('Photos'), new File(['x'], 'a.jpg', { type: 'image/jpeg' }))
+  expect(await screen.findByText(/licence: MIT/)).toBeInTheDocument()
+  await userEvent.click(screen.getByText('Made at home.'))
+  expect(screen.getByText('For non-commercial use only.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'My engine' })).toHaveAttribute('href', 'https://example.com/m')
+  expect(screen.queryByText('Where was the camera?')).not.toBeInTheDocument()
 })

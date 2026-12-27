@@ -17,10 +17,8 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
-try:
-    from plyfile import PlyData
-except ImportError:  # pragma: no cover - handled at runtime
-    PlyData = None  # type: ignore[assignment]
+
+from .ply import read_points
 
 logger = logging.getLogger(__name__)
 
@@ -33,24 +31,12 @@ def compute_scene_bounds(ply_path: Path) -> Optional[dict]:
     """
     if not ply_path.exists():
         return None
-    if PlyData is None:
-        logger.warning(
-            "plyfile is not installed; skipping scene-bounds computation for %s",
-            ply_path,
-        )
-        return None
-
     try:
-        # mmap avoids pulling the whole (often hundreds of MB) PLY into RAM.
-        data = PlyData.read(str(ply_path), mmap=True)
-    except Exception as exc:  # noqa: BLE001
+        vertex = read_points(ply_path)
+    except (OSError, ValueError) as exc:
         logger.warning("Failed to read PLY at %s for bounds: %s", ply_path, exc)
         return None
 
-    if "vertex" not in (el.name for el in data.elements):
-        return None
-
-    vertex = data["vertex"]
     if len(vertex) == 0:
         return None
 

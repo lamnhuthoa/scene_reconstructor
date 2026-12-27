@@ -14,6 +14,7 @@ from ..core.config import REPO_ROOT
 logger = logging.getLogger(__name__)
 
 AI_PIPELINE_DIR = REPO_ROOT / "ai_pipeline"
+ENGINES_DIR = REPO_ROOT / "engines"
 SCRIPTS_DIR = REPO_ROOT / "backend" / "scripts"
 RENDER_SCRIPT = SCRIPTS_DIR / "render_views.py"
 TRIPOSR_SCRIPT = SCRIPTS_DIR / "run_triposr.py"

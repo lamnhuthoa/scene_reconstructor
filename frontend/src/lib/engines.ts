@@ -1,3 +1,5 @@
+import { EngineOption } from '../types'
+
 interface EngineText {
   name: string
   description: string
@@ -48,6 +50,13 @@ const TEXT: Record<string, EngineText> = {
 /** Engines that build a model from one photo, without finding cameras. */
 export const ONE_PHOTO_ENGINES = ['triposr', 'stable_fast_3d', 'triposg']
 
-export function engineText(id: string): EngineText {
-  return TEXT[id] ?? { name: id, description: '' }
+/** Text for an id; engines people add themselves bring their own. */
+export function engineText(id: string, engine?: EngineOption): EngineText {
+  const words = id.replace(/_/g, ' ')
+  return (
+    TEXT[id] ?? {
+      name: engine?.name || words.charAt(0).toUpperCase() + words.slice(1),
+      description: engine?.description ?? '',
+    }
+  )
 }

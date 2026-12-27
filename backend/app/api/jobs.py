@@ -33,7 +33,8 @@ def get_status(job_id: JobId, request: Request, container: ContainerDep):
         # The full error can contain server paths and command lines.
         message = "Processing failed."
     return JobResponse(
-        job_id=job.id, status=job.status, message=message, pipeline=job.metrics.pipeline_mode
+        job_id=job.id, status=job.status, message=message, pipeline=job.metrics.pipeline_mode,
+        one_photo=bool(job.options and job.options.one_photo),
     )
 
 

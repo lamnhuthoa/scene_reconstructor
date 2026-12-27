@@ -69,7 +69,9 @@ class JobService:
         models = [e.id for e in self._tools.photo_models]
         if engine in models:
             self._require(engine, self._tools.photo_models, "trainer")
-            return JobOptions(engine=engine, detail=detail, photo_angle=photo_angle)
+            return JobOptions(
+                engine=engine, detail=detail, photo_angle=photo_angle, one_photo=True
+            )
         engine = engine or self._first(self._tools.trainers)
         self._require(engine, self._tools.trainers, "trainer")
         camera_method = camera_method or CameraMethod.SIFT.value
