@@ -93,21 +93,51 @@ def estimate_up(views: list[View]) -> Optional[np.ndarray]:
     photos are too alike for that, the average "up" of the cameras is used,
     which leans when they look down from one side.
 
-    Returns ``None`` when the cameras disagree about which way is up.
+    Returns ``None`` when the cameras disagree about which way is up. Photos
+    stored on their side are recognised if enough of them surround the scene.
     """
     if not views:
         return None
     # The second row of the rotation is the camera's Y axis, which points down.
     total = -np.sum([view.rotation[1] for view in views], 0)
     length = float(np.linalg.norm(total))
-    if length <= 0.5 * len(views):
-        return None
-    average = total / length
+    average = total / length if length > 0.5 * len(views) else None
     sideways = np.array([view.rotation[0] for view in views])
     spread, axes = np.linalg.eigh(sideways.T @ sideways / len(views))
-    level = axes[:, 0] * (1 if axes[:, 0] @ average > 0 else -1)
     clear = spread[1] > 0.02 and spread[0] < 0.1 * spread[1]
-    return level if clear and level @ average > 0.5 else average
+    if clear and average is not None:
+        level = axes[:, 0] * (1 if axes[:, 0] @ average > 0 else -1)
+        return level if level @ average > 0.5 else average
+    return _up_of_mixed_photos(views) if len(views) >= 8 and not clear else average
+
+
+def _up_of_mixed_photos(views: list[View]) -> Optional[np.ndarray]:
+    """Up when some photos were taken upright but stored on their side.
+
+    In each photo either the width or the height is level, so the direction is
+    searched that is at right angles to one of them in every photo.
+    """
+    edges = np.array([view.rotation[:2] for view in views])  # view, width or height, xyz
+    count = 2000
+    step = np.arange(count) + 0.5
+    height, turn = step / count, np.pi * (1 + 5**0.5) * step  # half a sphere
+    ring = np.sqrt(1 - height**2)
+    tries = np.stack([ring * np.cos(turn), ring * np.sin(turn), height], 1)
+    slope = np.abs(np.einsum("vax,tx->tva", edges, tries)).min(2)
+    up = tries[np.argmin(np.median(slope, 1))]
+    for _ in range(5):
+        level = np.abs(edges @ up).argmin(1)
+        chosen = edges[np.arange(len(views)), level]
+        near = np.abs(chosen @ up) < 0.35
+        spread, axes = np.linalg.eigh(chosen[near].T @ chosen[near] / max(near.sum(), 1))
+        up = axes[:, 0]
+    if near.mean() < 0.7 or spread[1] < 0.02 or spread[0] > 0.1 * spread[1]:
+        return None
+    # Upright photos show up at the top; the others only say that people
+    # mostly look down.
+    upright = level == 0
+    sign = -(edges[upright, 1] @ up).sum() - 0.5 * sum(view.rotation[2] @ up for view in views)
+    return up if sign > 0 else -up
 
 
 def first_camera(views: list[View]) -> Optional[np.ndarray]:
