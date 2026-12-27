@@ -7,7 +7,7 @@ with the project. The building is a free interpretation of Chùa Một Cột in
 Hanoi, not a survey of it.
 
 Usage:  python scripts/make_demo_scene.py            (needs only numpy)
-Output: frontend/public/demo/ with pagoda.splat for phones, the sharper
+Output: frontend/public/demo-scene/ with pagoda.splat for phones, the sharper
         pagoda-detailed.splat for larger screens, and scene_manifest.json
 """
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).resolve().parent.parent / "frontend" / "public" / "demo"
+OUT = Path(__file__).resolve().parent.parent / "frontend" / "public" / "demo-scene"
 RNG = np.random.default_rng(1049)  # the year the pagoda was first built
 SUN = np.array([0.55, 0.72, 0.42])
 SUN /= np.linalg.norm(SUN)

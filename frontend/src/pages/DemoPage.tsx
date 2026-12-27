@@ -4,7 +4,7 @@ import SceneViewer, { SceneFormat } from '../components/SceneViewer'
 import { Button, ButtonLink, ErrorNote, PageHeader } from '../components/ui'
 import { plyProblem } from '../lib/ply'
 
-const DEMO = `${import.meta.env.BASE_URL}demo/`
+const DEMO = `${import.meta.env.BASE_URL}demo-scene/`
 /** Phones and slow connections get the smaller file. */
 function demoFile(): string {
   const { saveData } = (navigator as { connection?: { saveData?: boolean } }).connection ?? {}

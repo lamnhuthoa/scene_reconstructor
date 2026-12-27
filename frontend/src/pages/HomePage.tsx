@@ -53,7 +53,7 @@ export default function HomePage() {
 
       <Link to="/demo" className="mx-auto mt-10 block max-w-2xl rounded-3xl">
         <img
-          src={`${import.meta.env.BASE_URL}demo/poster.webp`}
+          src={`${import.meta.env.BASE_URL}demo-scene/poster.webp`}
           width={1400}
           height={987}
           alt="Open the demo: a small pagoda on one stone pillar above a lotus pond"

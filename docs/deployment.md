@@ -52,6 +52,8 @@ cloudflared tunnel run scene-reconstructor
 
 `https://api.your-domain.example/health` must now answer with `"access": "token_required"`. If it says `granted`, stop the tunnel and check `API_TOKEN`.
 
+> **Always set `API_TOKEN` before you forward the port in any way**, including `ssh -R`, a TCP tunnel or a router rule. Without it, the backend trusts requests from its own computer. A plain TCP forward looks exactly like that, because it adds no proxy headers and the caller can send `Host: localhost`. Anyone who reaches the port could then upload, read and delete jobs.
+
 Cloudflare limits one request to [100 MB on the Free and Pro plans](https://developers.cloudflare.com/workers/platform/limits/#request-and-response-limits). The web app sends larger sets of photos in batches. Its terms also restrict serving large files through the proxy, so do not use the tunnel to publish big PLY files to many people.
 
 ## 3. Publish the web app
