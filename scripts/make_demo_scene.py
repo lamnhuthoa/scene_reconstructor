@@ -7,7 +7,8 @@ with the project. The building is a free interpretation of Chùa Một Cột in
 Hanoi, not a survey of it.
 
 Usage:  python scripts/make_demo_scene.py            (needs only numpy)
-Output: frontend/public/demo/pagoda.splat and scene_manifest.json
+Output: frontend/public/demo/ with pagoda.splat for phones, the sharper
+        pagoda-detailed.splat for larger screens, and scene_manifest.json
 """
 
 from __future__ import annotations
@@ -26,7 +27,12 @@ points, normals, colors, sizes, flats = [], [], [], [], []
 
 
 IDENTITY = np.eye(3)
-DENSITY = 0.36  # share of the nominal point count to keep
+# How many splats to use, relative to the light version for phones.
+AMOUNT = 1.0
+
+
+def many(count: float) -> int:
+    return max(4, int(count * AMOUNT))
 
 
 def spread(count):
@@ -80,7 +86,7 @@ def box(center, half, density, color, axes=IDENTITY, faces="xXyYzZ", **options):
             if face not in faces:
                 continue
             u, v = axes[j] * half[j], axes[k] * half[k] * sign
-            count = max(4, int(4 * half[j] * half[k] * density * DENSITY))
+            count = many(4 * half[j] * half[k] * density * 0.36)
             quad(center + sign * axes[i] * half[i], u, v, count, color, **options)
 
 
@@ -134,7 +140,7 @@ DECK = 2.55  # height of the wooden deck
 
 
 def ground():
-    r, a = spread(34000)
+    r, a = spread(many(34000))
     r, a = (GROUND - 0.06) * np.sqrt(r), a * 2 * np.pi
     x, z = r * np.cos(a), r * np.sin(a)
     keep = np.maximum(abs(x), abs(z)) > POND + 0.3
@@ -148,16 +154,16 @@ def ground():
     n[path] = [0, 1, 0]
     area = np.pi * GROUND**2 - (2 * POND + 0.6) ** 2
     add(np.stack([x, y, z], 1), n, c, area, flat=0.3, overlap=0.8)
-    cylinder((0, -0.35, 0), GROUND, 0.8, 6000,
+    cylinder((0, -0.35, 0), GROUND, 0.8, many(6000),
              lambda a, h: mix(rgb("#6b5140"), rgb("#8b7560"), noise(a * 9, h * 5, 1.6)), overlap=0.8)
-    r, a = spread(3000)
-    r, a = (GROUND - 0.1) * np.sqrt(r), a * 2 * np.pi
-    under = np.stack([r * np.cos(a), np.full(3000, -0.35), r * np.sin(a)], 1)
-    add(under, np.tile([0.0, -1, 0], (3000, 1)), rgb("#6b5140"), np.pi * GROUND**2, overlap=0.95)
+    r, a = spread(many(3000))
+    r, a = (GROUND - 0.55) * np.sqrt(r), a * 2 * np.pi
+    under = np.stack([r * np.cos(a), np.full(len(r), -0.35), r * np.sin(a)], 1)
+    add(under, np.tile([0.0, -1, 0], (len(r), 1)), rgb("#6b5140"), np.pi * GROUND**2, overlap=0.95)
 
 
 def pond():
-    x, z = (spread(9000) * 2 - 1) * POND
+    x, z = (spread(many(9000)) * 2 - 1) * POND
     ripple = noise(x + 0.4 * z, z, 2.6)
     c = mix(WATER_A, WATER_B, ripple**2 * 0.6)
     n = np.stack([0.05 * np.cos(3 * x), np.ones(len(x)), 0.05 * np.sin(3 * z)], 1)
@@ -200,7 +206,7 @@ def ball(x, y, z, radius, count, color, squash=1.0, **options):
 
 
 def pillar():
-    cylinder((0, -0.1, 0), 0.62, DECK, 5200,
+    cylinder((0, -0.1, 0), 0.62, DECK, many(5200),
              lambda a, h: mix(STONE, MOSS, np.clip(1.15 - h * 1.1 + 0.4 * noise(a * 4, h * 6, 1.5), 0, 0.85)))
     for i in range(8):
         a = i * np.pi / 4
@@ -240,7 +246,7 @@ def hall():
         box((0, DECK + 0.8, 0), (1.08, 0.75, 1.08), 1500, color, faces=face)
     for x in (-1.12, 1.12):
         for z in (-1.12, 1.12):
-            cylinder((x, DECK + 0.05, z), 0.1, 1.55, 700, RED)
+            cylinder((x, DECK + 0.05, z), 0.1, 1.55, many(400), RED)
     box((0, DECK + 1.36, 1.13), (0.42, 0.13, 0.03), 5000, lambda st: mix(RED, GOLD, (np.abs(st).max(1) > 0.82) * 1.0))
 
 
@@ -260,7 +266,7 @@ def roof():
         n = np.stack([-du, np.ones(count), -dv], 1) * sign
         return u, v, np.stack([u * eave, height(u, v) + offset, v * eave], 1), n
 
-    u, v, p, n = surface(20000, 0, 1)
+    u, v, p, n = surface(many(20000), 0, 1)
     across = np.where(abs(u) > abs(v), v, u) * eave
     along = np.maximum(abs(u), abs(v)) * eave
     rib = 0.5 + 0.5 * np.cos(across * 2 * np.pi / 0.2)
@@ -269,7 +275,7 @@ def roof():
     c = mix(c, MOSS, 0.35 * noise(p[:, 0], p[:, 2], 3.1) ** 2)
     p[:, 1] += 0.045 * rib
     add(p, n, c, (2 * eave) ** 2 * 1.35, flat=0.15, jitter=0.1)
-    _, _, p, n = surface(4000, -0.12, -1)
+    _, _, p, n = surface(many(4000), -0.12, -1)
     add(p, n, DARK_WOOD, (2 * eave) ** 2 * 1.35, overlap=0.8)
 
     t = np.linspace(-1, 1, 380)
@@ -335,7 +341,7 @@ def lotus():
             placed.append((x, z, r))
     for i, (x, z, r) in enumerate(placed):
         raised = RNG.uniform(0.03, 0.12) if i % 3 else RNG.uniform(0.25, 0.6)
-        count = int(560 * r)
+        count = many(560 * r)
         rad, a = spread(count)
         rad, a = np.sqrt(rad), 0.12 + a * (2 * np.pi - 0.24)
         turn = RNG.uniform(0, 2 * np.pi)
@@ -356,7 +362,7 @@ def flower(x, y, z, size):
             a = 2 * np.pi * (k + ring * 0.5) / petals
             out = np.array([np.cos(a), 0, np.sin(a)])
             side = np.array([-np.sin(a), 0, np.cos(a)])
-            s, t = spread(24)
+            s, t = spread(many(24))
             t = t * 2 - 1
             bend = tilt + 0.55 * s
             width = 0.34 * np.sin(np.pi * np.clip(s * 0.86 + 0.1, 0, 1))
@@ -379,7 +385,7 @@ def tree(x, z, height, crown, tint):
         d = RNG.standard_normal(3)
         d /= np.linalg.norm(d)
         c = np.array([x, height + 0.25, z]) + d * RNG.uniform(0.3, 1.0) * [1.05, 0.7, 1.05]
-        count = 210
+        count = many(210)
         n = RNG.standard_normal((count, 3))
         n /= np.linalg.norm(n, axis=1, keepdims=True)
         p = c + n * 0.46 * RNG.uniform(0.55, 1, (count, 1)) ** 0.5
@@ -429,11 +435,13 @@ def rotation_to(n):
     return q / np.linalg.norm(q, axis=1, keepdims=True)
 
 
-def main():
+def build_scene(name: str, amount: float) -> None:
+    global AMOUNT, RNG
+    AMOUNT, RNG = amount, np.random.default_rng(1049)
+    for part in (points, normals, colors, sizes, flats):
+        part.clear()
     for build in (ground, pond, pillar, hall, roof, stairs, lotus):
-        before = sum(map(len, points))
         build()
-        print(f"  {build.__name__}: {sum(map(len, points)) - before:,}")
     tree(-5.9, -2.9, 2.9, 15, rgb("#5f8f3f"))
     tree(5.7, -3.5, 3.5, 16, rgb("#74984a"))
     tree(-5.6, 3.4, 1.9, 8, rgb("#86a552"))
@@ -451,15 +459,14 @@ def main():
     out["q"] = np.clip(rotation_to(n) * 128 + 128, 0, 255).round()
     order = np.argsort(-size)
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "pagoda.splat").write_bytes(out[order].tobytes())
+    (OUT / f"{name}.splat").write_bytes(out[order].tobytes())
 
     lo, hi = np.percentile(p, 1, 0), np.percentile(p, 99, 0)
     manifest = {
         "schema_version": 2,
         "type": "generated_scene",
         "format": "splat",
-        "assets": {"gaussian_ply": "pagoda.splat"},
-        "viewer": {
+                "viewer": {
             "cameraUp": [0, 1, 0],
             "initialCameraPosition": [9.6, 7.0, 14.2],
             "initialCameraLookAt": [0, 1.75, 0],
@@ -474,7 +481,12 @@ def main():
         },
     }
     (OUT / "scene_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"{len(p):,} splats, {out.nbytes / 1e6:.1f} MB")
+    print(f"{name}: {len(p):,} splats, {out.nbytes / 1e6:.1f} MB")
+
+
+def main() -> None:
+    build_scene("pagoda-detailed", 2.6)
+    build_scene("pagoda", 1.0)
 
 
 if __name__ == "__main__":

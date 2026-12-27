@@ -68,3 +68,6 @@ htmlcov/
 
 # TypeScript build state
 *.tsbuildinfo
+
+# Cloudflare
+.wrangler/
