@@ -20,6 +20,7 @@ from app.core.config import Settings
 from app.domain.engine import Engine
 from app.main import create_app
 from app.pipeline.builder import BuildResult
+from app.pipeline.photo_guard import PhotoGuard
 
 TOKEN = "test-token-with-enough-length"
 
@@ -37,6 +38,17 @@ class RecordingBuilder:
         return BuildResult("cuda:0", "gaussian_ply", options.camera_method, len(photos))
 
 
+class StrictAboutRed(PhotoGuard):
+    """Refuses red photos, so that no test needs the model or a real picture."""
+
+    def prepare(self) -> None:
+        pass
+
+    def refuses(self, photo) -> bool:
+        photo.seek(0)
+        return Image.open(photo).convert("RGB").getpixel((0, 0))[0] > 200
+
+
 @pytest.fixture
 def outputs(tmp_path):
     root = tmp_path / "project" / "outputs"
@@ -46,7 +58,9 @@ def outputs(tmp_path):
 
 @pytest.fixture
 def container(outputs):
-    return Container.build(Settings(outputs_dir=outputs))
+    built = Container.build(Settings(outputs_dir=outputs))
+    built.guard = StrictAboutRed()
+    return built
 
 
 @pytest.fixture

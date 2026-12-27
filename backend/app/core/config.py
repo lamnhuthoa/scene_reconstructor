@@ -53,6 +53,8 @@ class Settings:
     max_active_jobs: int = 4
     max_running_jobs: int = 1
     auto_clone_pipeline: bool = True
+    # Refuse sexual photos. Uploads are refused altogether while this cannot run.
+    photo_guard: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -75,5 +77,6 @@ class Settings:
             max_active_jobs=_positive_int("MAX_ACTIVE_JOBS", 4),
             max_running_jobs=_positive_int("MAX_RUNNING_JOBS", 1),
             auto_clone_pipeline=_flag("AUTO_CLONE_PIPELINE", True),
+            photo_guard=_flag("PHOTO_GUARD", True),
         )
 

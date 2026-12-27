@@ -54,6 +54,7 @@ def health(request: Request, container: ContainerDep) -> dict:
             "camera_methods": _describe(tools.camera_methods, access),
             "object_engines": _describe(tools.photo_models, access),
         },
+        "photo_guard": container.guard is not None,
         "cutout": tools.segmenter is not None,
         "limits": {
             "min_images": settings.min_images,

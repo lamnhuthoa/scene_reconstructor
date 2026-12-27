@@ -10,6 +10,8 @@
 
 **One photo.** Use one object, fully inside the photo, in front of a plain background. Hold the camera level with the object: the model assumes that, so a photo from above gives a leaning, distorted shape. **Where was the camera?** on the upload page corrects the lean, but not the distortion.
 
+**Photos that are refused.** The server checks every photo before it is stored, and refuses nudity and sexual content. The check runs on the server itself and is strict, so very revealing clothing or a nude statue can be refused too. The owner of the server can switch it off with `PHOTO_GUARD=false`.
+
 ## Options
 
 | Option | Choices |

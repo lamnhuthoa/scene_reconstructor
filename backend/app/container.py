@@ -7,6 +7,7 @@ from typing import Optional
 
 from .core.config import Settings
 from .pipeline.builder import Builder
+from .pipeline.photo_guard import PhotoGuard
 from .pipeline.process import ProcessRunner
 from .pipeline.toolbox import Toolbox
 from .services.drafts import DraftStore
@@ -23,6 +24,7 @@ class Container:
     jobs: JobService
     drafts: DraftStore
     viser: ViserManager
+    guard: Optional[PhotoGuard]
 
     @classmethod
     def build(cls, settings: Settings, toolbox: Optional[Toolbox] = None) -> "Container":
@@ -35,4 +37,5 @@ class Container:
             jobs=JobService(settings, repository, toolbox, Builder(toolbox)),
             drafts=DraftStore(settings),
             viser=ViserManager(settings.outputs_dir),
+            guard=PhotoGuard() if settings.photo_guard else None,
         )

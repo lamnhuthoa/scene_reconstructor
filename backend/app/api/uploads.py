@@ -117,7 +117,7 @@ async def upload(request: Request, tasks: BackgroundTasks, container: ContainerD
     async with open_form(request, container.settings) as form:
         options = _read_options(form, container)
         images = await asyncio.to_thread(
-            check_images, form, container.settings, *_bounds(options, container)
+            check_images, form, container.settings, container.guard, *_bounds(options, container)
         )
         return await _submit(images, options, container, tasks)
 
@@ -134,7 +134,7 @@ def create_draft(container: ContainerDep) -> dict:
 async def add_photos(job_id: JobId, request: Request, container: ContainerDep) -> dict:
     """Add a batch of photos to a draft."""
     async with open_form(request, container.settings) as form:
-        images = await asyncio.to_thread(check_images, form, container.settings, 1)
+        images = await asyncio.to_thread(check_images, form, container.settings, container.guard, 1)
         count = await asyncio.to_thread(container.drafts.add, job_id, images)
     return {"photos": count}
 

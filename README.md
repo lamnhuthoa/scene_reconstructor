@@ -27,6 +27,7 @@ Scene Reconstructor is a web app and a Python backend. Upload photos, let the ba
 - **Browser viewer** for PLY, SPLAT, KSPLAT and GLB, on phones too. Files you open stay on your device
 - **Your own engines**: add a trainer or model with one small file
 - **Job control**: live progress, logs, cancelling, and a list of everything you built
+- **Photo check**: nudity and sexual content are refused on the server, before anything is stored
 - **Private by default**: without an access key, only the computer running the server can manage it
 
 ## Quick start

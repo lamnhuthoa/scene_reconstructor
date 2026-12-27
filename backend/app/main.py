@@ -10,6 +10,7 @@ from .api import errors, files, health, jobs, logs, uploads, viser
 from .container import Container
 from .core.config import Settings
 from .core.logs import install as install_log_buffer
+from .pipeline.photo_guard import GuardUnavailableError
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -35,9 +36,19 @@ async def lifespan(app: FastAPI):
         if container.toolbox.problem:
             logger.warning("Nothing can be trained yet: %s", container.toolbox.problem)
 
-    detection = asyncio.create_task(detect())
+    async def prepare_guard() -> None:
+        if container.guard is None:
+            logger.warning("PHOTO_GUARD is off: photos are not checked for sexual content.")
+            return
+        try:
+            await asyncio.to_thread(container.guard.prepare)
+        except GuardUnavailableError:
+            logger.error("Photos cannot be uploaded until the photo check works.")
+
+    starting = [asyncio.create_task(detect()), asyncio.create_task(prepare_guard())]
     yield
-    detection.cancel()
+    for task in starting:
+        task.cancel()
     container.viser.stop()
 
 
