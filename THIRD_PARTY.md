@@ -1,6 +1,6 @@
 # Third-party software, models and research
 
-This app is glue around other people's work. This page lists what it uses, under which licence, and whom to credit. Checked in December 2026. The licence texts of each project are what counts, so read them before you publish or sell anything.
+This app is glue around other people's work. Its own code is under the [Apache License 2.0](LICENSE). This page lists what it uses, under which licence, and whom to credit. Checked in December 2026. The licence texts of each project are what counts, so read them before you publish or sell anything.
 
 The engines are **not** part of this repository. You download them yourself, from their owners and under their terms.
 

@@ -6,5 +6,5 @@ description = "Bright parts stand out, dark parts sink in. An example engine."
 kind = "photo"
 command = ["{python}", "relief.py", "{photo}", "{output}/model.glb", "{triangles}"]
 result = "model.glb"
-license = "Same as this repository"
+license = "Apache-2.0"
 homepage = "https://github.com/lamnhuthoa/scene_reconstructor"
