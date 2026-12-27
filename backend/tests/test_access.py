@@ -1,10 +1,16 @@
 import pytest
 
+from app.domain.engine import Engine
+from app.domain.job import JobStatus
 from conftest import TOKEN
 
 OPERATOR_ROUTES = [
     ("POST", "/api/upload"),
+    ("POST", "/api/drafts"),
+    ("POST", "/api/drafts/abc/photos"),
+    ("POST", "/api/drafts/abc/submit"),
     ("GET", "/api/jobs"),
+    ("POST", "/api/jobs/scene-1/model"),
     ("DELETE", "/api/jobs/scene-1"),
     ("POST", "/api/cancel/scene-1"),
     ("GET", "/api/logs"),
@@ -99,14 +105,12 @@ def test_operator_can_read_every_file_of_a_job(local, finished_job):
     assert local.get("/outputs/scene-1/%2e%2e/%2e%2e/x").status_code == 404
 
 
-def test_server_paths_are_hidden_from_visitors(local, remote, outputs, monkeypatch):
-    from app.models.job import JobStatus
-    from app.routes import jobs
-
+def test_server_paths_are_hidden_from_visitors(local, remote, container):
     secret = "/srv/private/3dgrut is missing"
-    monkeypatch.setattr(jobs.inference_service, "_runtime_error", secret)
-    job = jobs.job_manager.create_job("a.jpg")
-    jobs.job_manager.update_status(job.id, JobStatus.FAILED, error=secret, message=secret)
+    container.toolbox.detecting = False
+    container.toolbox.trainers = [Engine("3dgrt", secret)]
+    job = container.repository.create_job("a.jpg")
+    container.repository.update_status(job.id, JobStatus.FAILED, error=secret, message=secret)
 
     for path in ("/health", f"/api/status/{job.id}", f"/api/result/{job.id}"):
         assert secret not in remote.get(path).text

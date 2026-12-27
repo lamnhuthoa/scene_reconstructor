@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { cameraPosition, FALLBACK_BOUNDS, manifestUpAxis, UP_AXES, UP_VECTORS } from '../lib/framing'
 import { formatBytes, formatDuration, sceneName } from '../lib/format'
 import { plyProblem } from '../lib/ply'
+import { batchFiles } from '../services/api'
 import { SceneManifest } from '../types'
 
 test('the camera starts above the scene for every up axis', () => {
@@ -43,4 +44,12 @@ test('damaged PLY files are explained', async () => {
   expect(await plyProblem(new Blob([splat]))).toContain('too early')
   expect(await plyProblem(new Blob([header('')]))).toContain('not Gaussian splats')
   expect(await plyProblem(new Blob(['hello']))).toContain('not a valid PLY')
+})
+
+test('large uploads are split without losing or reordering photos', () => {
+  const file = (name: string, size: number) => new File([new Uint8Array(size)], name)
+  const files = [file('a', 40), file('b', 50), file('c', 30), file('d', 200), file('e', 1)]
+  const batches = batchFiles(files, 100)
+  expect(batches.map((b) => b.map((f) => f.name).join(''))).toEqual(['ab', 'c', 'd', 'e'])
+  expect(batchFiles(files, 1000)).toHaveLength(1)
 })

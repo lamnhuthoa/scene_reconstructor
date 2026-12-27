@@ -1,0 +1,146 @@
+"""The two recipes: many photos to a scene, one photo to a model.
+
+They know the order of the steps and nothing about the tools behind them.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+
+from ..domain.engine import NAMES, TRIANGLES, Detail, JobOptions, PhotoModel
+from ..domain.errors import JobCancelledError, PipelineError
+from ..domain.ports import Report
+from . import artifacts as files
+from .colmap_model import estimate_up, read_views
+from .cutout import cut_out
+from .glb import copy_glb, reduce_glb
+from .mesh import splat_to_glb
+from .photos import normalize_photos, prepare_photo
+from .toolbox import Toolbox
+from .trainers import find_exported_ply
+
+logger = logging.getLogger(__name__)
+
+# TripoSR exports Z-up. This is the turn its own demo applies: -90 degrees
+# around X, then 90 around Y, as a quaternion (x, y, z, w).
+_UPRIGHT = {PhotoModel.TRIPOSR: (-0.5, 0.5, 0.5, 0.5)}
+
+
+@dataclass(frozen=True)
+class BuildResult:
+    device: str
+    artifact_format: str
+    camera_method: Optional[str] = None
+    registered_views: Optional[int] = None
+
+
+class Builder:
+    def __init__(self, toolbox: Toolbox) -> None:
+        self._tools = toolbox
+
+    async def build(
+        self, photos: list[Path], job_dir: Path, options: JobOptions, report: Report
+    ) -> BuildResult:
+        if options.one_photo:
+            return await self._build_model(photos[0], job_dir, options, report)
+        return await self._build_scene(photos, job_dir, options, report)
+
+    async def _build_scene(self, photos, job_dir, options, report) -> BuildResult:
+        workspace, output = job_dir / "workspace", job_dir / "artifacts"
+        dataset, model_dir = workspace / "dataset", workspace / "model"
+        output.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(normalize_photos, photos, dataset)
+
+        report("posing", "Finding where each photo was taken...")
+        method = await self._tools.camera_solver().solve(dataset, options.camera_method)
+
+        name = NAMES[options.engine]
+        report("training", f"Training with {name} for {options.iterations:,} steps...")
+        trainer = self._tools.trainer(options.engine)
+        await trainer.train(dataset, model_dir, options.iterations)
+
+        scene = output / files.SCENE
+        await asyncio.to_thread(shutil.copy2, find_exported_ply(model_dir), scene)
+        curve = model_dir / files.LOSS_CURVE
+        if curve.exists():
+            shutil.copy2(curve, output / files.LOSS_CURVE)
+
+        # The scene is usable from here on, so later steps may fail.
+        if options.cutout:
+            report("training", "Removing the background...")
+            await self._optional("Background removal", self._cut_out(scene, dataset))
+        report("training", "Rendering the photo positions...")
+        await self._optional("Rendering views", trainer.render_views(dataset, model_dir))
+        await asyncio.to_thread(files.copy_renders, model_dir, output)
+
+        views = await asyncio.to_thread(read_views, dataset / "sparse" / "0")
+        up = estimate_up(views)
+        device = self._tools.device or "cpu"
+        await asyncio.to_thread(
+            files.write_manifest,
+            output,
+            up=up,
+            engine=options.engine,
+            iterations=options.iterations,
+            views=len(views) or len(photos),
+            device=device,
+        )
+        report("training", "Making the GLB model...")
+        await self._optional(
+            "GLB export",
+            asyncio.to_thread(splat_to_glb, scene, output / files.MODEL, up, options.detail),
+        )
+        return BuildResult(device, "gaussian_ply", method, len(views) or len(photos))
+
+    async def _cut_out(self, scene: Path, dataset: Path) -> None:
+        if self._tools.segmenter is None:
+            raise PipelineError("rembg is not installed.")
+        await asyncio.to_thread(
+            cut_out, scene, dataset, self._tools.segmenter, self._tools.runner.check_cancelled
+        )
+
+    async def _optional(self, step: str, work) -> None:
+        """Run a step the result can do without."""
+        try:
+            self._tools.runner.check_cancelled()
+        except JobCancelledError:
+            work.close()
+            raise
+        try:
+            await work
+        except JobCancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the scene itself is fine
+            logger.warning("%s failed and was skipped: %s", step, exc)
+
+    async def _build_model(self, photo, job_dir, options, report) -> BuildResult:
+        work = (job_dir / "workspace" / "object").resolve()
+        output = job_dir / "artifacts"
+        await asyncio.to_thread(shutil.rmtree, work, True)
+        work.mkdir(parents=True)
+        output.mkdir(parents=True, exist_ok=True)
+
+        prepared = work / "photo.png"
+        await asyncio.to_thread(prepare_photo, photo, prepared)
+        report("training", f"Building the model with {NAMES[options.engine]}...")
+        triangles = TRIANGLES[options.detail]
+        built = await self._tools.model_builder(options.engine).build(prepared, work, triangles)
+        if options.engine == PhotoModel.TRIPOSR:
+            await self._optional("Reducing triangles", asyncio.to_thread(reduce_glb, built, triangles))
+        turn = _UPRIGHT.get(PhotoModel(options.engine))
+        await asyncio.to_thread(copy_glb, built, output / files.MODEL, turn)
+        return BuildResult(self._tools.device or "cpu", "glb")
+
+
+def make_model(job_dir: Path, detail: Detail) -> None:
+    """Make or replace the GLB of a finished scene."""
+    scene = job_dir / "artifacts" / files.SCENE
+    up: Optional[np.ndarray] = estimate_up(read_views(job_dir / "workspace" / "dataset" / "sparse" / "0"))
+    splat_to_glb(scene, job_dir / "artifacts" / files.MODEL, up, detail)

@@ -1,4 +1,5 @@
 import {
+  Detail,
   ExportFormat,
   HealthResponse,
   JobListResponse,
@@ -47,7 +48,10 @@ function errorDetail(body: unknown, fallback: string): string {
 async function request<T>(path: string, fallback: string, init: RequestInit = {}): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${BACKEND}${path}`, { ...init, headers: authHeaders() })
+    response = await fetch(`${BACKEND}${path}`, {
+      ...init,
+      headers: { ...authHeaders(), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+    })
   } catch {
     throw new ApiError(UNREACHABLE, 0)
   }
@@ -62,34 +66,89 @@ export interface UploadOptions {
   iterations: number
   trainer?: string
   cameraMethod?: string
+  cutout?: boolean
+  detail?: Detail
+}
+
+// Cloudflare refuses requests over 100 MB on its free plan, so larger sets are
+// sent in several requests.
+const MAX_REQUEST_BYTES = 80 * 1024 * 1024
+
+/** Split files, in order, into groups that fit in one request. */
+export function batchFiles(files: File[], limit = MAX_REQUEST_BYTES): File[][] {
+  const batches: File[][] = []
+  let size = Infinity
+  for (const file of files) {
+    if (size + file.size > limit) {
+      batches.push([])
+      size = 0
+    }
+    batches[batches.length - 1].push(file)
+    size += file.size
+  }
+  return batches
 }
 
 /** XMLHttpRequest, because fetch cannot report upload progress. */
-export function uploadImages(
-  files: File[],
-  options: UploadOptions,
-  onProgress?: (fraction: number) => void,
-): Promise<JobResponse> {
-  const form = new FormData()
-  form.append('training_iterations', String(options.iterations))
-  if (options.trainer) form.append('trainer', options.trainer)
-  if (options.cameraMethod) form.append('camera_method', options.cameraMethod)
-  for (const file of files) form.append('files', file)
-
+function sendForm<T>(path: string, form: FormData, onSent?: (bytes: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${API_BASE}/upload`)
+    xhr.open('POST', `${API_BASE}${path}`)
     for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value)
     xhr.responseType = 'json'
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress?.(event.loaded / event.total)
-    }
+    xhr.upload.onprogress = (event) => onSent?.(event.loaded)
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300 && xhr.response) resolve(xhr.response)
       else reject(new ApiError(errorDetail(xhr.response, 'The upload failed.'), xhr.status))
     }
     xhr.onerror = () => reject(new ApiError(UNREACHABLE, 0))
     xhr.send(form)
+  })
+}
+
+function optionsForm(options: UploadOptions): FormData {
+  const form = new FormData()
+  form.append('training_iterations', String(options.iterations))
+  if (options.trainer) form.append('trainer', options.trainer)
+  if (options.cameraMethod) form.append('camera_method', options.cameraMethod)
+  if (options.cutout) form.append('cutout', 'true')
+  if (options.detail) form.append('detail', options.detail)
+  return form
+}
+
+export async function uploadImages(
+  files: File[],
+  options: UploadOptions,
+  onProgress?: (fraction: number) => void,
+): Promise<JobResponse> {
+  const total = files.reduce((sum, file) => sum + file.size, 0)
+  const report = (bytes: number) => onProgress?.(Math.min(1, bytes / Math.max(1, total)))
+  const batches = batchFiles(files)
+
+  if (batches.length === 1) {
+    const form = optionsForm(options)
+    for (const file of files) form.append('files', file)
+    return sendForm('/upload', form, report)
+  }
+
+  const { draft_id } = await request<{ draft_id: string }>('/api/drafts', 'The upload failed.', {
+    method: 'POST',
+  })
+  let done = 0
+  for (const batch of batches) {
+    const form = new FormData()
+    for (const file of batch) form.append('files', file)
+    await sendForm(`/drafts/${draft_id}/photos`, form, (bytes) => report(done + bytes))
+    done += batch.reduce((sum, file) => sum + file.size, 0)
+  }
+  return sendForm(`/drafts/${draft_id}/submit`, optionsForm(options))
+}
+
+/** Make the GLB of a finished scene with this many triangles. Takes a minute or two. */
+export function makeModel(jobId: string, detail: Detail): Promise<unknown> {
+  return request(`/api/jobs/${encodeURIComponent(jobId)}/model`, 'Could not make the GLB model.', {
+    method: 'POST',
+    body: JSON.stringify({ detail }),
   })
 }
 

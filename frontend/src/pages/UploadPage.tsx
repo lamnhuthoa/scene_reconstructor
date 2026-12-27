@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileRejection, useDropzone } from 'react-dropzone'
 import { useNavigate } from 'react-router-dom'
+import Choice from '../components/Choice'
 import { CloseIcon, PhotosIcon } from '../components/icons'
 import ServerNotice from '../components/ServerNotice'
 import { Button, Card, ErrorNote, PageHeader } from '../components/ui'
 import { useBackend } from '../hooks/useBackend'
+import { DETAILS } from '../lib/detail'
 import { engineText } from '../lib/engines'
 import { formatBytes } from '../lib/format'
 import { uploadImages } from '../services/api'
-import { EngineOption, UploadLimits } from '../types'
+import { Detail, EngineOption, UploadLimits } from '../types'
 
 const DEFAULT_LIMITS: UploadLimits = {
   min_images: 3,
@@ -49,34 +51,6 @@ function rejectionText(rejections: FileRejection[], limits: UploadLimits): strin
       : 'is not a JPG, PNG or WebP photo'
   const more = rejections.length - 1
   return `${first.file.name} ${reason}.${more ? ` ${more} more ${more === 1 ? 'file was' : 'files were'} skipped.` : ''}`
-}
-
-function Choice({
-  name,
-  title,
-  description,
-  checked,
-  disabled,
-  onSelect,
-}: {
-  name: string
-  title: string
-  description: string
-  checked: boolean
-  disabled?: boolean
-  onSelect: () => void
-}) {
-  return (
-    <label
-      className={`flex flex-col items-center justify-center rounded-lg border px-4 py-3 text-center transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-jade ${
-        checked ? 'border-jade bg-jade-tint' : 'border-line bg-white'
-      } ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-jade'}`}
-    >
-      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onSelect} className="sr-only" />
-      <span className="text-sm font-medium">{title}</span>
-      <span className="mt-1 text-xs leading-relaxed text-ink-soft">{description}</span>
-    </label>
-  )
 }
 
 function EngineChoices({
@@ -132,6 +106,8 @@ function UploadForm() {
   const [trainer, setTrainer] = useState<string>()
   const [cameraMethod, setCameraMethod] = useState<string>()
   const [objectEngine, setObjectEngine] = useState<string>()
+  const [cutout, setCutout] = useState(false)
+  const [detail, setDetail] = useState<Detail>('balanced')
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const nextId = useRef(0)
@@ -184,8 +160,8 @@ function UploadForm() {
       const job = await uploadImages(
         photos.map((p) => p.file),
         mode === 'object'
-          ? { iterations, trainer: objectEngine ?? objectEngines[0].id }
-          : { iterations, trainer, cameraMethod },
+          ? { iterations, detail, trainer: objectEngine ?? objectEngines[0].id }
+          : { iterations, detail, cutout, trainer, cameraMethod },
         setProgress,
       )
       navigate(`/processing/${job.job_id}`)
@@ -297,6 +273,29 @@ function UploadForm() {
                   ))}
                 </div>
               </fieldset>
+              {health?.cutout && (
+                <fieldset>
+                  <legend className="mx-auto mb-3 font-medium">What to keep</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Choice
+                      name="cutout"
+                      title="The whole scene"
+                      description="Rooms, buildings and places."
+                      checked={!cutout}
+                      disabled={uploading}
+                      onSelect={() => setCutout(false)}
+                    />
+                    <Choice
+                      name="cutout"
+                      title="Only the object"
+                      description="Removes the background, for example around a guitar."
+                      checked={cutout}
+                      disabled={uploading}
+                      onSelect={() => setCutout(true)}
+                    />
+                  </div>
+                </fieldset>
+              )}
               <EngineChoices
                 legend="Photo matching"
                 name="camera-method"
@@ -324,6 +323,23 @@ function UploadForm() {
               disabled={uploading}
             />
           )}
+
+          <fieldset>
+            <legend className="mx-auto mb-3 font-medium">GLB model</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {DETAILS.map(({ id, name, description }) => (
+                <Choice
+                  key={id}
+                  name="detail"
+                  title={name}
+                  description={description}
+                  checked={detail === id}
+                  disabled={uploading}
+                  onSelect={() => setDetail(id)}
+                />
+              ))}
+            </div>
+          </fieldset>
 
           <div className="flex flex-col items-center gap-3">
             <Button

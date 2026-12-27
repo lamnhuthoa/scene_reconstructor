@@ -55,7 +55,7 @@ export default function HomePage() {
         <img
           src={`${import.meta.env.BASE_URL}demo/poster.webp`}
           width={1400}
-          height={957}
+          height={987}
           alt="Open the demo: a small pagoda on one stone pillar above a lotus pond"
           className="h-auto w-full"
         />

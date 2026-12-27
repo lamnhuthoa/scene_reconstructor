@@ -1,70 +1,93 @@
 # ruff: noqa: E402
 import io
 import os
+import sys
 import tempfile
+from dataclasses import replace
+from pathlib import Path
 
-# Settings are read at import time, so point them somewhere safe first.
+# app.main builds the real app when imported, so point it somewhere safe.
 os.environ["OUTPUTS_DIR"] = tempfile.mkdtemp(prefix="scene-tests-")
-os.environ["AUTO_CLONE_PIPELINE"] = "false"
 for name in ("API_TOKEN", "ALLOWED_ORIGINS"):
     os.environ.pop(name, None)
 
 import pytest
-from dataclasses import replace
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import security
-from app.main import app
-from app.routes import jobs
-from app.services import upload_service
-from app.services.engines import Engine
+from app.container import Container
+from app.core.config import Settings
+from app.domain.engine import Engine
+from app.main import create_app
+from app.pipeline.builder import BuildResult
 
 TOKEN = "test-token-with-enough-length"
 
 
+class RecordingBuilder:
+    """Stands in for the pipeline and remembers what it was asked to do."""
+
+    def __init__(self):
+        self.jobs = []
+
+    async def build(self, photos, job_dir, options, report):
+        self.jobs.append((photos, options))
+        (job_dir / "artifacts").mkdir()
+        (job_dir / "artifacts" / "scene.ply").write_bytes(b"ply")
+        return BuildResult("cuda:0", "gaussian_ply", options.camera_method, len(photos))
+
+
 @pytest.fixture
-def outputs(tmp_path, monkeypatch):
+def outputs(tmp_path):
     root = tmp_path / "project" / "outputs"
     root.mkdir(parents=True)
-    monkeypatch.setattr(jobs, "OUTPUTS_DIR", root)
-    monkeypatch.setattr(jobs, "job_manager", jobs.JobManager(root))
     return root
 
 
 @pytest.fixture
-def configure(monkeypatch):
+def container(outputs):
+    return Container.build(Settings(outputs_dir=outputs))
+
+
+@pytest.fixture
+def configure(container):
+    """Change settings of the running app."""
+
     def apply(**changes):
-        for module in (security, jobs, upload_service):
-            monkeypatch.setattr(module, "settings", replace(module.settings, **changes))
+        settings = replace(container.settings, **changes)
+        container.settings = settings
+        container.jobs._settings = settings
+        container.drafts._settings = settings
 
     return apply
 
 
 @pytest.fixture
-def ready(monkeypatch):
-    """Pretend the GPU runtime works, and record the jobs it is given."""
-    started = []
-
-    async def fake_process(job_id, image_paths, iterations=None, camera_method=None, trainer=None):
-        started.append((job_id, image_paths, iterations, camera_method, trainer))
-
-    monkeypatch.setattr(jobs.inference_service, "_initialized", True)
-    monkeypatch.setattr(jobs.inference_service, "_trainers", [Engine("3dgrt"), Engine("3dgut"), Engine("brush", "missing")])
-    monkeypatch.setattr(jobs.inference_service, "_camera_methods", [Engine("sift"), Engine("aliked_lightglue"), Engine("sift_global", "missing")])
-    monkeypatch.setattr(jobs.inference_service, "_object_engines", [Engine("triposr"), Engine("triposg", "missing")])
-    monkeypatch.setattr(jobs, "process_job", fake_process)
-    return started
+def ready(container):
+    """Pretend that some engines work, and record the jobs they get."""
+    tools = container.toolbox
+    tools.detecting = False
+    tools.trainers = [Engine("3dgrt"), Engine("3dgut"), Engine("brush", "missing")]
+    tools.camera_methods = [
+        Engine("sift"), Engine("aliked_lightglue"), Engine("sift_global", "missing"),
+    ]
+    tools.photo_models = [Engine("triposr"), Engine("triposg", "missing")]
+    container.jobs._builder = RecordingBuilder()
+    return container.jobs._builder.jobs
 
 
 @pytest.fixture
-def local(outputs):
-    return TestClient(app, base_url="http://localhost:8002", client=("127.0.0.1", 5000))
+def local(container):
+    return TestClient(
+        create_app(container), base_url="http://localhost:8002", client=("127.0.0.1", 5000)
+    )
 
 
 @pytest.fixture
-def remote(outputs):
-    return TestClient(app, base_url="https://api.example.com", client=("203.0.113.9", 5000))
+def remote(container):
+    return TestClient(
+        create_app(container), base_url="https://api.example.com", client=("203.0.113.9", 5000)
+    )
 
 
 @pytest.fixture
@@ -88,5 +111,21 @@ def finished_job(outputs):
         (folder / "uploads" / "view_000.jpg").write_bytes(b"private photo")
         (folder / "viser.log").write_text("private log")
         return folder
+
+    return make
+
+
+@pytest.fixture
+def program():
+    """Write a small Python program that can be started like any other."""
+
+    def make(folder: Path, name: str, code: str) -> str:
+        folder.mkdir(parents=True, exist_ok=True)
+        script = folder / f"{name}_program.py"
+        script.write_text(code)
+        launcher = folder / name
+        launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
+        launcher.chmod(0o755)
+        return str(launcher)
 
     return make

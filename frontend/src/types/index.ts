@@ -53,6 +53,8 @@ export interface HealthResponse {
   runtime_error?: string | null
   access?: AccessMode
   limits?: UploadLimits
+  /** Whether the server can remove the background of photographed objects. */
+  cutout?: boolean
   engines?: { trainers: EngineOption[]; camera_methods: EngineOption[]; object_engines?: EngineOption[] }
 }
 
@@ -65,6 +67,9 @@ export interface UploadLimits {
   max_image_bytes: number
   max_upload_bytes: number
 }
+
+/** How many triangles a GLB model gets. */
+export type Detail = 'light' | 'balanced' | 'detailed'
 
 export interface EngineOption {
   id: string

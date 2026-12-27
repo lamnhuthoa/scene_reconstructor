@@ -19,15 +19,17 @@ def test_upload_stores_images_under_safe_names(local, ready, outputs, photo):
     job_id = response.json()["job_id"]
     names = sorted(p.name for p in (outputs / job_id / "uploads").iterdir())
     assert names == ["view_000.jpg", "view_001.png", "view_002.webp"]
-    job, _, *choices = ready[0]
-    assert (job, *choices) == (job_id, 7000, "sift", "3dgrt")
+    photos, options = ready[0]
+    assert [p.name for p in photos] == names
+    assert (options.iterations, options.camera_method, options.engine) == (7000, "sift", "3dgrt")
+    assert local.get(f"/api/status/{job_id}").json()["status"] == "ready"
 
 
 def test_engines_can_be_chosen_only_when_available(local, ready, photo):
     files = as_files(*[photo()] * 3)
     chosen = {"camera_method": "aliked_lightglue", "trainer": "3dgut"}
     assert local.post("/api/upload", files=files, data=chosen).status_code == 200
-    assert ready[0][3:] == ("aliked_lightglue", "3dgut")
+    assert (ready[0][1].camera_method, ready[0][1].engine) == ("aliked_lightglue", "3dgut")
     for bad in ({"trainer": "brush"}, {"camera_method": "sift_global"}, {"trainer": "$(id)"}):
         assert local.post("/api/upload", files=files, data=bad).status_code == 400
     assert len(ready) == 1
@@ -68,7 +70,7 @@ def test_limits(local, ready, outputs, photo, configure):
 
 def test_body_limit_applies_without_a_declared_length(local, ready, outputs, monkeypatch, configure):
     configure(max_upload_bytes=1000)
-    monkeypatch.setattr("app.services.upload_service._FORM_OVERHEAD", 0)
+    monkeypatch.setattr("app.services.uploads._FORM_OVERHEAD", 0)
     sent = 0
 
     def body():
@@ -83,10 +85,10 @@ def test_body_limit_applies_without_a_declared_length(local, ready, outputs, mon
     assert list(outputs.iterdir()) == []
 
 
-def test_too_many_active_jobs(local, ready, photo, configure):
+def test_too_many_active_jobs(local, ready, photo, configure, container):
     configure(max_active_jobs=1)
     files = as_files(*[photo()] * 3)
-    assert local.post("/api/upload", files=files).status_code == 200
+    container.repository.create_job("still-running.jpg")
     assert local.post("/api/upload", files=files).status_code == 429
 
 
@@ -101,3 +103,45 @@ def test_bad_iterations(local, ready, photo):
         data = {"training_iterations": value}
         response = local.post("/api/upload", files=as_files(*[photo()] * 3), data=data)
         assert response.status_code == 400
+
+
+def test_photos_can_arrive_in_batches(local, ready, outputs, photo):
+    draft = local.post("/api/drafts").json()["draft_id"]
+    for expected in (2, 4):
+        files = as_files(photo(), photo("PNG"))
+        reply = local.post(f"/api/drafts/{draft}/photos", files=files)
+        assert reply.json() == {"photos": expected}
+    assert list(outputs.iterdir()) == []
+
+    reply = local.post(f"/api/drafts/{draft}/submit", data={"trainer": "3dgut"})
+    assert reply.status_code == 200, reply.text
+    photos, options = ready[0]
+    assert [p.suffix for p in photos] == [".jpg", ".png", ".jpg", ".png"]
+    assert options.engine == "3dgut"
+    assert local.post(f"/api/drafts/{draft}/submit").status_code == 404
+
+
+def test_batches_share_the_limits(local, ready, photo, configure):
+    configure(max_images=3)
+    draft = local.post("/api/drafts").json()["draft_id"]
+    url = f"/api/drafts/{draft}/photos"
+    assert local.post(url, files=as_files(photo(), photo())).status_code == 200
+    assert local.post(url, files=as_files(photo(), photo())).status_code == 400
+    assert local.post(url, files=as_files(b"not a photo")).status_code == 400
+    assert local.post(f"/api/drafts/{draft}/submit").status_code == 400
+    assert ready == []
+
+
+def test_too_many_open_drafts(local, ready):
+    codes = [local.post("/api/drafts").status_code for _ in range(10)]
+    assert codes == [200] * 8 + [429] * 2
+
+
+def test_background_removal_needs_its_tool(local, ready, photo, container):
+    files, wanted = as_files(*[photo()] * 3), {"cutout": "true", "detail": "light"}
+    container.toolbox.segmenter = None
+    assert local.post("/api/upload", files=files, data=wanted).status_code == 400
+    container.toolbox.segmenter = object()
+    assert local.post("/api/upload", files=files, data=wanted).status_code == 200
+    assert (ready[0][1].cutout, ready[0][1].detail) == (True, "light")
+    assert local.post("/api/upload", files=files, data={"detail": "huge"}).status_code == 400

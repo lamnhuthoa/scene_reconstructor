@@ -1,0 +1,59 @@
+from fastapi import APIRouter, Request
+
+from ..core.security import access_mode
+from ..domain.engine import Engine
+from .deps import ContainerDep
+
+router = APIRouter(tags=["health"])
+
+
+def _describe(choices: list[Engine], access: str) -> list[dict]:
+    return [
+        {
+            "id": engine.id,
+            "available": engine.available,
+            # Reasons can contain server paths.
+            "reason": engine.reason if access == "granted" else None,
+        }
+        for engine in choices
+    ]
+
+
+@router.get("/")
+def root(container: ContainerDep) -> dict:
+    return {
+        "name": "Scene Reconstructor API",
+        "docs": "/docs",
+        "status": "running",
+        "device": container.toolbox.device,
+    }
+
+
+@router.get("/health")
+def health(request: Request, container: ContainerDep) -> dict:
+    """What the server can do, and what this caller may do with it."""
+    access = access_mode(request)
+    tools, settings = container.toolbox, container.settings
+    problem = tools.problem
+    if problem and access != "granted":
+        problem = "This server cannot run training right now."
+    return {
+        "status": "healthy",
+        "inference_ready": tools.ready,
+        "device": tools.device,
+        "pipeline": "3dgrut",
+        "runtime_error": problem,
+        "access": access,
+        "engines": {
+            "trainers": _describe(tools.trainers, access),
+            "camera_methods": _describe(tools.camera_methods, access),
+            "object_engines": _describe(tools.photo_models, access),
+        },
+        "cutout": tools.segmenter is not None,
+        "limits": {
+            "min_images": settings.min_images,
+            "max_images": settings.max_images,
+            "max_image_bytes": settings.max_image_bytes,
+            "max_upload_bytes": settings.max_upload_bytes,
+        },
+    }

@@ -5,9 +5,17 @@ import { Button, ButtonLink, ErrorNote, PageHeader } from '../components/ui'
 import { plyProblem } from '../lib/ply'
 
 const DEMO = `${import.meta.env.BASE_URL}demo/`
+/** Phones and slow connections get the smaller file. */
+function demoFile(): string {
+  const { saveData } = (navigator as { connection?: { saveData?: boolean } }).connection ?? {}
+  const large = window.matchMedia('(min-width: 1024px)').matches
+  return `${DEMO}${large && !saveData ? 'pagoda-detailed' : 'pagoda'}.splat`
+}
+
 const FORMATS: SceneFormat[] = ['ply', 'splat', 'ksplat', 'glb']
 
 export default function DemoPage() {
+  const [demo] = useState(demoFile)
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<{ name: string; url: string; format: SceneFormat } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -43,7 +51,7 @@ export default function DemoPage() {
         <SceneViewer key={file.url} url={file.url} format={file.format} className="h-[68svh] min-h-96" />
       ) : (
         <SceneViewer
-          url={`${DEMO}pagoda.splat`}
+          url={demo}
           format="splat"
           manifestUrl={`${DEMO}scene_manifest.json`}
           useManifestCamera

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { DownloadIcon, UnpluggedIcon } from '../components/icons'
 import LossChart from '../components/LossChart'
+import ModelPanel from '../components/ModelPanel'
 import SceneViewer from '../components/SceneViewer'
 import { Button, buttonClass, ButtonLink, Card, Loading, Message, PageHeader } from '../components/ui'
 import ViserPanel from '../components/ViserPanel'
@@ -44,6 +45,9 @@ export default function ViewerPage() {
   const { canManage } = useBackend()
   const [result, setResult] = useState<JobResult | null>(null)
   const [error, setError] = useState<{ text: string; missing: boolean } | null>(null)
+  const [showModel, setShowModel] = useState(false)
+  // Forces the browser to fetch a model that was made again.
+  const [revision, setRevision] = useState(0)
   const [curve, setCurve] = useState<LossCurve | null>(null)
 
   const load = useCallback(async () => {
@@ -112,11 +116,27 @@ export default function ViewerPage() {
         Drag to look around, and scroll or pinch to move closer.
       </PageHeader>
 
+      {splats && mesh && (
+        <div role="group" aria-label="What to show" className="mb-4 flex justify-center gap-2">
+          {[false, true].map((model) => (
+            <button
+              key={String(model)}
+              type="button"
+              aria-pressed={showModel === model}
+              onClick={() => setShowModel(model)}
+              className="min-h-11 rounded-full border border-line bg-white px-5 text-sm font-medium text-ink-soft transition-colors hover:border-jade aria-pressed:border-jade aria-pressed:bg-jade-tint aria-pressed:text-jade-dark"
+            >
+              {model ? 'GLB model' : 'Splat scene'}
+            </button>
+          ))}
+        </div>
+      )}
+
       {splats || mesh ? (
         <SceneViewer
-          url={(splats ?? mesh)!}
-          format={splats ? 'ply' : 'glb'}
-          manifestUrl={fileUrl(result, 'scene_manifest')}
+          url={splats && !(showModel && mesh) ? splats : `${mesh}?v=${revision}`}
+          format={splats && !(showModel && mesh) ? 'ply' : 'glb'}
+          manifestUrl={showModel ? null : fileUrl(result, 'scene_manifest')}
           className="h-[68svh] min-h-96"
         />
       ) : (
@@ -161,6 +181,18 @@ export default function ViewerPage() {
               ))}
             </ul>
           </Card>
+        )}
+
+        {canManage && splats && (
+          <ModelPanel
+            jobId={jobId}
+            exists={mesh !== null}
+            onMade={async () => {
+              await load()
+              setRevision((n) => n + 1)
+              setShowModel(true)
+            }}
+          />
         )}
 
         {curve && <LossChart curve={curve} />}
