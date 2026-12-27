@@ -84,7 +84,7 @@ def compute_scene_bounds(ply_path: Path) -> Optional[dict]:
 
     min_v = [x_lo, y_lo, z_lo]
     max_v = [x_hi, y_hi, z_hi]
-    center = [(a + b) * 0.5 for a, b in zip(min_v, max_v)]
+    center = [(a + b) * 0.5 for a, b in zip(min_v, max_v, strict=True)]
     radius = float(
         np.sqrt(
             (x_hi - x_lo) ** 2 + (y_hi - y_lo) ** 2 + (z_hi - z_lo) ** 2

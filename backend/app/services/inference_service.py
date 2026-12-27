@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
+from ..config import settings
+
 logger = logging.getLogger(__name__)
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
@@ -20,7 +22,11 @@ _TRAIN_LOSS_RE = re.compile(r"\bloss:\s*([0-9]*\.?[0-9]+)\b", re.IGNORECASE)
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
 AI_PIPELINE_DIR = REPO_ROOT / "ai_pipeline"
 THREEDGRUT_REPO = REPO_ROOT / "ai_pipeline" / "3dgrut"
-THREEDGRUT_PYTHON = THREEDGRUT_REPO / ".venv" / "Scripts" / "python.exe"
+THREEDGRUT_PYTHON = (
+    THREEDGRUT_REPO / ".venv" / "Scripts" / "python.exe"
+    if os.name == "nt"
+    else THREEDGRUT_REPO / ".venv" / "bin" / "python"
+)
 LOCAL_COLMAP_DIR = REPO_ROOT / "ai_pipeline" / "colmap"
 RENDER_SCRIPT = REPO_ROOT / "backend" / "scripts" / "render_views.py"
 
@@ -311,6 +317,8 @@ class InferenceService:
 
     def _auto_bootstrap_repos(self) -> None:
         """Auto-clone missing pipeline repos on first startup."""
+        if not settings.auto_clone_pipeline:
+            return
         AI_PIPELINE_DIR.mkdir(parents=True, exist_ok=True)
         self._clone_repo_if_missing(
             name="3DGRUT",

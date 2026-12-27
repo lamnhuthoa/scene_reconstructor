@@ -1,37 +1,62 @@
 import logging
 from pathlib import Path
-from PIL import Image
-from typing import Tuple, Optional
+from typing import BinaryIO, Tuple
+
+from PIL import Image, ImageOps
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
-MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10MB
 TARGET_SIZE = (512, 512)
 
 
-def validate_image(file_path: Path) -> Tuple[bool, Optional[str]]:
+# Pillow reports multi-picture JPEGs (common on phones) as MPO.
+_EXTENSION_BY_FORMAT = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+# A small file can declare a huge canvas and use up the memory when decoded.
+MAX_PIXELS = 150_000_000
+THUMBNAIL_SIZE = (640, 640)
+
+
+class InvalidImageError(ValueError):
+    """The file is not an image we accept. The message is safe to show."""
+
+
+def inspect_image(source: BinaryIO | Path) -> str:
+    """Check the real content of an image and return its file extension.
+
+    The name and declared type are ignored because the sender controls both.
     """
-    Validate an image file.
-    
-    Returns:
-        Tuple of (is_valid, error_message)
-    """
-    if not file_path.exists():
-        return False, "File does not exist"
-    
-    if file_path.suffix.lower() not in ALLOWED_EXTENSIONS:
-        return False, f"Invalid file type. Allowed: {', '.join(ALLOWED_EXTENSIONS)}"
-    
-    if file_path.stat().st_size > MAX_IMAGE_SIZE:
-        return False, f"File too large. Maximum size: {MAX_IMAGE_SIZE // (1024*1024)}MB"
-    
     try:
-        with Image.open(file_path) as img:
+        with Image.open(source, formats=("JPEG", "PNG", "WEBP")) as img:
+            image_format, (width, height) = img.format, img.size
+            if width * height > MAX_PIXELS:
+                raise InvalidImageError(
+                    f"image is too large ({width} x {height} pixels)."
+                )
             img.verify()
-        return True, None
-    except Exception as e:
-        return False, f"Invalid image file: {str(e)}"
+    except InvalidImageError:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise InvalidImageError("image has too many pixels.") from exc
+    except Exception as exc:  # noqa: BLE001 - Pillow raises many types here
+        raise InvalidImageError(
+            "not a valid JPG, PNG or WebP image."
+        ) from exc
+    return _EXTENSION_BY_FORMAT[image_format or ""]
+
+
+def make_thumbnail(source: Path, target: Path) -> bool:
+    """Write a small preview without the photo's metadata (GPS, camera)."""
+    try:
+        with Image.open(source) as img:
+            preview = ImageOps.exif_transpose(img).convert("RGB")
+            preview.thumbnail(THUMBNAIL_SIZE)
+            clean = Image.new("RGB", preview.size)
+            clean.paste(preview)
+            clean.save(target, "WEBP", quality=80)
+        return True
+    except Exception as exc:  # noqa: BLE001 - a missing preview is not fatal
+        logger.warning("Could not create a thumbnail from %s: %s", source, exc)
+        return False
 
 
 def preprocess_image(

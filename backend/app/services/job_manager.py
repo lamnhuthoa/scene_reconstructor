@@ -1,24 +1,49 @@
+import json
+import logging
 import uuid
-from datetime import datetime
-from typing import Optional
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
-from ..models.job import Job, JobStatus, JobFiles
+from pydantic import ValidationError
+
+from ..models.job import Job, JobFiles, JobMetrics, JobStatus
+from ..security import is_safe_job_id
+
+logger = logging.getLogger(__name__)
+
+RECORD_NAME = "job.json"
+ACTIVE_STATUSES = {JobStatus.UPLOADED, JobStatus.POSING, JobStatus.TRAINING}
+
+
+def read_manifest(job_dir: Path) -> Optional[dict]:
+    """Return the exported scene manifest, or ``None`` if missing or broken."""
+    path = job_dir / "artifacts" / "scene_manifest.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 class JobManager:
-    """In-memory job storage and management."""
-    
+    """Job records: kept in memory while running, mirrored to disk.
+
+    Each change is written to ``outputs/<job_id>/job.json``, so status, result,
+    download and the job list keep working after the server restarts. Folders
+    from before that file existed are described from their contents.
+    """
+
     def __init__(self, outputs_dir: Path):
         self._jobs: dict[str, Job] = {}
         self.outputs_dir = outputs_dir
         self.outputs_dir.mkdir(parents=True, exist_ok=True)
-    
+
     def create_job(self, original_filename: Optional[str] = None) -> Job:
         """Create a new job and return it."""
         job_id = str(uuid.uuid4())
-        now = datetime.utcnow()
-        
+        now = datetime.now(timezone.utc)
+
         job = Job(
             id=job_id,
             status=JobStatus.UPLOADED,
@@ -28,17 +53,15 @@ class JobManager:
             original_filename=original_filename,
             message="Images uploaded. Preparing 3DGRUT reconstruction job.",
         )
-        
-        job_dir = self.outputs_dir / job_id
-        job_dir.mkdir(parents=True, exist_ok=True)
-        
+        self.get_job_dir(job_id).mkdir(parents=True, exist_ok=True)
         self._jobs[job_id] = job
+        self.save(job)
         return job
-    
+
     def get_job(self, job_id: str) -> Optional[Job]:
-        """Get a job by ID."""
-        return self._jobs.get(job_id)
-    
+        """Get a job by ID, from memory or from its folder on disk."""
+        return self._jobs.get(job_id) or self._read_from_disk(job_id)
+
     def update_status(
         self,
         job_id: str,
@@ -50,29 +73,122 @@ class JobManager:
         job = self._jobs.get(job_id)
         if job:
             job.status = status
-            job.updated_at = datetime.utcnow()
+            job.updated_at = datetime.now(timezone.utc)
             if error:
                 job.error = error
             if message is not None:
                 job.message = message
+            self.save(job)
         return job
-    
+
     def set_files(self, job_id: str, files: dict[str, object]) -> Optional[Job]:
         """Set output files for a job."""
         job = self._jobs.get(job_id)
         if job:
             job.files = JobFiles(**files)
-            job.updated_at = datetime.utcnow()
+            job.updated_at = datetime.now(timezone.utc)
+            self.save(job)
         return job
-    
+
     def get_job_dir(self, job_id: str) -> Path:
         """Get the output directory for a job."""
         return self.outputs_dir / job_id
-    
-    def list_jobs(self) -> list[Job]:
-        """List all jobs."""
-        return list(self._jobs.values())
+
+    def active_count(self) -> int:
+        """How many jobs are waiting or running right now."""
+        return sum(job.status in ACTIVE_STATUSES for job in self._jobs.values())
+
+    def list_job_ids(self) -> list[str]:
+        """Every job id known in memory or found in the outputs folder."""
+        ids = set(self._jobs)
+        for entry in self.outputs_dir.iterdir():
+            if entry.is_dir() and is_safe_job_id(entry.name):
+                ids.add(entry.name)
+        return sorted(ids)
 
     def delete_job(self, job_id: str) -> bool:
         """Delete an in-memory job record."""
         return self._jobs.pop(job_id, None) is not None
+
+    # ------------------------------------------------------------------
+    # Disk mirror
+    # ------------------------------------------------------------------
+
+    def save(self, job: Job) -> None:
+        """Write the record to disk. Failing to write never stops a job."""
+        job_dir = self.get_job_dir(job.id)
+        if not job_dir.is_dir():
+            return
+        temp = job_dir / f"{RECORD_NAME}.tmp"
+        try:
+            temp.write_text(job.model_dump_json(indent=2), encoding="utf-8")
+            temp.replace(job_dir / RECORD_NAME)
+        except OSError as exc:
+            logger.warning("Could not save the record of job %s: %s", job.id, exc)
+
+    def _read_from_disk(self, job_id: str) -> Optional[Job]:
+        if not is_safe_job_id(job_id):
+            return None
+        job_dir = self.get_job_dir(job_id)
+        if not job_dir.is_dir():
+            return None
+
+        job = self._read_record(job_id, job_dir) or self._describe_folder(job_id, job_dir)
+        job.files = self._find_files(job_dir)
+
+        if job.status in ACTIVE_STATUSES:
+            # The process that was running this job is gone.
+            job.status = JobStatus.FAILED
+            job.error = "The server restarted before this job finished."
+            job.message = f"{job.error} Upload the photos again to retry."
+        return job
+
+    @staticmethod
+    def _read_record(job_id: str, job_dir: Path) -> Optional[Job]:
+        path = job_dir / RECORD_NAME
+        if not path.exists():
+            return None
+        try:
+            job = Job.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, ValidationError) as exc:
+            logger.warning("Ignoring unreadable job record %s: %s", path, exc)
+            return None
+        return job if job.id == job_id else None
+
+    @staticmethod
+    def _describe_folder(job_id: str, job_dir: Path) -> Job:
+        """Build a record for a folder that has no ``job.json``."""
+        finished = (job_dir / "artifacts" / "scene.ply").exists()
+        uploads = job_dir / "uploads"
+        training = (read_manifest(job_dir) or {}).get("training") or {}
+        modified = datetime.fromtimestamp(job_dir.stat().st_mtime, timezone.utc)
+        return Job(
+            id=job_id,
+            status=JobStatus.READY if finished else JobStatus.FAILED,
+            created_at=modified,
+            updated_at=modified,
+            metrics=JobMetrics(
+                input_count=sum(1 for _ in uploads.iterdir()) if uploads.is_dir() else 0,
+                registered_views=training.get("registeredViews"),
+                iterations=training.get("iterations"),
+                pipeline_mode=training.get("pipeline", "3dgrut"),
+                device=training.get("device", "unknown"),
+            ),
+            error=None if finished else "No artifacts found (job aborted before export).",
+        )
+
+    def _find_files(self, job_dir: Path) -> JobFiles:
+        artifacts = job_dir / "artifacts"
+
+        def relative(path: Path) -> Optional[str]:
+            return path.relative_to(self.outputs_dir).as_posix() if path.exists() else None
+
+        return JobFiles(
+            gaussian_ply=relative(artifacts / "scene.ply"),
+            scene_manifest=relative(artifacts / "scene_manifest.json"),
+            loss_curve=relative(artifacts / "loss_curve.json"),
+            renders=[
+                path.relative_to(self.outputs_dir).as_posix()
+                for path in sorted((artifacts / "renders").glob("*.png"))
+            ],
+        )

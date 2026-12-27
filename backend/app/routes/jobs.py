@@ -1,16 +1,18 @@
+import asyncio
 import json
 import logging
 import os
 import re
 import shutil
 import time
-from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
-from ..models.job import JobMetrics, JobResponse, JobResult, JobStatus
+from ..config import settings
+from ..models.job import Job, JobResponse, JobResult, JobStatus
+from ..security import JobId, OperatorOnly, is_operator, resolve_inside
 from ..services.inference_service import (
     InferenceService,
     JobCancelledError,
@@ -18,17 +20,25 @@ from ..services.inference_service import (
     THREEDGRUT_REPO,
     _detect_vcvarsall,
 )
-from ..services.job_manager import JobManager
+from ..services.job_manager import JobManager, read_manifest
 from ..services.log_buffer import current_job_id, log_buffer
+from ..services.upload_service import (
+    THUMBNAIL_NAME,
+    check_images,
+    open_form,
+    parse_iterations,
+    store_images,
+)
 from ..services.viser_manager import viser_manager
-from ..utils.image_processing import validate_image
+from ..utils.image_processing import make_thumbnail
 from ..utils.ply_bounds import compute_scene_bounds
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+files_router = APIRouter()
 
-OUTPUTS_DIR = Path(__file__).parent.parent.parent.parent / "outputs"
+OUTPUTS_DIR = settings.outputs_dir
 job_manager = JobManager(OUTPUTS_DIR)
 inference_service = InferenceService()
 
@@ -47,11 +57,15 @@ async def process_job(
     t_start = time.monotonic()
 
     def _status_callback(stage: str, message: str) -> None:
+        if job.status == JobStatus.CANCELLED:
+            return
         status = JobStatus.POSING if stage == "posing" else JobStatus.TRAINING
         job_manager.update_status(job_id, status, message=message)
 
     token = current_job_id.set(job_id)
     try:
+        if job.status == JobStatus.CANCELLED:
+            raise JobCancelledError("cancelled before it started")
         logger.info("Processing 3dgrut job %s", job_id)
         job_manager.update_status(
             job_id,
@@ -113,87 +127,109 @@ async def process_job(
         current_job_id.reset(token)
 
 
-@router.post("/upload", response_model=JobResponse)
-async def upload_image(
-    background_tasks: BackgroundTasks,
-    files: list[UploadFile] = File(..., alias="files"),
-    training_iterations: int = Form(default=30000),
-):
-    """Upload images for 3D reconstruction with 3DGRUT."""
+_UPLOAD_SCHEMA = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["files"],
+                    "properties": {
+                        "files": {
+                            "type": "array",
+                            "items": {"type": "string", "format": "binary"},
+                        },
+                        "training_iterations": {
+                            "type": "integer",
+                            "enum": [7000, 15000, 30000, 50000],
+                            "default": 30000,
+                        },
+                    },
+                }
+            }
+        },
+    }
+}
 
-    uploads = [upload for upload in files if upload.filename]
-    if not uploads:
-        raise HTTPException(status_code=400, detail="No files provided")
 
-    if len(uploads) < 3:
+def _require_free_slot() -> None:
+    if job_manager.active_count() >= settings.max_active_jobs:
         raise HTTPException(
-            status_code=400,
-            detail=(
-                "3DGRUT requires at least 3 image(s). "
-                f"You uploaded {len(uploads)}."
-            ),
+            status_code=429,
+            detail="Too many jobs are running. Wait for one to finish or cancel it.",
         )
 
-    allowed_iterations = {7000, 15000, 30000, 50000}
-    if training_iterations not in allowed_iterations:
+
+@router.post(
+    "/upload",
+    response_model=JobResponse,
+    dependencies=[OperatorOnly],
+    openapi_extra=_UPLOAD_SCHEMA,
+)
+async def upload_image(request: Request, background_tasks: BackgroundTasks):
+    """Upload images for 3D reconstruction with 3DGRUT.
+
+    The form is read here rather than declared as parameters: FastAPI would
+    otherwise receive the whole body before it checks access and size.
+    """
+    if not inference_service.is_initialized:
         raise HTTPException(
-            status_code=400,
-            detail=(
-                "training_iterations must be one of: 7000 (Quick), "
-                "15000 (Standard), 30000 (High Quality), 50000 (Ultra)."
-            ),
+            status_code=503,
+            detail=inference_service.runtime_error or "The server is still starting.",
         )
+    _require_free_slot()
 
-    job = job_manager.create_job(original_filename=uploads[0].filename)
-    job.input_filenames = [upload.filename or f"image_{idx}" for idx, upload in enumerate(uploads)]
-    job.metrics.input_count = len(uploads)
-    job.metrics.iterations = training_iterations
-    job.metrics.pipeline_mode = "3dgrut"
-    job_dir = job_manager.get_job_dir(job.id)
-    uploads_dir = job_dir / "uploads"
-    uploads_dir.mkdir(parents=True, exist_ok=True)
+    async with open_form(request) as form:
+        training_iterations = parse_iterations(form)
+        images = await asyncio.to_thread(check_images, form)
+        filenames = [image.upload.filename or "" for image in images]
 
-    saved_paths: list[Path] = []
-    for idx, upload in enumerate(uploads):
-        ext = Path(upload.filename or ".png").suffix.lower() or ".png"
-        dest = uploads_dir / f"view_{idx:03d}{ext}"
+        # Checked again: other uploads may have started while this one arrived.
+        _require_free_slot()
+        job = job_manager.create_job(original_filename=filenames[0])
+        job.input_filenames = filenames
+        job.metrics.input_count = len(images)
+        job.metrics.iterations = training_iterations
+        job.metrics.pipeline_mode = "3dgrut"
+        job_manager.save(job)
+
         try:
-            with open(dest, "wb") as buf:
-                shutil.copyfileobj(upload.file, buf)
-            saved_paths.append(dest)
+            saved_paths = await asyncio.to_thread(
+                store_images, images, job_manager.get_job_dir(job.id)
+            )
         except Exception as exc:
+            logger.exception("Could not save the upload of job %s", job.id)
             job_manager.update_status(job.id, JobStatus.FAILED, error=str(exc))
-            raise HTTPException(status_code=500, detail="Failed to save uploaded file")
+            raise HTTPException(
+                status_code=500, detail="Failed to save uploaded files"
+            ) from exc
 
-    for saved_path in saved_paths:
-        is_valid, error = validate_image(saved_path)
-        if not is_valid:
-            job_manager.update_status(job.id, JobStatus.FAILED, error=error, message=error)
-            raise HTTPException(status_code=400, detail=error)
-
-    background_tasks.add_task(
-        process_job, job.id, saved_paths, training_iterations,
-    )
-
-    msg = (
-        f"{len(saved_paths)} views uploaded. "
-        f"Starting COLMAP + 3DGRUT training "
-        f"({training_iterations:,} iterations)."
-    )
+    background_tasks.add_task(process_job, job.id, saved_paths, training_iterations)
 
     return JobResponse(
         job_id=job.id,
         status=job.status,
-        message=msg,
+        message=(
+            f"{len(saved_paths)} views uploaded. "
+            f"Starting COLMAP + 3DGRUT training "
+            f"({training_iterations:,} iterations)."
+        ),
     )
 
 
 @router.get("/status/{job_id}", response_model=JobResponse)
-async def get_status(job_id: str):
+async def get_status(job_id: JobId, request: Request):
     """Get the status of a 3DGRUT job."""
     job = job_manager.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+
+    if job.status == JobStatus.FAILED and not is_operator(request):
+        # The full error can contain server paths and command lines.
+        return JobResponse(
+            job_id=job.id, status=job.status, message="Processing failed."
+        )
 
     messages = {
         JobStatus.UPLOADED: "Views uploaded. Waiting for background worker.",
@@ -211,8 +247,10 @@ async def get_status(job_id: str):
     )
 
 
-@router.post("/cancel/{job_id}", response_model=JobResponse)
-async def cancel_job(job_id: str):
+@router.post(
+    "/cancel/{job_id}", response_model=JobResponse, dependencies=[OperatorOnly]
+)
+async def cancel_job(job_id: JobId):
     """Request cancellation of an in-progress 3DGRUT job."""
     job = job_manager.get_job(job_id)
     if not job:
@@ -239,214 +277,147 @@ async def cancel_job(job_id: str):
 
 
 @router.get("/result/{job_id}", response_model=JobResult)
-async def get_result(job_id: str):
+async def get_result(job_id: JobId, request: Request):
     """Get the result of a completed 3DGRUT job."""
     job = job_manager.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    files: dict[str, object] = {}
-    if job.files.gaussian_ply:
-        files["gaussian_ply"] = f"/outputs/{job.files.gaussian_ply}"
-    if job.files.scene_manifest:
-        files["scene_manifest"] = f"/outputs/{job.files.scene_manifest}"
-    if job.files.renders:
-        files["renders"] = [f"/outputs/{r}" for r in job.files.renders]
-    if job.files.loss_curve:
-        files["loss_curve"] = f"/outputs/{job.files.loss_curve}"
+    error = job.error
+    if error and not is_operator(request):
+        error = "Processing failed."
 
     return JobResult(
         job_id=job.id,
         status=job.status,
-        files=files,
+        files=_file_urls(job),
         metrics=job.metrics,
-        error=job.error,
+        error=error,
         created_at=job.created_at,
         original_filename=job.original_filename,
     )
 
 
-@router.get("/jobs")
-async def list_jobs():
-    """List every job discoverable in the outputs directory + active jobs.
-
-    Jobs whose output folder contains ``artifacts/scene.ply`` are treated as
-    completed, even if they were produced before the server restarted (the
-    in-memory JobManager does not persist across restarts).
-    """
-    live_jobs = {job.id: job for job in job_manager.list_jobs()}
-    results: list[dict] = []
-    seen: set[str] = set()
-
-    if OUTPUTS_DIR.exists():
-        for entry in sorted(
-            OUTPUTS_DIR.iterdir(),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        ):
-            if not entry.is_dir():
-                continue
-            job_id = entry.name
-            seen.add(job_id)
-            results.append(_build_job_summary(job_id, entry, live_jobs.get(job_id)))
-
-    # Jobs that live only in memory (uploads in-flight, no output dir yet).
-    for job_id, job in live_jobs.items():
-        if job_id in seen:
-            continue
-        results.append(_build_job_summary(job_id, None, job))
-
-    results.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+@router.get("/jobs", dependencies=[OperatorOnly])
+def list_jobs():
+    """List running jobs and every job found in the outputs directory."""
+    results = []
+    for job_id in job_manager.list_job_ids():
+        job = job_manager.get_job(job_id)
+        if job is not None:
+            results.append(_build_job_summary(job))
+    results.sort(key=lambda summary: summary["created_at"], reverse=True)
     return {"jobs": results}
 
 
-@router.delete("/jobs/{job_id}")
-async def delete_job(job_id: str):
+@router.delete("/jobs/{job_id}", dependencies=[OperatorOnly])
+def delete_job(job_id: JobId):
     """Delete a failed job and its output directory."""
-    live_job = job_manager.get_job(job_id)
-    job_dir = OUTPUTS_DIR / job_id
-    if live_job is None and not job_dir.exists():
+    job = job_manager.get_job(job_id)
+    if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    summary = _build_job_summary(job_id, job_dir if job_dir.exists() else None, live_job)
-
-    if summary["status"] != JobStatus.FAILED:
+    if job.status != JobStatus.FAILED:
         raise HTTPException(
             status_code=400,
             detail="Only failed jobs can be deleted.",
         )
 
+    job_dir = resolve_inside(OUTPUTS_DIR, job_id)
+    if job_dir is None:
+        raise HTTPException(status_code=404, detail="Job not found")
     if job_dir.exists():
         shutil.rmtree(job_dir, ignore_errors=True)
     job_manager.delete_job(job_id)
     return {"deleted": True, "job_id": job_id}
 
 
-def _build_job_summary(
-    job_id: str, job_dir: Path | None, live_job
-) -> dict:
-    """Merge on-disk artifacts with in-memory job state into a UI-ready dict."""
-    artifacts_dir = job_dir / "artifacts" if job_dir else None
-    ply_path = artifacts_dir / "scene.ply" if artifacts_dir else None
-    manifest_path = artifacts_dir / "scene_manifest.json" if artifacts_dir else None
-    uploads_dir = job_dir / "uploads" if job_dir else None
-
-    has_artifact = ply_path is not None and ply_path.exists()
-
-    if live_job is not None:
-        status = live_job.status
-        created_at = live_job.created_at.isoformat()
-        original_filename = live_job.original_filename
-        error = live_job.error
-        metrics = live_job.metrics.model_dump() if live_job.metrics else None
-        input_count = live_job.metrics.input_count if live_job.metrics else 0
-    else:
-        # Only on-disk info available.
-        status = JobStatus.READY if has_artifact else JobStatus.FAILED
-        mtime = job_dir.stat().st_mtime if job_dir else 0
-        created_at = datetime.fromtimestamp(mtime).isoformat()
-        original_filename = None
-        error = None if has_artifact else "No artifacts found (job aborted before export)."
-        metrics = None
-        input_count = 0
-        if uploads_dir and uploads_dir.exists():
-            input_count = sum(1 for _ in uploads_dir.iterdir())
-
-    # Pull richer numbers from the exported manifest whenever available.
-    manifest_data: dict | None = None
-    if manifest_path and manifest_path.exists():
-        try:
-            manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            manifest_data = None
-
-    # Older jobs were exported before we wrote ``sceneBounds`` into the
-    # manifest. Compute them on the fly (and persist the upgraded manifest)
-    # so those jobs get the same auto-framed viewer as fresh runs.
-    if (
-        has_artifact
-        and manifest_data is not None
-        and manifest_path is not None
-        and ply_path is not None
-    ):
-        viewer_block = manifest_data.get("viewer") or {}
-        if not isinstance(viewer_block.get("sceneBounds"), dict):
-            bounds = compute_scene_bounds(ply_path)
-            if bounds is not None:
-                viewer_block["sceneBounds"] = bounds
-                viewer_block.setdefault("cameraUp", [0.0, 1.0, 0.0])
-                manifest_data["viewer"] = viewer_block
-                manifest_data["schema_version"] = max(
-                    int(manifest_data.get("schema_version", 1)), 2
-                )
-                try:
-                    manifest_path.write_text(
-                        json.dumps(manifest_data, indent=2), encoding="utf-8"
-                    )
-                except OSError as exc:  # noqa: BLE001
-                    logger.warning(
-                        "Failed to backfill sceneBounds into %s: %s",
-                        manifest_path,
-                        exc,
-                    )
-
-    if manifest_data and not metrics:
-        training = manifest_data.get("training", {}) or {}
-        metrics = JobMetrics(
-            input_count=input_count,
-            registered_views=training.get("registeredViews"),
-            iterations=training.get("iterations"),
-            pipeline_mode=training.get("pipeline", "3dgrut"),
-            device=training.get("device", "unknown"),
-        ).model_dump()
-
+def _file_urls(job: Job) -> dict[str, object]:
+    """Public URLs of the artifacts a job has."""
     files: dict[str, object] = {}
+    for key in ("gaussian_ply", "scene_manifest", "loss_curve"):
+        relative = getattr(job.files, key)
+        if relative:
+            files[key] = f"/outputs/{relative}"
+    if job.files.renders:
+        files["renders"] = [f"/outputs/{relative}" for relative in job.files.renders]
+    return files
+
+
+def _backfill_scene_bounds(job_dir: Path) -> None:
+    """Add ``sceneBounds`` to manifests exported before it existed.
+
+    Without it the viewer cannot frame the scene by itself.
+    """
+    manifest = read_manifest(job_dir)
+    if manifest is None:
+        return
+    viewer = manifest.get("viewer") or {}
+    if isinstance(viewer.get("sceneBounds"), dict):
+        return
+    bounds = compute_scene_bounds(job_dir / "artifacts" / "scene.ply")
+    if bounds is None:
+        return
+    viewer["sceneBounds"] = bounds
+    viewer.setdefault("cameraUp", [0.0, 1.0, 0.0])
+    manifest["viewer"] = viewer
+    manifest["schema_version"] = max(int(manifest.get("schema_version", 1)), 2)
+    path = job_dir / "artifacts" / "scene_manifest.json"
+    try:
+        path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    except OSError as exc:
+        logger.warning("Failed to backfill sceneBounds into %s: %s", path, exc)
+
+
+def _thumbnail_url(job_dir: Path) -> str | None:
+    thumbnail = job_dir / THUMBNAIL_NAME
+    if not thumbnail.exists():
+        # Jobs from before thumbnails existed: make one from the first photo.
+        uploads = sorted((job_dir / "uploads").glob("view_*"))
+        if not uploads or not make_thumbnail(uploads[0], thumbnail):
+            return None
+    return f"/outputs/{job_dir.name}/{THUMBNAIL_NAME}"
+
+
+def _build_job_summary(job: Job) -> dict:
+    """Describe a job for the job list."""
+    job_dir = job_manager.get_job_dir(job.id)
+    ply_path = job_dir / "artifacts" / "scene.ply"
+    has_artifact = ply_path.exists()
     if has_artifact:
-        rel_ply = ply_path.relative_to(OUTPUTS_DIR).as_posix()
-        files["gaussian_ply"] = f"/outputs/{rel_ply}"
-    if manifest_path and manifest_path.exists():
-        rel_manifest = manifest_path.relative_to(OUTPUTS_DIR).as_posix()
-        files["scene_manifest"] = f"/outputs/{rel_manifest}"
-
-    renders_dir = artifacts_dir / "renders" if artifacts_dir else None
-    if renders_dir and renders_dir.exists():
-        render_urls = [
-            f"/outputs/{p.relative_to(OUTPUTS_DIR).as_posix()}"
-            for p in sorted(renders_dir.glob("*.png"))
-        ]
-        if render_urls:
-            files["renders"] = render_urls
-
-    loss_curve_path = artifacts_dir / "loss_curve.json" if artifacts_dir else None
-    if loss_curve_path and loss_curve_path.exists():
-        rel_loss = loss_curve_path.relative_to(OUTPUTS_DIR).as_posix()
-        files["loss_curve"] = f"/outputs/{rel_loss}"
-
-    # Pick a thumbnail from uploads.
-    thumbnail: str | None = None
-    if uploads_dir and uploads_dir.exists():
-        imgs = sorted(
-            p for p in uploads_dir.iterdir()
-            if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
-        )
-        if imgs:
-            rel = imgs[0].relative_to(OUTPUTS_DIR).as_posix()
-            thumbnail = f"/outputs/{rel}"
-
-    ply_bytes = ply_path.stat().st_size if has_artifact else None
+        _backfill_scene_bounds(job_dir)
 
     return {
-        "job_id": job_id,
-        "status": status,
-        "created_at": created_at,
-        "original_filename": original_filename,
-        "input_count": input_count,
-        "files": files,
-        "metrics": metrics,
-        "error": error,
-        "thumbnail": thumbnail,
-        "ply_bytes": ply_bytes,
+        "job_id": job.id,
+        "status": job.status,
+        "created_at": job.created_at.isoformat(),
+        "original_filename": job.original_filename,
+        "input_count": job.metrics.input_count,
+        "files": _file_urls(job),
+        "metrics": job.metrics.model_dump(),
+        "error": job.error,
+        "thumbnail": _thumbnail_url(job_dir),
+        "ply_bytes": ply_path.stat().st_size if has_artifact else None,
         "has_artifact": has_artifact,
     }
+
+
+# The only files the viewer needs. Photos, checkpoints and logs stay private.
+_PUBLIC_FILE_RE = re.compile(
+    r"thumbnail\.webp"
+    r"|artifacts/(scene\.ply|scene_manifest\.json|loss_curve\.json)"
+    r"|artifacts/renders/[A-Za-z0-9_-]+\.png"
+)
+
+
+@files_router.api_route("/outputs/{job_id}/{file_path:path}", methods=["GET", "HEAD"])
+def get_output_file(job_id: JobId, file_path: str, request: Request):
+    """Serve a job file: viewer files to anyone with the id, the rest to the operator."""
+    if not _PUBLIC_FILE_RE.fullmatch(file_path) and not is_operator(request):
+        raise HTTPException(status_code=404, detail="File not found")
+    target = resolve_inside(OUTPUTS_DIR / job_id, file_path)
+    if target is None or not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(target, headers={"X-Content-Type-Options": "nosniff"})
 
 
 def _locate_job_checkpoint(job_id: str) -> tuple[Path, Path]:
@@ -500,8 +471,8 @@ def _infer_checkpoint_iterations(job_id: str, ckpt_path: Path) -> int:
     return int(inference_service.TRAIN_ITERATIONS)
 
 
-@router.post("/viser/{job_id}/start")
-async def start_viser(job_id: str):
+@router.post("/viser/{job_id}/start", dependencies=[OperatorOnly])
+def start_viser(job_id: JobId):
     """Launch an NVIDIA viser GUI for this job's trained checkpoint.
 
     Only one viser session can run at a time (upstream hard-codes port 8080).
@@ -574,19 +545,19 @@ async def start_viser(job_id: str):
     return payload
 
 
-@router.post("/viser/stop")
+@router.post("/viser/stop", dependencies=[OperatorOnly])
 async def stop_viser():
     stopped = viser_manager.stop()
     return {"stopped": stopped}
 
 
-@router.get("/viser/status")
+@router.get("/viser/status", dependencies=[OperatorOnly])
 async def viser_status():
     payload = viser_manager.status()
     return payload or {"status": "idle"}
 
 
-@router.get("/viser/log")
+@router.get("/viser/log", dependencies=[OperatorOnly])
 async def viser_log(lines: int = Query(default=200, ge=1, le=2000)):
     """Tail of the current viser session log file.
 
@@ -597,10 +568,10 @@ async def viser_log(lines: int = Query(default=200, ge=1, le=2000)):
     return {"log": viser_manager.tail_log(lines)}
 
 
-@router.get("/logs")
+@router.get("/logs", dependencies=[OperatorOnly])
 async def get_logs(
     since: int = Query(default=-1, description="Return log records with id > since"),
-    job_id: str | None = Query(default=None),
+    job_id: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=500, ge=1, le=2000),
 ):
     """Tail recent backend log records.
@@ -620,7 +591,7 @@ async def get_logs(
 
 @router.get("/download/{job_id}")
 async def download_file(
-    job_id: str,
+    job_id: JobId,
     format: str = Query(default="ply", description="File format: ply or manifest"),
 ):
     """Download the trained 3DGRUT scene artifact."""
