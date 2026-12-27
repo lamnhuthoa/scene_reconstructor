@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Annotated, Optional
 from urllib.parse import urlsplit
 
-from fastapi import Depends, HTTPException, Path as PathParam, Request
+from fastapi import Depends, HTTPException, Request
+from fastapi import Path as PathParam
 
 from .config import Settings
 

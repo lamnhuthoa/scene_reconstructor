@@ -1,11 +1,14 @@
 """A small synthetic scene: a red ball in a green room, seen by a ring of cameras."""
 
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from plyfile import PlyData, PlyElement
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # for the stand-in programs
+from app.pipeline.ply import write_points  # noqa: E402
 
 SIZE, FOCAL, DISTANCE, RADIUS = 200, 200.0, 4.0, 0.5
 FIELDS = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity",
@@ -27,7 +30,7 @@ def write_splats(path: Path, points: np.ndarray, size, colors=(0.5, 0.5, 0.5)) -
         rows[f"f_dc_{i}"] = (colors[:, i] - 0.5) / 0.28209479
         rows[f"scale_{i}"] = np.log(size)
     rows["opacity"], rows["rot_0"] = 5, 1
-    PlyData([PlyElement.describe(rows, "vertex")]).write(str(path))
+    write_points(path, rows)
 
 
 def write_ply(path: Path, ball: int = 4000, room: int = 3000) -> None:

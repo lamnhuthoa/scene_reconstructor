@@ -1,0 +1,10 @@
+# A complete, tiny engine. Copy this folder to engines/relief and restart the
+# backend to try it. It needs nothing beyond the backend's own packages.
+id = "relief"
+name = "Photo relief"
+description = "Bright parts stand out, dark parts sink in. An example engine."
+kind = "photo"
+command = ["{python}", "relief.py", "{photo}", "{output}/model.glb", "{triangles}"]
+result = "model.glb"
+license = "Same as this repository"
+homepage = "https://github.com/lamnhuthoa/scene_reconstructor"

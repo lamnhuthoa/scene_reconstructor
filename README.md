@@ -1,27 +1,33 @@
+<div align="center">
+
 # Scene Reconstructor
 
-Turn photos into 3D on your own computer, and explore the result in the browser.
-
-![The demo scene in the viewer](docs/images/demo.webp)
+**Turn photos into 3D scenes and models, on your own computer.**
 
 [![CI](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml/badge.svg)](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml)
 
+[Quick start](#quick-start) | [Results](#results) | [Engines](#engines) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
+
+<img src="docs/images/demo.webp" alt="The demo scene in the browser viewer" width="800">
+
+</div>
+
+Scene Reconstructor is a web app and a Python backend. Upload photos, let the backend build the scene, then explore it in the browser or download it for Three.js, Blender or a game engine.
+
 | You have | You get | How |
 | --- | --- | --- |
-| Many overlapping photos of a place or an object | A true-to-life 3D scene (`.ply`) and a textured model (`.glb`) | COLMAP finds the cameras, then Gaussian splats are trained |
-| One photo of an object | A 3D model (`.glb`) | An AI model builds the shape and guesses the hidden sides |
-
-The web app opens with a demo scene, so you can try the viewer without a graphics card.
+| 20 or more overlapping photos of a place or an object | A Gaussian splat scene (`.ply`) and a textured model (`.glb`) | COLMAP finds the cameras, then 3DGUT or Brush trains the scene |
+| One photo of an object | A model (`.glb`) | An AI model builds the shape and guesses the hidden sides |
 
 ## Features
 
-- **Scenes from photos**, trained with NVIDIA 3DGRUT, or with Brush on AMD, Intel and Apple graphics
 - **Background removal** that keeps only the object, for example a guitar
-- **GLB export** with 20, 50 or 120 thousand triangles, upright and textured for Three.js and Blender
-- **Models from one photo** with TripoSR, Stable Fast 3D or TripoSG
-- **Browser viewer** for PLY, SPLAT, KSPLAT and GLB files, on phones too. Files you open stay on your device
-- **Live progress**, logs, cancelling, and a list of everything you built
-- **Private by default**: without an access key, only the computer running the server can use it
+- **GLB export** with 20, 50 or 120 thousand triangles and a texture
+- **Ready to place**: models stand on the ground, centred, with Y up
+- **Browser viewer** for PLY, SPLAT, KSPLAT and GLB, on phones too. Files you open stay on your device
+- **Your own engines**: add a trainer or model with one small file
+- **Job control**: live progress, logs, cancelling, and a list of everything you built
+- **Private by default**: without an access key, only the computer running the server can manage it
 
 ## Quick start
 
@@ -38,21 +44,72 @@ source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --port 8002
 
-# Terminal 2: web app
+# Terminal 2: web app, from the project folder
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. The demo works right away. To build your own scenes, install at least one engine:
+Open <http://localhost:5173>. The demo scene and the viewer work right away, without a graphics card. To build from your own photos, install an engine.
 
-| Engine | For | Needs |
-| --- | --- | --- |
-| [3DGRUT](https://github.com/nv-tlabs/3dgrut) and [COLMAP](https://colmap.github.io/) | Scenes, the default | NVIDIA GPU with CUDA |
-| [Brush](https://github.com/ArthurBrussee/brush) and COLMAP | Scenes | Any recent GPU |
-| [TripoSR](https://github.com/VAST-AI-Research/TripoSR) | One photo | About 6 GB of GPU memory, or a slow run on the CPU |
+## Engines
 
-The [setup guide](docs/setup.md) covers each of them. The app finds what is installed and offers only what works.
+| Engine | Builds | Needs | Licence |
+| --- | --- | --- | --- |
+| [3DGUT](https://github.com/nv-tlabs/3dgrut) with [COLMAP](https://colmap.github.io/) | Scenes, the default | NVIDIA GPU with CUDA | Apache-2.0, BSD-3-Clause |
+| [Brush](https://github.com/ArthurBrussee/brush) with COLMAP | Scenes | Any recent GPU | Apache-2.0, BSD-3-Clause |
+| [TripoSR](https://github.com/VAST-AI-Research/TripoSR) | Models from one photo | About 6 GB of GPU memory, or a slower run on the CPU | MIT |
+| [Stable Fast 3D](https://github.com/Stability-AI/stable-fast-3d) | Models from one photo | About 6 GB of GPU memory. Not tried here yet | Stability AI Community License |
+| [TripoSG](https://github.com/VAST-AI-Research/TripoSG) | Models from one photo, without colours | 8 GB of GPU memory. Not tried here yet | MIT, with a non-commercial part |
+| Your own | Either | What it needs | You name it |
+
+The [setup guide](docs/setup.md) explains each installation. The app detects what is installed and offers only what works.
+
+### Add your own engine
+
+Any program that turns photos into a PLY splat scene or a GLB model can be an engine. Describe it in one file, without changing the app:
+
+```toml
+# engines/my-engine/engine.toml
+id = "my_engine"
+name = "My engine"
+kind = "scene"
+command = ["{python}", "train.py", "--data", "{dataset}", "--out", "{output}", "--steps", "{steps}"]
+result = "scene.ply"
+license = "MIT"
+homepage = "https://github.com/me/my-engine"
+```
+
+Restart the backend, and it appears on the upload page with its licence. The app still finds the cameras, removes the background and makes the GLB. A small example that works without a graphics card is included:
+
+```bash
+cp -r engines/examples/relief engines/relief
+```
+
+See [Add your own engine](engines/README.md) for all entries.
+
+## Results
+
+### One photo
+
+![A photo of a coffee cup, and two views of the model built from it](docs/images/one-photo.webp)
+
+*Left: the photo. Middle and right: the model from TripoSR, with 50,000 triangles, built in about one minute on four CPU cores.*
+
+The shape and colours are recognisable, but the saucer is distorted and the spoon became a lump, because one photo does not show enough. For a true copy, walk around the object and take many photos.
+
+### Many photos
+
+Measured with 48 real photos of a toy bulldozer on a table, on four CPU cores:
+
+| Step | Result |
+| --- | --- |
+| Finding the cameras (COLMAP, SIFT) | All 48 photos placed, with 0.11% position error, in 3 minutes |
+| Background removal | The object was separated from the room. A little of the table stayed under it |
+| Finding which way is up | 0.9 degrees off the table |
+| Whole path, photos to GLB (Brush, 1,500 short steps) | 18 minutes. Recognisable but soft, because this computer had no GPU |
+
+3DGUT is the default because of the 3DGRUT project's own benchmark. It has not been run in this repository yet. The [pipeline page](docs/pipeline.md#which-tools-and-why) has all measurements, and the methods that were tried and removed.
 
 ## Use a model in Three.js
 
@@ -60,7 +117,7 @@ The [setup guide](docs/setup.md) covers each of them. The app finds what is inst
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const { scene: model } = await new GLTFLoader().loadAsync('/model.glb')
-scene.add(model)
+scene.add(model) // stands on y = 0, centred on the origin
 ```
 
 The colours come from photos and already contain the light, so the material is unlit. The [usage guide](docs/usage.md#three-js) shows how to make the model react to your own lights.
@@ -72,7 +129,7 @@ flowchart LR
     Browser["Web app<br/>React, Three.js"] -->|photos| API["API<br/>FastAPI"]
     API --> Jobs["Job service<br/>one job at a time"]
     Jobs --> Pipeline["Pipeline<br/>cameras, training, cut-out, mesh"]
-    Pipeline --> Tools["COLMAP, 3DGRUT,<br/>Brush, TripoSR"]
+    Pipeline --> Tools["COLMAP, 3DGUT,<br/>Brush, TripoSR"]
     Pipeline --> Store[("outputs/")]
     Store -->|PLY, GLB| Browser
 ```
@@ -92,25 +149,27 @@ Found a problem? Please contact the owner before publishing details.
 ## Documentation
 
 - [Setup](docs/setup.md): install the engines
+- [Add your own engine](engines/README.md): the file format, step by step
 - [Usage and API](docs/usage.md): photo tips, options, endpoints
 - [Pipeline](docs/pipeline.md): each step, and why these tools were chosen
 - [Architecture](docs/architecture.md): layers, decisions and security model
-- [Deployment](docs/deployment.md): Cloudflare, tunnel and GitHub Pages
+- [Deployment](docs/deployment.md): Cloudflare and a tunnel to your computer
+- [Third-party licences and credits](THIRD_PARTY.md): what you may use commercially
 - [3D printing](docs/printing.md): design proposal, not built yet
 
 ## Development
 
 ```bash
-cd backend && pip install -r requirements-dev.txt && ruff check . && python -m pytest
-cd frontend && npm run lint && npm test && npm run build
+(cd backend && pip install -r requirements-dev.txt && ruff check . && python -m pytest)
+(cd frontend && npm run lint && npm test && npm run build)
 ```
 
-The tests run the whole pipeline with stand-ins for COLMAP and the trainers. They prove that the steps connect, not how good a scene looks. That needs a GPU and real photos.
+CI runs the same checks on every push. The tests use stand-ins for COLMAP and the trainers, so they prove that the steps connect, not how good a scene looks.
 
-## Credits
+## Licence and credits
 
-The demo scene is generated by [`scripts/make_demo_scene.py`](scripts/make_demo_scene.py). It is inspired by the One Pillar Pagoda in Hanoi and uses no photos or third-party models.
+The code of this repository has **no licence yet**, so all rights are reserved until the owner chooses one.
 
-Built with [COLMAP](https://github.com/colmap/colmap), [3DGRUT](https://github.com/nv-tlabs/3dgrut), [Brush](https://github.com/ArthurBrussee/brush), [TripoSR](https://github.com/VAST-AI-Research/TripoSR), [GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D), [xatlas](https://github.com/jpcy/xatlas), [rembg](https://github.com/danielgatis/rembg), [Three.js](https://threejs.org/) and [FastAPI](https://fastapi.tiangolo.com/). The typeface is [Be Vietnam Pro](https://www.npmjs.com/package/@fontsource/be-vietnam-pro) (OFL-1.1). These projects have their own licences, and you install the engines yourself.
+Engines, models and libraries belong to their authors and keep their own licences, and some forbid commercial use. [THIRD_PARTY.md](THIRD_PARTY.md) lists each of them, with the papers to cite.
 
-This repository has no licence yet, so all rights are reserved.
+The demo scene is generated by [`scripts/make_demo_scene.py`](scripts/make_demo_scene.py), inspired by the One Pillar Pagoda in Hanoi. The coffee photo is by Rachel Michetti, courtesy of Pikolo Espresso Bar (CC0).

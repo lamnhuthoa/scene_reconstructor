@@ -6,15 +6,16 @@ would. They show that the steps connect; they say nothing about quality.
 
 import asyncio
 import json
+import os
 import threading
 import time
 from pathlib import Path
 
 import pytest
+import synthetic
 import trimesh
 from PIL import Image
 
-import synthetic
 from app.core.logs import current_job_id
 from app.domain.engine import JobOptions, PhotoModel
 from app.domain.errors import JobCancelledError, PipelineError
@@ -38,10 +39,9 @@ args = sys.argv[1:]
 here = pathlib.Path(__file__).parent
 with (here / "calls.txt").open("a") as f: f.write(" ".join(args) + "\\n")
 options = dict(zip(args[1::2], args[2::2]))
-if args[0] == "help": print("mapper\\nglobal_mapper"); sys.exit()
 if args[-1] == "-h": print("--AlikedExtraction.max_num_features"); sys.exit()
 if (here / "break").exists() and "ALIKED_LIGHTGLUE" in args: sys.exit(1)
-if args[0] in ("mapper", "global_mapper"):
+if args[0] == "mapper":
     folder = pathlib.Path(options["--output_path"]) / "0"
     folder.mkdir(parents=True)
     for name in ("cameras.bin", "images.bin", "points3D.bin"): (folder / name).write_bytes(b"x")
@@ -107,7 +107,7 @@ def build(tools, photos, out, **options):
 
 
 def test_scene_without_cuda(tools, photos, tmp_path):
-    assert [e.available for e in tools.trainers] == [False, False, True]
+    assert [e.available for e in tools.trainers] == [False, True]
     result, steps = build(tools, photos, tmp_path / "job", cutout=True)
     artifacts = tmp_path / "job" / "artifacts"
     assert (result.camera_method, result.registered_views) == ("sift", 12)
@@ -121,14 +121,10 @@ def test_scene_without_cuda(tools, photos, tmp_path):
     assert model.extents.max() < 1.2 and abs(model.bounds[0][1]) < 1e-5
 
 
-@pytest.mark.parametrize(
-    ("method", "expected"),
-    [("aliked_lightglue", "ALIKED_N16ROT"), ("sift_global", "global_mapper")],
-)
-def test_optional_camera_methods(tools, quick_glb, photos, tmp_path, method, expected):
-    result, _ = build(tools, photos, tmp_path / "job", camera_method=method)
-    assert result.camera_method == method
-    assert expected in (tmp_path / "bin" / "calls.txt").read_text()
+def test_optional_camera_method(tools, quick_glb, photos, tmp_path):
+    result, _ = build(tools, photos, tmp_path / "job", camera_method="aliked_lightglue")
+    assert result.camera_method == "aliked_lightglue"
+    assert "ALIKED_N16ROT" in (tmp_path / "bin" / "calls.txt").read_text()
 
 
 def test_failed_camera_method_falls_back_to_sift(tools, quick_glb, photos, tmp_path):
@@ -162,6 +158,13 @@ def test_default_commands_are_the_original_pipeline(tmp_path):
         "--FeatureMatching.guided_matching": "1",
         "--SiftMatching.max_ratio": "0.8",
     }
+
+
+def test_matching_without_a_gpu_needs_little_memory(tmp_path):
+    db = tmp_path / "database.db"
+    extract = " ".join(extraction_command("colmap", "sift", db, tmp_path, False))
+    assert "--SiftExtraction.max_num_features 4096" in extract
+    assert "guided_matching 0" in " ".join(matching_command("colmap", "sift", db, False))
 
 
 def test_3dgrut_reports_its_loss(tmp_path, program):
@@ -198,6 +201,13 @@ def test_failed_program_is_an_error(program, tmp_path):
     broken = program(tmp_path, "broken", "print('CUDA out of memory')\nraise SystemExit(3)")
     with pytest.raises(PipelineError, match="exit code 3.\nCUDA out of memory"):
         asyncio.run(ProcessRunner().run([broken], "Step"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such signal")
+def test_running_out_of_memory_is_explained(program, tmp_path):
+    greedy = program(tmp_path, "greedy", "import os\nos.kill(os.getpid(), 9)")
+    with pytest.raises(PipelineError, match="memory ran out"):
+        asyncio.run(ProcessRunner().run([greedy], "Step"))
 
 
 def test_mixed_orientations_are_turned_not_stretched(tmp_path):

@@ -58,21 +58,23 @@ Cloudflare limits one request to [100 MB on the Free and Pro plans](https://deve
 
 ## 3. Publish the web app
 
+**From GitHub, on every push to `master` (recommended).** No key has to be stored in GitHub.
+
+1. In the Cloudflare dashboard, open **Workers & Pages**, choose **Create**, then **Import a repository**, and select this one.
+2. Name it `scene-reconstructor`, the name in `wrangler.jsonc`.
+3. Leave the build command empty and keep `npx wrangler deploy` as the deploy command. `wrangler.jsonc` builds the web app first.
+4. If your backend is reachable, add the build variable `VITE_API_URL` with its address, such as `https://api.your-domain.example`. Without it, visitors get the demo and the file viewer.
+
+**From your computer:**
+
 ```bash
-cd frontend
-npm ci
-VITE_API_URL=https://api.your-domain.example npm run build
-cd ..
-npx wrangler deploy
+npx wrangler login
+VITE_API_URL=https://api.your-domain.example npx wrangler deploy
 ```
 
 On Windows PowerShell, set the variable first: `$env:VITE_API_URL = "https://api.your-domain.example"`.
 
 [`wrangler.jsonc`](../wrangler.jsonc) describes the site, and [`frontend/public/_headers`](../frontend/public/_headers) its security headers. Open the site, go to **Scenes**, and enter the key.
-
-## GitHub Pages
-
-Each push to `master` publishes the web app with `.github/workflows/deploy.yml`. The repository variable `VITE_API_URL` is optional. Without it, visitors get the demo and the file viewer.
 
 ## Railway
 

@@ -21,7 +21,7 @@ def test_upload_stores_images_under_safe_names(local, ready, outputs, photo):
     assert names == ["view_000.jpg", "view_001.png", "view_002.webp"]
     photos, options = ready[0]
     assert [p.name for p in photos] == names
-    assert (options.iterations, options.camera_method, options.engine) == (7000, "sift", "3dgrt")
+    assert (options.iterations, options.camera_method, options.engine) == (7000, "sift", "3dgut")
     assert local.get(f"/api/status/{job_id}").json()["status"] == "ready"
 
 
@@ -30,7 +30,7 @@ def test_engines_can_be_chosen_only_when_available(local, ready, photo):
     chosen = {"camera_method": "aliked_lightglue", "trainer": "3dgut"}
     assert local.post("/api/upload", files=files, data=chosen).status_code == 200
     assert (ready[0][1].camera_method, ready[0][1].engine) == ("aliked_lightglue", "3dgut")
-    for bad in ({"trainer": "brush"}, {"camera_method": "sift_global"}, {"trainer": "$(id)"}):
+    for bad in ({"trainer": "brush"}, {"trainer": "3dgrt"}, {"camera_method": "sift_global"}, {"trainer": "$(id)"}):
         assert local.post("/api/upload", files=files, data=bad).status_code == 400
     assert len(ready) == 1
 

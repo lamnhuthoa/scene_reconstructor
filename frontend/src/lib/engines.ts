@@ -1,3 +1,5 @@
+import { EngineOption } from '../types'
+
 interface EngineText {
   name: string
   description: string
@@ -5,13 +7,14 @@ interface EngineText {
 
 /** Text for every engine id the server can report. */
 const TEXT: Record<string, EngineText> = {
+  // No longer offered. Kept so that older jobs still show their name.
   '3dgrt': {
     name: '3DGRT',
-    description: 'The original pipeline. NVIDIA ray tracing of Gaussians.',
+    description: 'NVIDIA ray tracing of Gaussians.',
   },
   '3dgut': {
     name: '3DGUT',
-    description: 'From the same install. Rasterised, so it usually trains and draws faster.',
+    description: 'NVIDIA 3DGRUT. Best quality, and needs an NVIDIA card with CUDA.',
   },
   brush: {
     name: 'Brush',
@@ -23,11 +26,12 @@ const TEXT: Record<string, EngineText> = {
   },
   aliked_lightglue: {
     name: 'Difficult photos',
-    description: 'ALIKED and LightGlue. For little texture, little overlap or changing light.',
+    description: 'ALIKED and LightGlue. For few photos, little texture or changing light. Slow without a graphics card.',
   },
+  // No longer offered. Kept so that older jobs still show their name.
   sift_global: {
     name: 'Many photos',
-    description: 'Solves all cameras at once, which is faster for large sets.',
+    description: 'Solves all cameras at once.',
   },
   triposr: {
     name: 'TripoSR',
@@ -46,6 +50,13 @@ const TEXT: Record<string, EngineText> = {
 /** Engines that build a model from one photo, without finding cameras. */
 export const ONE_PHOTO_ENGINES = ['triposr', 'stable_fast_3d', 'triposg']
 
-export function engineText(id: string): EngineText {
-  return TEXT[id] ?? { name: id, description: '' }
+/** Text for an id; engines people add themselves bring their own. */
+export function engineText(id: string, engine?: EngineOption): EngineText {
+  const words = id.replace(/_/g, ' ')
+  return (
+    TEXT[id] ?? {
+      name: engine?.name || words.charAt(0).toUpperCase() + words.slice(1),
+      description: engine?.description ?? '',
+    }
+  )
 }

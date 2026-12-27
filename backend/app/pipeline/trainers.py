@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 # Both 3DGRUT trainers come from the same install and differ only by config.
 GRUT_CONFIGS = {
-    Trainer.GRT: "apps/colmap_3dgrt_mcmc.yaml",
     Trainer.GUT: "apps/colmap_3dgut_mcmc.yaml",
 }
 
@@ -63,7 +62,7 @@ class TrainingProgress:
 
 
 class GrutTrainer:
-    """NVIDIA 3DGRUT, ray traced (3DGRT) or rasterised (3DGUT)."""
+    """NVIDIA 3DGRUT, in its rasterised form (3DGUT)."""
 
     def __init__(self, repo: Path, config: str, runner: ProcessRunner) -> None:
         self._repo = repo
@@ -121,7 +120,7 @@ class BrushTrainer:
     async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None:
         export_dir = model_dir / "scene"
         export_dir.mkdir(parents=True, exist_ok=True)
-        staged = self._stage(dataset, dataset.parent / "brush_dataset")
+        staged = stage_dataset(dataset, dataset.parent / "brush_dataset")
         await self._runner.run(
             [
                 self._program, str(staged),
@@ -131,24 +130,25 @@ class BrushTrainer:
                 "--export-name", EXPORT_NAME,
             ],
             "Brush training",
-            # Its progress bar needs a terminal, so ask for plain log lines.
-            env={**os.environ, "RUST_LOG": "info"},
+            # Its progress bar needs a terminal, so ask for plain log lines. The
+            # two quieter parts print a list of all photos for each one they load.
+            env={**os.environ, "RUST_LOG": "info,brush_dataset=warn,cubecl_runtime=warn"},
         )
 
     async def render_views(self, dataset: Path, model_dir: Path) -> None:
         """Brush leaves no checkpoint to render from."""
 
-    @staticmethod
-    def _stage(dataset: Path, target: Path) -> Path:
-        """Copy only the undistorted photos and their camera model.
 
-        Brush looks photos up by name in the whole folder, and the dataset also
-        holds the original, distorted ones under the same names.
-        """
-        shutil.rmtree(target, ignore_errors=True)
-        shutil.copytree(dataset / "images", target / "images")
-        shutil.copytree(dataset / "sparse" / "0", target / "sparse" / "0")
-        return target
+def stage_dataset(dataset: Path, target: Path) -> Path:
+    """Copy only the undistorted photos and their camera model.
+
+    Trainers look photos up by name in the whole folder, and the dataset also
+    holds the original, distorted ones under the same names.
+    """
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(dataset / "images", target / "images")
+    shutil.copytree(dataset / "sparse" / "0", target / "sparse" / "0")
+    return target
 
 
 def find_checkpoint(model_dir: Path) -> Optional[Path]:

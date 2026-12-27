@@ -1,5 +1,5 @@
-from enum import Enum
 from datetime import datetime
+from enum import Enum
 from typing import Any, Optional
 
 from pydantic import BaseModel
@@ -57,6 +57,7 @@ class JobResponse(BaseModel):
     status: JobStatus
     message: str
     pipeline: Optional[str] = None
+    one_photo: bool = False
 
 
 class JobResult(BaseModel):

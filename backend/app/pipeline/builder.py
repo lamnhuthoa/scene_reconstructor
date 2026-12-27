@@ -12,8 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-
-from ..domain.engine import NAMES, TILT, TRIANGLES, Detail, JobOptions, PhotoModel
+from ..domain.engine import TILT, TRIANGLES, Detail, JobOptions, PhotoModel
 from ..domain.errors import JobCancelledError, PipelineError
 from ..domain.ports import Report
 from . import artifacts as files
@@ -56,8 +55,10 @@ class Builder:
         report("posing", "Finding where each photo was taken...")
         method = await self._tools.camera_solver().solve(dataset, options.camera_method)
 
-        name = NAMES[options.engine]
-        report("training", f"Training with {name} for {options.iterations:,} steps...")
+        name = self._tools.engine_name(options.engine)
+        views = await asyncio.to_thread(read_views, dataset / "sparse" / "0")
+        used = f" on {len(views)} of {len(photos)} photos" if views else ""
+        report("training", f"Training with {name} for {options.iterations:,} steps{used}...")
         trainer = self._tools.trainer(options.engine)
         await trainer.train(dataset, model_dir, options.iterations)
 
@@ -75,7 +76,6 @@ class Builder:
         await self._optional("Rendering views", trainer.render_views(dataset, model_dir))
         await asyncio.to_thread(files.copy_renders, model_dir, output)
 
-        views = await asyncio.to_thread(read_views, dataset / "sparse" / "0")
         up = estimate_up(views)
         device = self._tools.device or "cpu"
         await asyncio.to_thread(
@@ -127,7 +127,7 @@ class Builder:
 
         prepared = work / "photo.png"
         await asyncio.to_thread(prepare_photo, photo, prepared)
-        report("training", f"Building the model with {NAMES[options.engine]}...")
+        report("training", f"Building the model with {self._tools.engine_name(options.engine)}...")
         triangles = TRIANGLES[options.detail]
         built = await self._tools.model_builder(options.engine).build(prepared, work, triangles)
         if options.engine == PhotoModel.TRIPOSR:

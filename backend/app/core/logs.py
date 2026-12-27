@@ -8,7 +8,6 @@ import threading
 from collections import deque
 from typing import Deque, Optional
 
-
 # Propagates the active job id into log records so the UI can filter logs per
 # job. The `process_job` background task sets this at the top of the request.
 current_job_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(

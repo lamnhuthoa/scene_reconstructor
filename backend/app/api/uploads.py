@@ -8,7 +8,15 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from starlette.datastructures import FormData
 
 from ..core.security import JobId, OperatorOnly
-from ..domain.engine import ITERATIONS, NAMES, CameraMethod, Detail, JobOptions, PhotoAngle, PhotoModel, Trainer
+from ..domain.engine import (
+    ITERATIONS,
+    CameraMethod,
+    Detail,
+    JobOptions,
+    PhotoAngle,
+    PhotoModel,
+    Trainer,
+)
 from ..domain.job import JobResponse
 from ..services.uploads import CheckedImage, check_images, open_form
 from .deps import ContainerDep
@@ -18,7 +26,8 @@ router = APIRouter(prefix="/api", tags=["upload"], dependencies=[OperatorOnly])
 _FILES = {"type": "array", "items": {"type": "string", "format": "binary"}}
 _OPTIONS = {
     "training_iterations": {"type": "integer", "enum": list(ITERATIONS), "default": 30000},
-    "trainer": {"type": "string", "enum": [e.value for e in (*Trainer, *PhotoModel)]},
+    # Engines from the engines/ folder have ids of their own.
+    "trainer": {"type": "string", "examples": [e.value for e in (*Trainer, *PhotoModel)]},
     "camera_method": {"type": "string", "enum": [m.value for m in CameraMethod]},
     "cutout": {"type": "boolean", "default": False},
     "detail": {"type": "string", "enum": [d.value for d in Detail], "default": "balanced"},
@@ -86,7 +95,7 @@ async def _submit(
         status=job.status,
         message=(
             f"{count} {'photo' if count == 1 else 'photos'} uploaded. "
-            f"Starting {NAMES[options.engine]}."
+            f"Starting {container.toolbox.engine_name(options.engine)}."
         ),
         pipeline=options.engine,
     )

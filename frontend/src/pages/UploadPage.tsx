@@ -74,23 +74,34 @@ function EngineChoices({
   onChange: (id: string) => void
   disabled: boolean
 }) {
-  if (engines.length < 2) return null
+  const chosen = engines.find(({ id }) => id === value)
+  const licence = chosen?.license && (
+    <p className="mt-3 text-center text-sm text-ink-soft">
+      <a href={chosen.homepage} target="_blank" rel="noreferrer" className="font-medium text-jade underline underline-offset-4">
+        {chosen.name}
+      </a>
+      {`, licence: ${chosen.license}.`}
+      {chosen.non_commercial && <strong className="font-medium text-ink"> For non-commercial use only.</strong>}
+    </p>
+  )
+  if (engines.length < 2) return licence ? <div>{licence}</div> : null
   return (
     <fieldset>
       <legend className="mx-auto mb-3 font-medium">{legend}</legend>
       <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
-        {engines.map(({ id }) => (
+        {engines.map((engine) => (
           <Choice
-            key={id}
+            key={engine.id}
             name={name}
-            title={engineText(id).name}
-            description={engineText(id).description}
-            checked={value === id}
+            title={engineText(engine.id, engine).name}
+            description={engineText(engine.id, engine).description}
+            checked={value === engine.id}
             disabled={disabled}
-            onSelect={() => onChange(id)}
+            onSelect={() => onChange(engine.id)}
           />
         ))}
       </div>
+      {licence}
     </fieldset>
   )
 }

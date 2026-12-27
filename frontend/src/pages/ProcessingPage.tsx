@@ -5,7 +5,6 @@ import LogPanel from '../components/LogPanel'
 import { Button, ButtonLink, ErrorNote, Loading, Message, PageHeader, Spinner } from '../components/ui'
 import { useBackend } from '../hooks/useBackend'
 import { useJob } from '../hooks/useJob'
-import { ONE_PHOTO_ENGINES } from '../lib/engines'
 import { cancelJob } from '../services/api'
 import { JobStatus } from '../types'
 
@@ -49,7 +48,7 @@ export default function ProcessingPage() {
   const { jobId } = useParams<{ jobId: string }>()
   const navigate = useNavigate()
   const { canManage } = useBackend()
-  const { status, message, pipeline, notFound, connectionError, refetch } = useJob(jobId)
+  const { status, message, onePhoto, notFound, connectionError, refetch } = useJob(jobId)
   const [cancelling, setCancelling] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
 
@@ -119,7 +118,7 @@ export default function ProcessingPage() {
       <PageHeader title="Building in 3D">
         This can take from a minute to an hour. You can close this page and come back later.
       </PageHeader>
-      <Steps status={status} onePhoto={ONE_PHOTO_ENGINES.includes(pipeline ?? '')} />
+      <Steps status={status} onePhoto={onePhoto} />
       <p aria-live="polite" className="mx-auto mt-8 max-w-xl break-words text-center text-ink-soft">
         {message}
       </p>

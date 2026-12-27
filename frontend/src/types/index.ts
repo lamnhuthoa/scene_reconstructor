@@ -5,6 +5,7 @@ export interface JobResponse {
   status: JobStatus
   message: string
   pipeline?: string | null
+  one_photo?: boolean
 }
 
 export interface JobMetrics {
@@ -75,6 +76,11 @@ export interface EngineOption {
   id: string
   available: boolean
   reason?: string | null
+  name?: string
+  description?: string
+  license?: string
+  homepage?: string
+  non_commercial?: boolean
 }
 
 export interface SceneBounds {

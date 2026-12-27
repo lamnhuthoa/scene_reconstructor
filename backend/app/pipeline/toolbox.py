@@ -1,7 +1,8 @@
 """Find out what this computer can do, and build the matching parts.
 
-This is the only place that knows every engine. To add one, write its class,
-add its id to ``domain/engine.py``, and list it here.
+This is the only place that knows every engine. People add engines as folders
+in ``engines/``, see ``custom.py``. To build one in, write its class, add its id
+and licence to ``domain/engine.py``, and list it here.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import Callable, Optional
 
 from ..domain.engine import CameraMethod, Engine, PhotoModel, Trainer
 from ..domain.ports import CameraSolver, ModelBuilder, SceneTrainer, Segmenter
-from . import toolchain
+from . import custom, toolchain
 from .cameras import ColmapSolver
 from .cutout import RembgSegmenter
 from .photo_models import FOLDERS, ScriptModelBuilder, missing_reason
@@ -27,9 +28,11 @@ _STARTING = "The server is still starting."
 
 
 class Toolbox:
-    def __init__(self, runner: ProcessRunner, pipeline_dir: Path = toolchain.AI_PIPELINE_DIR):
+    def __init__(self, runner: ProcessRunner, pipeline_dir: Path = toolchain.AI_PIPELINE_DIR,
+                 engines_dir: Path = toolchain.ENGINES_DIR):
         self.runner = runner
         self.pipeline_dir = pipeline_dir
+        self.engines_dir = engines_dir
         self.detecting = True
         self.device: Optional[str] = None
         self.segmenter: Optional[Segmenter] = None
@@ -59,23 +62,20 @@ class Toolbox:
         self._detect_camera_methods()
         self._detect_trainers()
         self._detect_photo_models()
+        self._detect_custom_engines()
         if importlib.util.find_spec("rembg") is not None:
             self.segmenter = RembgSegmenter()
         logger.info("Device: %s. Ready engines: %s", self.device, ", ".join(self._parts) or "none")
 
     def _detect_camera_methods(self) -> None:
         missing = None if self._colmap else "COLMAP is not installed."
-        learned = global_mapper = missing
+        learned = missing
         if self._colmap:
-            old = "Needs COLMAP 4 or newer."
             options = toolchain.help_text([self._colmap, "feature_extractor", "-h"])
-            learned = None if "AlikedExtraction" in options else old
-            commands = toolchain.help_text([self._colmap, "help"])
-            global_mapper = None if "global_mapper" in commands else old
+            learned = None if "AlikedExtraction" in options else "Needs COLMAP 4 or newer."
         self.camera_methods = [
             Engine(CameraMethod.SIFT.value, missing),
             Engine(CameraMethod.LEARNED.value, learned),
-            Engine(CameraMethod.GLOBAL.value, global_mapper),
         ]
 
     def _detect_trainers(self) -> None:
@@ -89,7 +89,6 @@ class Toolbox:
         elif not flag:
             brush_problem = "This Brush version is not supported."
         self.trainers = [
-            Engine(Trainer.GRT.value, grut),
             Engine(Trainer.GUT.value, grut),
             Engine(Trainer.BRUSH.value, brush_problem),
         ]
@@ -122,6 +121,22 @@ class Toolbox:
                 self._parts[model.value] = lambda m=model, f=folder: ScriptModelBuilder(
                     m, f, self.runner
                 )
+
+    def _detect_custom_engines(self) -> None:
+        device = self.device or ""
+        for engine in custom.find_engines(self.engines_dir)[0]:
+            choice = custom.as_choice(engine, device)
+            scene = engine.kind == "scene"
+            if scene and choice.available and not self._colmap:
+                choice = Engine(engine.id, "COLMAP is not installed. Scenes need it.", engine.info)
+            (self.trainers if scene else self.photo_models).append(choice)
+            if choice.available:
+                part = custom.CustomTrainer if scene else custom.CustomModelBuilder
+                self._parts[engine.id] = lambda p=part, e=engine: p(e, self.runner)
+
+    def engine_name(self, engine: str) -> str:
+        choices = (*self.trainers, *self.photo_models)
+        return next((c.info.name for c in choices if c.id == engine), engine)
 
     @property
     def ready(self) -> bool:

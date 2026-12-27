@@ -14,6 +14,11 @@ def _describe(choices: list[Engine], access: str) -> list[dict]:
             "available": engine.available,
             # Reasons can contain server paths.
             "reason": engine.reason if access == "granted" else None,
+            "name": engine.info.name,
+            "description": engine.info.description,
+            "license": engine.info.license,
+            "homepage": engine.info.homepage,
+            "non_commercial": engine.info.non_commercial,
         }
         for engine in choices
     ]
