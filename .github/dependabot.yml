@@ -5,6 +5,13 @@ updates:
     schedule: { interval: monthly }
     groups:
       web-app: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # Each needs a migration by hand: Tailwind 4 has another configuration,
+      # and this plugin needs a newer Vite.
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
