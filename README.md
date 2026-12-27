@@ -144,7 +144,7 @@ Each engine sits behind a small interface, so replacing one does not touch the r
 - People with the link to a scene can view it. Your photos, logs and other scenes stay private
 - Previews are stored without photo metadata such as GPS positions
 
-Found a problem? Please contact the owner before publishing details.
+Found a problem? Please [report it privately](SECURITY.md).
 
 ## Documentation
 
@@ -165,6 +165,8 @@ Found a problem? Please contact the owner before publishing details.
 ```
 
 CI runs the same checks on every push. The tests use stand-ins for COLMAP and the trainers, so they prove that the steps connect, not how good a scene looks.
+
+See [Contributing](CONTRIBUTING.md) before you open a pull request.
 
 ## Licence and credits
 
