@@ -3,6 +3,8 @@ import io
 import pytest
 from PIL import Image
 
+from app.pipeline.photo_guard import PhotoGuard
+
 
 def as_files(*contents, name="photo.jpg"):
     return [("files", (name, content, "image/jpeg")) for content in contents]
@@ -146,3 +148,35 @@ def test_background_removal_needs_its_tool(local, ready, photo, container):
     assert (ready[0][1].cutout, ready[0][1].detail) == (True, "light")
     assert local.post("/api/upload", files=files, data={"detail": "huge"}).status_code == 400
     assert local.post("/api/upload", files=files, data={"photo_angle": "up"}).status_code == 400
+
+
+def red():
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 24), "red").save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def test_sexual_photos_are_refused_and_nothing_is_kept(local, ready, outputs, photo):
+    reply = local.post("/api/upload", files=as_files(photo(), photo(), red()))
+    assert reply.status_code == 422 and "None of these photos were kept" in reply.json()["detail"]
+    draft = local.post("/api/drafts").json()["draft_id"]
+    assert local.post(f"/api/drafts/{draft}/photos", files=as_files(photo(), red())).status_code == 422
+    assert local.post(f"/api/drafts/{draft}/submit").status_code == 400  # still empty
+    assert list(outputs.iterdir()) == [] and ready == []
+
+
+def test_no_photo_gets_in_while_the_check_cannot_run(local, ready, outputs, photo, container, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.pipeline.photo_guard.MODEL_URL", (tmp_path / "missing").as_uri())
+    container.guard = PhotoGuard(tmp_path / "cache")
+    assert local.post("/api/upload", files=as_files(*[photo()] * 3)).status_code == 503
+    # A changed file is refused as well.
+    (tmp_path / "changed").write_bytes(b"not the model")
+    monkeypatch.setattr("app.pipeline.photo_guard.MODEL_URL", (tmp_path / "changed").as_uri())
+    assert local.post("/api/upload", files=as_files(*[photo()] * 3)).status_code == 503
+    assert list(outputs.iterdir()) == [] and list((tmp_path / "cache").iterdir()) == []
+
+
+def test_the_check_can_be_switched_off(local, ready, container):
+    container.guard = None
+    assert local.get("/health").json()["photo_guard"] is False
+    assert local.post("/api/upload", files=as_files(*[red()] * 3)).status_code == 200

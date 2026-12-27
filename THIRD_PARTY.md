@@ -16,6 +16,7 @@ The engines are **not** part of this repository. You download them yourself, fro
 | [Stable Fast 3D](https://github.com/Stability-AI/stable-fast-3d) | Stability AI Community License | Same | Limited. Free below US $1,000,000 yearly revenue, with conditions |
 | [TripoSG](https://github.com/VAST-AI-Research/TripoSG) | MIT | MIT, but it runs [RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | **No**, because RMBG-1.4 is for non-commercial use |
 | Background removal: [rembg](https://github.com/danielgatis/rembg) with [IS-Net](https://github.com/xuebinqin/DIS) | MIT | Apache-2.0 | Yes |
+| Photo check: [vit-base-nsfw-detector](https://huggingface.co/AdamCodd/vit-base-nsfw-detector) with ONNX Runtime | MIT | Apache-2.0 | Yes |
 
 rembg chooses another model by default, BRIA RMBG 2.0, which is for non-commercial use. This app always asks for IS-Net instead, also when it runs TripoSR.
 
@@ -30,7 +31,7 @@ Your photos have owners too. Photograph your own things, or ask. A 3D model of a
 | Web app | React, React Router, react-dropzone | MIT |
 | | Three.js, GaussianSplats3D | MIT |
 | | Be Vietnam Pro (typeface) | OFL-1.1 |
-| Backend | FastAPI, Pydantic, trimesh, fast-simplification, xatlas | MIT |
+| Backend | FastAPI, Pydantic, trimesh, fast-simplification, xatlas, ONNX Runtime | MIT |
 | | Uvicorn, NumPy, SciPy, scikit-image | BSD-3-Clause, with parts under other permissive licences |
 | | python-multipart | Apache-2.0 |
 | | Pillow | MIT-CMU |

@@ -15,6 +15,7 @@ from fastapi import HTTPException, Request
 from starlette.datastructures import FormData, UploadFile
 
 from ..core.config import Settings
+from ..pipeline.photo_guard import GuardUnavailableError, PhotoGuard
 from ..pipeline.photos import InvalidImageError, inspect_image, make_thumbnail
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,11 @@ def open_form(request: Request, settings: Settings):
 
 
 def check_images(
-    form: FormData, settings: Settings, minimum: int, maximum: int | None = None
+    form: FormData,
+    settings: Settings,
+    guard: PhotoGuard | None,
+    minimum: int,
+    maximum: int | None = None,
 ) -> list[CheckedImage]:
     """Validate every uploaded file without writing anything to the job store."""
     uploads = [
@@ -108,7 +113,29 @@ def check_images(
                 status_code=400, detail=f"{upload.filename}: {exc}"
             ) from exc
         checked.append(CheckedImage(upload, extension))
+    if guard:
+        _refuse_sexual_photos(checked, guard)
     return checked
+
+
+def _refuse_sexual_photos(images: list[CheckedImage], guard: PhotoGuard) -> None:
+    for image in images:
+        try:
+            refused = guard.refuses(image.upload.file)
+        except GuardUnavailableError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="The photo check is not ready, so photos cannot be accepted. Try again later.",
+            ) from exc
+        if refused:
+            logger.warning("The photo check refused an upload.")  # never the file name
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"{image.upload.filename} looks like nudity or sexual content, which this "
+                    "server does not accept. None of these photos were kept."
+                ),
+            )
 
 
 def store_images(

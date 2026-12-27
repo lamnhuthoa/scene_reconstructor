@@ -155,6 +155,17 @@ def test_up_does_not_lean_when_photos_come_from_one_side():
     assert estimate_up(looking_down([0.3] * 5))[1] < -0.8
 
 
+def test_up_is_found_when_photos_are_stored_on_their_side():
+    views = looking_down(np.linspace(0, 6, 24), 0.5)
+    quarter = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1]])
+    for turned in (range(0, 24, 2), range(0, 18)):
+        mixed = [
+            View(v.name, quarter @ v.rotation if i in turned else v.rotation, v.translation, v.size, v.focal, v.center)
+            for i, v in enumerate(views)
+        ]
+        assert np.allclose(estimate_up(mixed), [0, -1, 0], atol=1e-3)
+
+
 @pytest.mark.parametrize("yaw", [0.0, 0.5, 2.2, 4.0])
 def test_models_stand_on_the_ground_along_the_axes(tmp_path, yaw):
     """A 2 x 1 x 0.5 box, in a world where Y points down, turned by ``yaw``."""

@@ -74,6 +74,7 @@ outputs/<job id>/
 | A job id such as `..` reaches other files | A strict pattern for ids, and the real path must be inside `outputs/` |
 | A huge upload fills the disk | The body is counted while it streams. Files, size and pixel count are limited |
 | A file that is not a photo | Only JPEG, PNG and WebP decoders are tried, and files get names chosen by the server |
+| Someone uploads sexual pictures | A classifier on the server looks at every photo before it is stored, and refuses the whole upload. If it cannot run, nothing is accepted. It misses some pictures and does not know violence, so give `API_TOKEN` only to people you trust |
 | Private data leaks through links | Only viewer files are public. Errors shown to visitors contain no server paths |
 | Command injection | Programs get argument lists. The one shell command, needed for Visual Studio on Windows, contains only paths and numbers chosen by the server |
 

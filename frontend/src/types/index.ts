@@ -56,6 +56,8 @@ export interface HealthResponse {
   limits?: UploadLimits
   /** Whether the server can remove the background of photographed objects. */
   cutout?: boolean
+  /** Whether photos are checked for sexual content. */
+  photo_guard?: boolean
   engines?: { trainers: EngineOption[]; camera_methods: EngineOption[]; object_engines?: EngineOption[] }
 }
 

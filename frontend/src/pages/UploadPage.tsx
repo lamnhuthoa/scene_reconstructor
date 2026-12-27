@@ -237,6 +237,7 @@ function UploadForm() {
           JPG, PNG or WebP, up to {formatBytes(limits.max_image_bytes)} each
           {mode === 'scene' && `, ${limits.min_images} to ${limits.max_images} photos`}
         </p>
+        {health?.photo_guard && <p className="mt-1 text-sm text-ink-soft">Photos with nudity or sexual content are refused.</p>}
       </div>
 
       {error && <ErrorNote>{error}</ErrorNote>}
