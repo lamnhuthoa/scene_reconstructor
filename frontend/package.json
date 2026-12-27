@@ -1,5 +1,5 @@
 {
-  "name": "2d-to-3d-frontend",
+  "name": "scene-reconstructor-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,9 +7,11 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.1",
     "@mkkellogg/gaussian-splats-3d": "^0.4.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -18,14 +20,24 @@
     "three": "^0.172.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.172.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.18",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
     "typescript": "~5.7.0",
-    "vite": "^6.0.0"
+    "typescript-eslint": "^8.77.0",
+    "vite": "^6.0.0",
+    "vitest": "^5.1.2"
   }
 }

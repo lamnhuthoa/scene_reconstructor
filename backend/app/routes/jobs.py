@@ -240,10 +240,10 @@ async def upload_image(request: Request, background_tasks: BackgroundTasks):
         job_id=job.id,
         status=job.status,
         message=(
-            f"Photo uploaded. Starting {trainer}."
+            f"Photo uploaded. Starting {engines.NAMES[trainer]}."
             if one_photo
             else f"{len(saved_paths)} views uploaded. "
-            f"Starting COLMAP + {trainer} training "
+            f"Starting COLMAP and {engines.NAMES[trainer]} "
             f"({training_iterations:,} iterations)."
         ),
     )
@@ -259,7 +259,10 @@ async def get_status(job_id: JobId, request: Request):
     if job.status == JobStatus.FAILED and not is_operator(request):
         # The full error can contain server paths and command lines.
         return JobResponse(
-            job_id=job.id, status=job.status, message="Processing failed."
+            job_id=job.id,
+            status=job.status,
+            message="Processing failed.",
+            pipeline=job.metrics.pipeline_mode,
         )
 
     messages = {
@@ -275,6 +278,7 @@ async def get_status(job_id: JobId, request: Request):
         job_id=job.id,
         status=job.status,
         message=job.message or messages[job.status],
+        pipeline=job.metrics.pipeline_mode,
     )
 
 

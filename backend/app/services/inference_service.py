@@ -312,7 +312,7 @@ class InferenceService:
         if status_callback:
             status_callback(
                 "training",
-                f"Training with {trainer} for {iters:,} iterations...",
+                f"Training with {engines.NAMES[trainer]} for {iters:,} iterations...",
             )
         if trainer == engines.BRUSH:
             await self._run_brush(dataset_dir, model_dir, iterations=iters)
@@ -376,7 +376,7 @@ class InferenceService:
         photo = work / "photo.png"
         await asyncio.to_thread(prepare_photo, image_path, photo)
         if status_callback:
-            status_callback("training", f"Building the model with {engine}...")
+            status_callback("training", f"Building the model with {engines.NAMES[engine]}...")
         folder = engines.object_engine_dir(AI_PIPELINE_DIR, engine)
         command, output = engines.object_command(engine, folder, photo, work)
         await self._run_command(

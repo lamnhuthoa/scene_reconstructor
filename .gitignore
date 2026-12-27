@@ -65,3 +65,6 @@ htmlcov/
 *.pth
 *.safetensors
 .cache/
+
+# TypeScript build state
+*.tsbuildinfo

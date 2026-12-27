@@ -53,6 +53,7 @@ class JobResponse(BaseModel):
     job_id: str
     status: JobStatus
     message: str
+    pipeline: Optional[str] = None
 
 
 class JobResult(BaseModel):

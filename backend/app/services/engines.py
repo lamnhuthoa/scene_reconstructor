@@ -34,6 +34,15 @@ SF3D = "stable_fast_3d"
 TRIPOSG = "triposg"
 OBJECT_ENGINES = (TRIPOSR, SF3D, TRIPOSG)
 
+NAMES = {
+    GRT: "3DGRT",
+    GUT: "3DGUT",
+    BRUSH: "Brush",
+    TRIPOSR: "TripoSR",
+    SF3D: "Stable Fast 3D",
+    TRIPOSG: "TripoSG",
+}
+
 # TripoSR exports Z-up. This is the turn its own demo applies: -90 degrees
 # around X, then 90 around Y, as a quaternion (x, y, z, w).
 OBJECT_ROTATIONS = {TRIPOSR: (-0.5, 0.5, 0.5, 0.5)}

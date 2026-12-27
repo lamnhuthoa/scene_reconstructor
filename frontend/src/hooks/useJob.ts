@@ -1,74 +1,48 @@
-import { useState, useEffect, useCallback } from 'react'
-import { JobResponse, JobStatus } from '../types'
-import { getJobStatus } from '../services/api'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, getJobStatus } from '../services/api'
+import { JobStatus } from '../types'
 
-interface UseJobOptions {
-  pollInterval?: number
-  onComplete?: () => void
-  onError?: (error: string) => void
-}
+const FINISHED: JobStatus[] = ['ready', 'failed', 'cancelled']
 
-interface UseJobResult {
+interface JobState {
   status: JobStatus | null
   message: string
-  isLoading: boolean
-  error: string | null
-  refetch: () => Promise<void>
+  pipeline: string | null
+  /** The server has no such job. */
+  notFound: boolean
+  /** The last check failed, but the job may still be running. */
+  connectionError: string | null
 }
 
-export function useJob(
-  jobId: string | undefined,
-  options: UseJobOptions = {}
-): UseJobResult {
-  const { pollInterval = 2000, onComplete, onError } = options
+const INITIAL: JobState = { status: null, message: '', pipeline: null, notFound: false, connectionError: null }
 
-  const [status, setStatus] = useState<JobStatus | null>(null)
-  const [message, setMessage] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+/** Follow a job until it finishes. A lost connection does not end it. */
+export function useJob(jobId: string | undefined, pollInterval = 2000) {
+  const [job, setJob] = useState<JobState>(INITIAL)
 
-  const fetchStatus = useCallback(async () => {
+  const refetch = useCallback(async () => {
     if (!jobId) return
-
     try {
-      const response: JobResponse = await getJobStatus(jobId)
-      setStatus(response.status)
-      setMessage(response.message)
-      setError(null)
-
-      if (response.status === 'ready') {
-        onComplete?.()
-      } else if (response.status === 'failed') {
-        onError?.(response.message)
-      }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error'
-      setError(errorMessage)
-      onError?.(errorMessage)
-    } finally {
-      setIsLoading(false)
+      const { status, message, pipeline = null } = await getJobStatus(jobId)
+      setJob({ status, message, pipeline, notFound: false, connectionError: null })
+    } catch (error) {
+      const notFound = error instanceof ApiError && [404, 422].includes(error.status)
+      const text = error instanceof Error ? error.message : 'Unknown error'
+      setJob((previous) => ({ ...previous, notFound, connectionError: notFound ? null : text }))
     }
-  }, [jobId, onComplete, onError])
+  }, [jobId])
 
   useEffect(() => {
-    if (!jobId) return
+    setJob(INITIAL)
+  }, [jobId])
 
-    fetchStatus()
+  const done = job.notFound || (job.status !== null && FINISHED.includes(job.status))
+  useEffect(() => {
+    if (done) return
+    void refetch()
+    const timer = setInterval(() => void refetch(), pollInterval)
+    return () => clearInterval(timer)
+  }, [done, pollInterval, refetch])
 
-    const shouldPoll =
-      status === 'uploaded' || status === 'posing' || status === 'training' || status === null
-    
-    if (shouldPoll) {
-      const interval = setInterval(fetchStatus, pollInterval)
-      return () => clearInterval(interval)
-    }
-  }, [jobId, status, pollInterval, fetchStatus])
-
-  return {
-    status,
-    message,
-    isLoading,
-    error,
-    refetch: fetchStatus,
-  }
+  return { ...job, refetch }
 }
