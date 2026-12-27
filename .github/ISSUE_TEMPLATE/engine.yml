@@ -1,0 +1,24 @@
+name: Suggest an engine
+description: A trainer or model that would be good to have
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: You can already add engines yourself with one file. See `engines/README.md`.
+  - type: input
+    id: link
+    attributes:
+      label: Link to the project
+    validations: { required: true }
+  - type: input
+    id: licence
+    attributes:
+      label: Licence of the code and of the model weights
+      description: They often differ.
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: What does it do better than the engines here?
+      description: Measurements on the same photos help most.
+    validations: { required: true }
