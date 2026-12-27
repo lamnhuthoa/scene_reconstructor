@@ -1,0 +1,11 @@
+# Cloudflare Tunnel from the internet to the backend on the computer with the
+# graphics card. No port has to be opened on the router.
+# Copy to ~/.cloudflared/config.yml and fill in the three values.
+tunnel: <TUNNEL_UUID>
+credentials-file: <PATH_TO>/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: <api.your-domain.example>
+    service: http://localhost:8002
+  # Refuse everything else.
+  - service: http_status:404

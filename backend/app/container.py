@@ -1,0 +1,38 @@
+"""Builds the parts of the app and connects them. Nothing else does."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Optional
+
+from .core.config import Settings
+from .pipeline.builder import Builder
+from .pipeline.process import ProcessRunner
+from .pipeline.toolbox import Toolbox
+from .services.drafts import DraftStore
+from .services.jobs import JobService
+from .services.viser import ViserManager
+from .storage.job_repository import JobRepository
+
+
+@dataclass
+class Container:
+    settings: Settings
+    toolbox: Toolbox
+    repository: JobRepository
+    jobs: JobService
+    drafts: DraftStore
+    viser: ViserManager
+
+    @classmethod
+    def build(cls, settings: Settings, toolbox: Optional[Toolbox] = None) -> "Container":
+        toolbox = toolbox or Toolbox(ProcessRunner())
+        repository = JobRepository(settings.outputs_dir)
+        return cls(
+            settings=settings,
+            toolbox=toolbox,
+            repository=repository,
+            jobs=JobService(settings, repository, toolbox, Builder(toolbox)),
+            drafts=DraftStore(settings),
+            viser=ViserManager(settings.outputs_dir),
+        )

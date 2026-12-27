@@ -1,165 +1,223 @@
 import {
+  Detail,
+  ExportFormat,
+  HealthResponse,
+  JobListResponse,
   JobResponse,
   JobResult,
-  HealthResponse,
-  ExportFormat,
-  JobListResponse,
   LogResponse,
   ViserStatus,
 } from '../types'
 
-const BACKEND = import.meta.env.VITE_API_URL ?? ''
+const BACKEND = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 const API_BASE = `${BACKEND}/api`
+const KEY_STORAGE = 'scene-reconstructor.access-key'
 
-export async function uploadImage(file: File): Promise<JobResponse> {
-  return uploadImages([file], 30000)
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    /** HTTP status, or 0 when the server could not be reached. */
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
+/** The access key lives until the tab is closed and goes only to our server. */
+export function getAccessKey(): string {
+  return sessionStorage.getItem(KEY_STORAGE) ?? ''
+}
+
+export function setAccessKey(key: string) {
+  if (key) sessionStorage.setItem(KEY_STORAGE, key)
+  else sessionStorage.removeItem(KEY_STORAGE)
+}
+
+function authHeaders(): Record<string, string> {
+  const key = getAccessKey()
+  return key ? { Authorization: `Bearer ${key}` } : {}
+}
+
+const UNREACHABLE = 'The server did not answer. Check that it is running.'
+
+function errorDetail(body: unknown, fallback: string): string {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  return typeof detail === 'string' ? detail : fallback
+}
+
+async function request<T>(path: string, fallback: string, init: RequestInit = {}): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${BACKEND}${path}`, {
+      ...init,
+      headers: { ...authHeaders(), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+    })
+  } catch {
+    throw new ApiError(UNREACHABLE, 0)
+  }
+  const body = await response.json().catch(() => null)
+  if (!response.ok) throw new ApiError(errorDetail(body, fallback), response.status)
+  // A static host answers unknown paths with its own HTML page.
+  if (body === null) throw new ApiError(UNREACHABLE, 0)
+  return body as T
+}
+
+export interface UploadOptions {
+  iterations: number
+  trainer?: string
+  cameraMethod?: string
+  cutout?: boolean
+  photoAngle?: string
+  detail?: Detail
+}
+
+// Cloudflare refuses requests over 100 MB on its free plan, so larger sets are
+// sent in several requests.
+const MAX_REQUEST_BYTES = 80 * 1024 * 1024
+
+/** Split files, in order, into groups that fit in one request. */
+export function batchFiles(files: File[], limit = MAX_REQUEST_BYTES): File[][] {
+  const batches: File[][] = []
+  let size = Infinity
+  for (const file of files) {
+    if (size + file.size > limit) {
+      batches.push([])
+      size = 0
+    }
+    batches[batches.length - 1].push(file)
+    size += file.size
+  }
+  return batches
+}
+
+/** XMLHttpRequest, because fetch cannot report upload progress. */
+function sendForm<T>(path: string, form: FormData, onSent?: (bytes: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${API_BASE}${path}`)
+    for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value)
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (event) => onSent?.(event.loaded)
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response) resolve(xhr.response)
+      else reject(new ApiError(errorDetail(xhr.response, 'The upload failed.'), xhr.status))
+    }
+    xhr.onerror = () => reject(new ApiError(UNREACHABLE, 0))
+    xhr.send(form)
+  })
+}
+
+function optionsForm(options: UploadOptions): FormData {
+  const form = new FormData()
+  form.append('training_iterations', String(options.iterations))
+  if (options.trainer) form.append('trainer', options.trainer)
+  if (options.cameraMethod) form.append('camera_method', options.cameraMethod)
+  if (options.cutout) form.append('cutout', 'true')
+  if (options.photoAngle) form.append('photo_angle', options.photoAngle)
+  if (options.detail) form.append('detail', options.detail)
+  return form
 }
 
 export async function uploadImages(
   files: File[],
-  trainingIterations = 30000,
+  options: UploadOptions,
+  onProgress?: (fraction: number) => void,
 ): Promise<JobResponse> {
-  const formData = new FormData()
-  for (const f of files) {
-    formData.append('files', f)
-  }
-  formData.append('training_iterations', String(trainingIterations))
+  const total = files.reduce((sum, file) => sum + file.size, 0)
+  const report = (bytes: number) => onProgress?.(Math.min(1, bytes / Math.max(1, total)))
+  const batches = batchFiles(files)
 
-  const response = await fetch(`${API_BASE}/upload`, {
-    method: 'POST',
-    body: formData,
-  })
-
-  if (!response.ok) {
-    const error = await response.json()
-    throw new Error(error.detail || 'Upload failed')
+  if (batches.length === 1) {
+    const form = optionsForm(options)
+    for (const file of files) form.append('files', file)
+    return sendForm('/upload', form, report)
   }
 
-  return response.json()
-}
-
-export async function getJobStatus(jobId: string): Promise<JobResponse> {
-  const response = await fetch(`${API_BASE}/status/${jobId}`)
-
-  if (!response.ok) {
-    const error = await response.json()
-    throw new Error(error.detail || 'Failed to get status')
-  }
-
-  return response.json()
-}
-
-export async function cancelJob(jobId: string): Promise<JobResponse> {
-  const response = await fetch(`${API_BASE}/cancel/${jobId}`, {
+  const { draft_id } = await request<{ draft_id: string }>('/api/drafts', 'The upload failed.', {
     method: 'POST',
   })
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    throw new Error(error.detail || 'Failed to cancel job')
+  let done = 0
+  for (const batch of batches) {
+    const form = new FormData()
+    for (const file of batch) form.append('files', file)
+    await sendForm(`/drafts/${draft_id}/photos`, form, (bytes) => report(done + bytes))
+    done += batch.reduce((sum, file) => sum + file.size, 0)
   }
-
-  return response.json()
+  return sendForm(`/drafts/${draft_id}/submit`, optionsForm(options))
 }
 
-export async function getJobResult(jobId: string): Promise<JobResult> {
-  const response = await fetch(`${API_BASE}/result/${jobId}`)
+/** Make the GLB of a finished scene with this many triangles. Takes a minute or two. */
+export function makeModel(jobId: string, detail: Detail): Promise<unknown> {
+  return request(`/api/jobs/${encodeURIComponent(jobId)}/model`, 'Could not make the GLB model.', {
+    method: 'POST',
+    body: JSON.stringify({ detail }),
+  })
+}
 
-  if (!response.ok) {
-    const error = await response.json()
-    throw new Error(error.detail || 'Failed to get result')
-  }
+export function getJobStatus(jobId: string): Promise<JobResponse> {
+  return request(`/api/status/${encodeURIComponent(jobId)}`, 'Could not read the job status.')
+}
 
-  return response.json()
+export function cancelJob(jobId: string): Promise<JobResponse> {
+  return request(`/api/cancel/${encodeURIComponent(jobId)}`, 'Could not cancel the job.', {
+    method: 'POST',
+  })
+}
+
+export function getJobResult(jobId: string): Promise<JobResult> {
+  return request(`/api/result/${encodeURIComponent(jobId)}`, 'Could not load the scene.')
 }
 
 export function getDownloadUrl(jobId: string, format: ExportFormat): string {
-  return `${API_BASE}/download/${jobId}?format=${format}`
+  return `${API_BASE}/download/${encodeURIComponent(jobId)}?format=${format}`
 }
 
-export async function checkHealth(): Promise<HealthResponse> {
-  const response = await fetch(`${BACKEND}/health`, { cache: 'no-store' })
-
-  if (!response.ok) {
-    throw new Error(`Health check failed (${response.status})`)
-  }
-
-  return response.json()
+export function checkHealth(): Promise<HealthResponse> {
+  return request('/health', 'The server reported a problem.', { cache: 'no-store' })
 }
 
-export function getModelUrl(filePath: string): string {
-  if (filePath.startsWith('http')) {
-    return filePath
-  }
-  const path = filePath.startsWith('/') ? filePath : `/${filePath}`
-  return `${BACKEND}${path}`
+/** Absolute or server-relative file path to a URL the browser can load. */
+export function getFileUrl(path: string): string {
+  if (/^https?:/.test(path)) return path
+  return `${BACKEND}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-export async function listJobs(): Promise<JobListResponse> {
-  const response = await fetch(`${API_BASE}/jobs`)
-  if (!response.ok) {
-    throw new Error('Failed to list jobs')
-  }
-  return response.json()
+export function listJobs(): Promise<JobListResponse> {
+  return request('/api/jobs', 'Could not load the scenes.')
 }
 
-export async function deleteFailedJob(jobId: string): Promise<{ deleted: boolean; job_id: string }> {
-  const response = await fetch(`${API_BASE}/jobs/${jobId}`, {
+export function deleteFailedJob(jobId: string): Promise<{ deleted: boolean; job_id: string }> {
+  return request(`/api/jobs/${encodeURIComponent(jobId)}`, 'Could not delete the job.', {
     method: 'DELETE',
   })
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    throw new Error(error.detail || 'Failed to delete job')
-  }
-  return response.json()
 }
 
-export async function startViser(jobId: string): Promise<ViserStatus> {
-  const response = await fetch(`${API_BASE}/viser/${jobId}/start`, {
+export function startViser(jobId: string): Promise<ViserStatus> {
+  return request(`/api/viser/${encodeURIComponent(jobId)}/start`, 'Could not start viser.', {
     method: 'POST',
   })
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    throw new Error(error.detail || 'Failed to launch viser GUI')
-  }
-  return response.json()
 }
 
-export async function stopViser(): Promise<{ stopped: boolean }> {
-  const response = await fetch(`${API_BASE}/viser/stop`, { method: 'POST' })
-  if (!response.ok) throw new Error('Failed to stop viser GUI')
-  return response.json()
+export function stopViser(): Promise<{ stopped: boolean }> {
+  return request('/api/viser/stop', 'Could not stop viser.', { method: 'POST' })
 }
 
-export async function getViserStatus(): Promise<ViserStatus> {
-  const response = await fetch(`${API_BASE}/viser/status`)
-  if (!response.ok) throw new Error('Failed to get viser status')
-  return response.json()
+export function getViserStatus(): Promise<ViserStatus> {
+  return request('/api/viser/status', 'Could not read the viser status.')
 }
 
-export async function getViserLog(lines = 200): Promise<{ log: string }> {
-  const response = await fetch(`${API_BASE}/viser/log?lines=${lines}`)
-  if (!response.ok) throw new Error('Failed to fetch viser log')
-  return response.json()
+export function getViserLog(lines = 200): Promise<{ log: string }> {
+  return request(`/api/viser/log?lines=${lines}`, 'Could not read the viser log.')
 }
 
+/** Viser runs beside the backend, which may not be the host of this page. */
 export function getViserUrl(port: number): string {
-  return `${window.location.protocol}//${window.location.hostname}:${port}`
+  const host = new URL(BACKEND || window.location.href, window.location.href)
+  return `${host.protocol}//${host.hostname}:${port}`
 }
 
-export async function getLogs(
-  since: number,
-  jobId?: string,
-  limit = 500,
-): Promise<LogResponse> {
-  const params = new URLSearchParams({
-    since: String(since),
-    limit: String(limit),
-  })
+export function getLogs(since: number, jobId?: string, limit = 500): Promise<LogResponse> {
+  const params = new URLSearchParams({ since: String(since), limit: String(limit) })
   if (jobId) params.set('job_id', jobId)
-  const response = await fetch(`${API_BASE}/logs?${params.toString()}`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch logs')
-  }
-  return response.json()
+  return request(`/api/logs?${params}`, 'Could not load the logs.')
 }

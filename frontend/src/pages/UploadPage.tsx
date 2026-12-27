@@ -1,253 +1,422 @@
-import { useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FileRejection, useDropzone } from 'react-dropzone'
 import { useNavigate } from 'react-router-dom'
-import { useDropzone } from 'react-dropzone'
+import Choice from '../components/Choice'
+import { CloseIcon, PhotosIcon } from '../components/icons'
+import ServerNotice from '../components/ServerNotice'
+import { Button, Card, ErrorNote, PageHeader } from '../components/ui'
+import { useBackend } from '../hooks/useBackend'
+import { DETAILS } from '../lib/detail'
+import { engineText } from '../lib/engines'
+import { formatBytes } from '../lib/format'
 import { uploadImages } from '../services/api'
+import { Detail, EngineOption, UploadLimits } from '../types'
 
-const MAX_FILES = 100
-const MAX_SIZE = 10 * 1024 * 1024
-const TRAINING_PRESETS = [
-  {
-    key: 'quick',
-    label: 'Quick',
-    iterations: 7000,
-    description: 'Fast preview; useful for rough checks and lower-end GPUs.',
-  },
-  {
-    key: 'standard',
-    label: 'Standard',
-    iterations: 15000,
-    description: 'Balanced speed and quality for everyday reconstructions.',
-  },
-  {
-    key: 'high',
-    label: 'High Quality',
-    iterations: 30000,
-    description: 'Best quality target; the common 3DGS benchmark regimen.',
-  },
-  {
-    key: 'ultra',
-    label: 'Ultra',
-    iterations: 50000,
-    description: 'Maximum quality; finer geometry and detail with PPISP post-processing.',
-  },
-] as const
+const DEFAULT_LIMITS: UploadLimits = {
+  min_images: 3,
+  max_images: 100,
+  max_image_bytes: 10 * 1024 * 1024,
+  max_upload_bytes: 1000 * 1024 * 1024,
+}
 
-export default function UploadPage() {
+const PRESETS = [
+  { iterations: 7000, name: 'Quick', description: 'A first look, to check the photos.' },
+  { iterations: 15000, name: 'Standard', description: 'Good balance of time and detail.' },
+  { iterations: 30000, name: 'High quality', description: 'The usual length for final results.' },
+  { iterations: 50000, name: 'Ultra', description: 'Finest detail, and the longest wait.' },
+]
+
+type Mode = 'scene' | 'object'
+
+const MODES: { id: Mode; name: string; description: string }[] = [
+  { id: 'scene', name: 'From many photos', description: 'A true-to-life 3D scene of a place or an object' },
+  { id: 'object', name: 'From one photo', description: 'A 3D model of one object. The AI guesses the hidden sides' },
+]
+
+const ANGLES = [
+  { id: 'level', name: 'Level', description: 'You see the side, hardly any of the top. Gives the best shape.' },
+  { id: 'above', name: 'A little above', description: 'You see the side and some of the top.' },
+  { id: 'high', name: 'High above', description: 'You look into a cup or down onto a plate.' },
+]
+
+interface Photo {
+  id: number
+  file: File
+  preview: string
+}
+
+function usable(engines: EngineOption[] | undefined) {
+  return engines?.filter((engine) => engine.available) ?? []
+}
+
+function rejectionText(rejections: FileRejection[], limits: UploadLimits): string {
+  const [first] = rejections
+  const reason =
+    first.errors[0].code === 'file-too-large'
+      ? `is larger than ${formatBytes(limits.max_image_bytes)}`
+      : 'is not a JPG, PNG or WebP photo'
+  const more = rejections.length - 1
+  return `${first.file.name} ${reason}.${more ? ` ${more} more ${more === 1 ? 'file was' : 'files were'} skipped.` : ''}`
+}
+
+function EngineChoices({
+  legend,
+  name,
+  engines,
+  value,
+  onChange,
+  disabled,
+}: {
+  legend: string
+  name: string
+  engines: EngineOption[]
+  value: string | undefined
+  onChange: (id: string) => void
+  disabled: boolean
+}) {
+  if (engines.length < 2) return null
+  return (
+    <fieldset>
+      <legend className="mx-auto mb-3 font-medium">{legend}</legend>
+      <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+        {engines.map(({ id }) => (
+          <Choice
+            key={id}
+            name={name}
+            title={engineText(id).name}
+            description={engineText(id).description}
+            checked={value === id}
+            disabled={disabled}
+            onSelect={() => onChange(id)}
+          />
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function UploadForm() {
   const navigate = useNavigate()
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
-  const [previews, setPreviews] = useState<string[]>([])
-  const [isUploading, setIsUploading] = useState(false)
+  const { health } = useBackend()
+  const limits = health?.limits ?? DEFAULT_LIMITS
+  const trainers = useMemo(() => usable(health?.engines?.trainers), [health])
+  const cameraMethods = useMemo(() => usable(health?.engines?.camera_methods), [health])
+  const objectEngines = useMemo(() => usable(health?.engines?.object_engines), [health])
+  // Backends from before `engines` existed only train scenes.
+  const canScene = !health?.engines || trainers.length > 0
+  const canObject = objectEngines.length > 0
+
+  const [mode, setMode] = useState<Mode>(canScene ? 'scene' : 'object')
+  const [photos, setPhotos] = useState<Photo[]>([])
+  const [iterations, setIterations] = useState(30000)
+  const [trainer, setTrainer] = useState<string>()
+  const [cameraMethod, setCameraMethod] = useState<string>()
+  const [objectEngine, setObjectEngine] = useState<string>()
+  const [cutout, setCutout] = useState(false)
+  const [photoAngle, setPhotoAngle] = useState('level')
+  const [detail, setDetail] = useState<Detail>('balanced')
+  const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [trainingIterations, setTrainingIterations] = useState<number>(30000)
+  const nextId = useRef(0)
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    setError(null)
-    const combined = [...selectedFiles, ...acceptedFiles].slice(0, MAX_FILES)
-    setSelectedFiles(combined)
+  const uploading = progress !== null
+  const maxPhotos = mode === 'object' ? 1 : limits.max_images
+  const minPhotos = mode === 'object' ? 1 : limits.min_images
+  const totalBytes = photos.reduce((sum, { file }) => sum + file.size, 0)
+  const missing = minPhotos - photos.length
 
-    const newPreviews: string[] = []
-    let loaded = 0
-    combined.forEach((file) => {
-      const reader = new FileReader()
-      reader.onload = () => {
-        newPreviews[combined.indexOf(file)] = reader.result as string
-        loaded++
-        if (loaded === combined.length) setPreviews([...newPreviews])
-      }
-      reader.readAsDataURL(file)
-    })
-  }, [selectedFiles])
+  const photosRef = useRef(photos)
+  photosRef.current = photos
+  useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.preview)), [])
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: { 'image/*': ['.jpg', '.jpeg', '.png', '.webp'] },
-    maxFiles: MAX_FILES,
-    maxSize: MAX_SIZE,
-  })
-
-  const removeFile = (index: number) => {
-    setSelectedFiles((prev) => prev.filter((_, i) => i !== index))
-    setPreviews((prev) => prev.filter((_, i) => i !== index))
+  function replacePhotos(next: Photo[]) {
+    const kept = new Set(next)
+    photos.filter((p) => !kept.has(p)).forEach((p) => URL.revokeObjectURL(p.preview))
+    setPhotos(next)
   }
 
-  const handleSubmit = async () => {
-    if (selectedFiles.length === 0) return
-    setIsUploading(true)
+  function addPhotos(accepted: File[], rejected: FileRejection[]) {
+    const added = accepted.map((file) => ({ id: nextId.current++, file, preview: URL.createObjectURL(file) }))
+    // One photo: a new choice replaces the old one.
+    const all = mode === 'object' ? added : [...photos, ...added]
+    const next = all.slice(0, maxPhotos)
+    all.slice(maxPhotos).forEach((p) => URL.revokeObjectURL(p.preview))
+    replacePhotos(accepted.length ? next : photos)
+    if (rejected.length) setError(rejectionText(rejected, limits))
+    else if (all.length > maxPhotos) {
+      setError(mode === 'object' ? 'Only the first photo was kept.' : `Only the first ${maxPhotos} photos were kept.`)
+    } else setError(null)
+  }
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop: addPhotos,
+    accept: { 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/webp': ['.webp'] },
+    maxSize: limits.max_image_bytes,
+    multiple: mode === 'scene',
+    disabled: uploading,
+  })
+
+  const engine = objectEngine ?? objectEngines[0]?.id
+
+  async function submit() {
+    if (totalBytes > limits.max_upload_bytes) {
+      setError(`These photos are ${formatBytes(totalBytes)} together. The limit is ${formatBytes(limits.max_upload_bytes)}.`)
+      return
+    }
     setError(null)
+    setProgress(0)
     try {
-      const response = await uploadImages(selectedFiles, trainingIterations)
-      navigate(`/processing/${response.job_id}`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed')
-    } finally {
-      setIsUploading(false)
+      const job = await uploadImages(
+        photos.map((p) => p.file),
+        mode === 'object'
+          ? { iterations, detail, photoAngle, trainer: engine }
+          : { iterations, detail, cutout, trainer, cameraMethod },
+        setProgress,
+      )
+      navigate(`/processing/${job.job_id}`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The upload failed.')
+      setProgress(null)
     }
   }
 
-  const handleClear = () => {
-    setSelectedFiles([])
-    setPreviews([])
-    setError(null)
-  }
-
-  const totalSize = selectedFiles.reduce((s, f) => s + f.size, 0)
+  const percent = Math.round((progress ?? 0) * 100)
 
   return (
-    <div className="mx-auto">
-      <div className="text-center mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">
-          Reconstruct a Gaussian Splat Scene
-        </h1>
-        <p className="text-gray-600">
-          Upload a multi-view capture with overlapping images of the same object or scene.
+    <div className="mx-auto max-w-3xl space-y-6">
+      <fieldset>
+        <legend className="sr-only">What to build</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {MODES.map(({ id, name, description }) => {
+            const available = id === 'scene' ? canScene : canObject
+            return (
+              <Choice
+                key={id}
+                name="mode"
+                title={name}
+                description={available ? description : 'Not installed on this server. See the setup guide'}
+                checked={mode === id}
+                disabled={!available || uploading}
+                onSelect={() => {
+                  setMode(id)
+                  setError(null)
+                  if (id === 'object') replacePhotos(photos.slice(0, 1))
+                }}
+              />
+            )
+          })}
+        </div>
+      </fieldset>
+
+      <div
+        {...getRootProps({
+          role: 'button',
+          'aria-label': 'Choose photos',
+          className: `flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center transition-colors ${
+            isDragActive ? 'border-jade bg-jade-tint' : 'border-line hover:border-jade'
+          }`,
+        })}
+      >
+        <input {...getInputProps({ 'aria-label': 'Photos' })} />
+        <PhotosIcon className="h-10 w-10 text-jade" />
+        <p className="mt-4 font-medium">
+          {isDragActive ? 'Drop to add' : mode === 'object' ? 'Drop one photo here, or tap to choose' : 'Drop photos here, or tap to choose'}
+        </p>
+        <p className="mt-1 text-sm text-ink-soft">
+          JPG, PNG or WebP, up to {formatBytes(limits.max_image_bytes)} each
+          {mode === 'scene' && `, ${limits.min_images} to ${limits.max_images} photos`}
         </p>
       </div>
 
-      <div
-        {...getRootProps()}
-        className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
-          isDragActive
-            ? 'border-gray-900 bg-gray-50'
-            : 'border-gray-300 hover:border-gray-400'
-        }`}
-      >
-        <input {...getInputProps()} />
-        <svg className="w-10 h-10 mx-auto text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-        {isDragActive ? (
-          <p className="text-gray-600">Drop images here...</p>
-        ) : (
-          <>
-            <p className="text-gray-600 mb-1">
-              Drag and drop images here, or click to select
-            </p>
-            <p className="text-sm text-gray-400">
-              JPG, PNG, WebP — up to {MAX_FILES} images, 10 MB each
-            </p>
-          </>
-        )}
-      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      {selectedFiles.length > 0 && (
-        <div className="mt-6 border border-gray-200 rounded-xl p-6 bg-white">
-          <div className="flex flex-col lg:flex-row gap-6">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between mb-4">
-                <p className="text-sm text-gray-600">
-                  {selectedFiles.length} image{selectedFiles.length > 1 ? 's' : ''} selected
-                  {' · '}
-                  {(totalSize / 1024).toFixed(0)} KB total
-                  {selectedFiles.length >= 4 && (
-                    <span className="ml-2 px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full">
-                      Multi-view ready
-                    </span>
-                  )}
-                </p>
-                <button
-                  onClick={handleClear}
-                  disabled={isUploading}
-                  className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-50"
-                >
-                  Clear all
-                </button>
-              </div>
-
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                {previews.map((src, idx) => (
-                  <div key={idx} className="relative group aspect-square bg-gray-100 rounded-lg overflow-hidden">
-                    <img src={src} alt={`Preview ${idx}`} className="w-full h-full object-cover" />
-                    <button
-                      onClick={() => removeFile(idx)}
-                      disabled={isUploading}
-                      className="absolute top-1 right-1 w-6 h-6 bg-black/60 text-white rounded-full text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-0"
-                    >
-                      ×
-                    </button>
-                    <span className="absolute bottom-1 left-1 text-[10px] bg-black/50 text-white px-1.5 rounded">
-                      {idx + 1}
-                    </span>
-                  </div>
-                ))}
-              </div>
+      {photos.length > 0 && (
+        <Card className="space-y-8">
+          <div>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <p className="text-sm text-ink-soft">
+                {photos.length} {photos.length === 1 ? 'photo' : 'photos'}, {formatBytes(totalBytes)}
+              </p>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => replacePhotos([])}
+                className="min-h-11 rounded-lg px-2 text-sm font-medium text-jade disabled:opacity-50"
+              >
+                Remove all
+              </button>
             </div>
-
-            <div className="lg:w-96 shrink-0">
-              <div className="mb-4">
-                <h3 className="text-sm font-medium text-gray-900 mb-2">Training quality</h3>
-                <div className="grid grid-cols-1 gap-3">
-                  {TRAINING_PRESETS.map((preset) => {
-                    const active = trainingIterations === preset.iterations
-                    return (
-                      <button
-                        key={preset.key}
-                        type="button"
-                        onClick={() => setTrainingIterations(preset.iterations)}
-                        disabled={isUploading}
-                        className={`text-left rounded-lg border p-3 transition-colors ${
-                          active
-                            ? 'border-gray-900 bg-gray-50'
-                            : 'border-gray-200 hover:border-gray-400'
-                        } disabled:opacity-50`}
-                      >
-                        <p className="font-medium text-gray-900">
-                          {preset.label} · {preset.iterations.toLocaleString()}
-                        </p>
-                        <p className="text-xs text-gray-600 mt-1">
-                          {preset.description}
-                        </p>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  onClick={handleClear}
-                  disabled={isUploading}
-                  className="flex-1 px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50 whitespace-nowrap"
-                >
-                  Clear
-                </button>
-                <button
-                  onClick={handleSubmit}
-                  disabled={isUploading || selectedFiles.length === 0}
-                  className="flex-1 px-6 py-2 bg-gray-900 text-white rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center justify-center gap-2 whitespace-nowrap"
-                >
-                  {isUploading ? (
-                    <>
-                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                      </svg>
-                      Uploading...
-                    </>
-                  ) : (
-                    'Start training'
-                  )}
-                </button>
-              </div>
-            </div>
+            <ul className={mode === 'object' ? 'mx-auto max-w-xs' : 'grid grid-cols-3 gap-3 sm:grid-cols-5'}>
+              {photos.map(({ id, file, preview }) => (
+                <li key={id} className="relative aspect-square overflow-hidden rounded-lg bg-mist">
+                  <img src={preview} alt={file.name} className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    aria-label={`Remove ${file.name}`}
+                    disabled={uploading}
+                    onClick={() => replacePhotos(photos.filter((p) => p.id !== id))}
+                    className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-white text-ink disabled:opacity-50"
+                  >
+                    <CloseIcon className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
+
+          {mode === 'scene' ? (
+            <>
+              <fieldset>
+                <legend className="mx-auto mb-3 font-medium">Quality</legend>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {PRESETS.map((preset) => (
+                    <Choice
+                      key={preset.iterations}
+                      name="quality"
+                      title={preset.name}
+                      description={preset.description}
+                      checked={iterations === preset.iterations}
+                      disabled={uploading}
+                      onSelect={() => setIterations(preset.iterations)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+              {health?.cutout && (
+                <fieldset>
+                  <legend className="mx-auto mb-3 font-medium">What to keep</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Choice
+                      name="cutout"
+                      title="The whole scene"
+                      description="Rooms, buildings and places."
+                      checked={!cutout}
+                      disabled={uploading}
+                      onSelect={() => setCutout(false)}
+                    />
+                    <Choice
+                      name="cutout"
+                      title="Only the object"
+                      description="Removes the background, for example around a guitar."
+                      checked={cutout}
+                      disabled={uploading}
+                      onSelect={() => setCutout(true)}
+                    />
+                  </div>
+                </fieldset>
+              )}
+              <EngineChoices
+                legend="Photo matching"
+                name="camera-method"
+                engines={cameraMethods}
+                value={cameraMethod ?? cameraMethods[0]?.id}
+                onChange={setCameraMethod}
+                disabled={uploading}
+              />
+              <EngineChoices
+                legend="Training method"
+                name="trainer"
+                engines={trainers}
+                value={trainer ?? trainers[0]?.id}
+                onChange={setTrainer}
+                disabled={uploading}
+              />
+            </>
+          ) : (
+            <>
+              <EngineChoices
+                legend="Model"
+                name="object-engine"
+                engines={objectEngines}
+                value={engine}
+                onChange={setObjectEngine}
+                disabled={uploading}
+              />
+              {engine === 'triposr' && (
+                <fieldset>
+                  <legend className="mx-auto mb-3 font-medium">Where was the camera?</legend>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {ANGLES.map(({ id, name, description }) => (
+                      <Choice
+                        key={id}
+                        name="photo-angle"
+                        title={name}
+                        description={description}
+                        checked={photoAngle === id}
+                        disabled={uploading}
+                        onSelect={() => setPhotoAngle(id)}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </>
+          )}
+
+          <fieldset>
+            <legend className="mx-auto mb-3 font-medium">GLB model</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {DETAILS.map(({ id, name, description }) => (
+                <Choice
+                  key={id}
+                  name="detail"
+                  title={name}
+                  description={description}
+                  checked={detail === id}
+                  disabled={uploading}
+                  onSelect={() => setDetail(id)}
+                />
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="flex flex-col items-center gap-3">
+            <Button
+              variant="primary"
+              className="w-full max-w-xs"
+              disabled={uploading || missing > 0}
+              onClick={() => void submit()}
+            >
+              {!uploading
+                ? mode === 'object'
+                  ? 'Build the model'
+                  : 'Start training'
+                : percent < 100
+                  ? `Uploading, ${percent}%`
+                  : 'Checking the photos'}
+            </Button>
+            {uploading && (
+              <progress aria-label="Upload" value={percent} max={100} className="h-1.5 w-full max-w-xs accent-jade" />
+            )}
+            {missing > 0 && (
+              <p className="text-sm text-ink-soft">
+                Add at least {missing} more {missing === 1 ? 'photo' : 'photos'} to start.
+              </p>
+            )}
+          </div>
+        </Card>
       )}
 
-      {error && (
-        <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-          <p className="text-red-600 text-sm">{error}</p>
-        </div>
-      )}
-
-      <div className="mt-8 p-6 bg-gray-100 rounded-xl">
-        <h3 className="font-medium text-gray-900 mb-2">Tips for best results:</h3>
-        <ul className="text-sm text-gray-600 space-y-1">
-          <li>• Capture one static object or scene with high overlap between neighboring views</li>
-          <li>• Walk around the subject in a smooth orbit and keep lighting consistent</li>
-          <li>• Avoid reflective, transparent, or moving subjects</li>
-          <li>• Include at least 4 images, and 8-16 usually works better</li>
-        </ul>
-      </div>
+      <section aria-labelledby="tips" className="px-2 pt-2 text-center">
+        <h2 id="tips" className="font-semibold">
+          Photos that work well
+        </h2>
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
+          {mode === 'object'
+            ? 'Use one object, fully inside the photo, in even light and in front of a plain background. Hold the camera level with the object: a photo from above gives a leaning, distorted shape.'
+            : 'Take 20 to 60 sharp photos while walking around the subject, each overlapping the last by more than half. Keep the light the same, and avoid glass, mirrors and anything that moves.'}
+        </p>
+      </section>
     </div>
+  )
+}
+
+export default function UploadPage() {
+  const { state } = useBackend()
+  return (
+    <>
+      <PageHeader title="Upload photos">Photos become a 3D scene or a 3D model on your own server.</PageHeader>
+      {state === 'ready' ? <UploadForm /> : <ServerNotice state={state} />}
+    </>
   )
 }

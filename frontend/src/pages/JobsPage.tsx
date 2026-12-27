@@ -1,299 +1,169 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { deleteFailedJob, listJobs } from '../services/api'
-import { JobStatus, JobSummary } from '../types'
+import { Link } from 'react-router-dom'
+import { AlertIcon, SplatsIcon, TrashIcon } from '../components/icons'
 import LogPanel from '../components/LogPanel'
+import ServerNotice from '../components/ServerNotice'
+import { Button, ButtonLink, ErrorNote, Loading, Message, PageHeader, StatusBadge, statusLabel } from '../components/ui'
+import { useBackend } from '../hooks/useBackend'
+import { engineText } from '../lib/engines'
+import { formatBytes, formatDuration, sceneName } from '../lib/format'
+import { deleteFailedJob, getFileUrl, listJobs } from '../services/api'
+import { JobStatus, JobSummary } from '../types'
 
-type FilterOption = 'all' | JobStatus
+const STATUSES: JobStatus[] = ['ready', 'training', 'posing', 'uploaded', 'cancelled', 'failed']
 
-const FILTERS: { value: FilterOption; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'ready', label: 'Ready' },
-  { value: 'training', label: 'Training' },
-  { value: 'posing', label: 'Posing' },
-  { value: 'uploaded', label: 'Queued' },
-  { value: 'cancelled', label: 'Cancelled' },
-  { value: 'failed', label: 'Failed' },
-]
+function JobCard({ job, onDelete }: { job: JobSummary; onDelete: (job: JobSummary) => void }) {
+  const name = sceneName(job.original_filename)
+  const facts = [
+    job.input_count ? `${job.input_count} ${job.input_count === 1 ? 'photo' : 'photos'}` : null,
+    job.ply_bytes ? formatBytes(job.ply_bytes) : null,
+    job.metrics?.processing_time_s ? formatDuration(job.metrics.processing_time_s) : null,
+  ].filter(Boolean)
 
-const STATUS_BADGE: Record<JobStatus, string> = {
-  uploaded: 'bg-gray-100 text-gray-700 border-gray-200',
-  posing: 'bg-blue-50 text-blue-700 border-blue-200',
-  training: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  cancelled: 'bg-amber-50 text-amber-700 border-amber-200',
-  ready: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  failed: 'bg-red-50 text-red-700 border-red-200',
+  return (
+    <li className="relative flex flex-col overflow-hidden rounded-xl border border-line bg-white transition-colors focus-within:border-jade hover:border-jade">
+      <div className="relative flex aspect-video items-center overflow-hidden justify-center bg-jade-tint text-jade">
+        {job.thumbnail ? (
+          <img src={getFileUrl(job.thumbnail)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+        ) : (
+          <SplatsIcon className="h-10 w-10" />
+        )}
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="min-w-0 truncate font-medium">
+            <Link to={job.has_artifact ? `/view/${job.job_id}` : `/processing/${job.job_id}`} className="after:absolute after:inset-0">
+              {name}
+            </Link>
+          </h2>
+          <StatusBadge status={job.status} />
+        </div>
+        <p className="text-sm text-ink-soft">{new Date(job.created_at).toLocaleString()}</p>
+        {facts.length > 0 && <p className="text-sm text-ink-soft">{facts.join(', ')}</p>}
+        {job.metrics && job.status === 'ready' && (
+          <p className="text-sm text-ink-soft">Made with {engineText(job.metrics.pipeline_mode).name}</p>
+        )}
+        {job.error && <p className="line-clamp-3 break-words text-sm text-red-700">{job.error}</p>}
+      </div>
+      {job.status === 'failed' && (
+        <button
+          type="button"
+          aria-label={`Delete ${name}`}
+          title="Delete"
+          onClick={() => onDelete(job)}
+          className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 hover:border-red-400"
+        >
+          <TrashIcon />
+        </button>
+      )}
+    </li>
+  )
 }
 
-function formatBytes(n: number | null): string {
-  if (n == null) return '—'
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`
-  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`
-}
-
-export default function JobsPage() {
-  const navigate = useNavigate()
-  const [jobs, setJobs] = useState<JobSummary[]>([])
-  const [filter, setFilter] = useState<FilterOption>('all')
-  const [isLoading, setIsLoading] = useState(true)
+function JobList() {
+  const [jobs, setJobs] = useState<JobSummary[] | null>(null)
+  const [filter, setFilter] = useState<JobStatus | 'all'>('all')
   const [error, setError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [showLogs, setShowLogs] = useState(false)
-  const [deletingJobId, setDeletingJobId] = useState<string | null>(null)
 
-  const fetchJobs = useCallback(async (activeRef = true) => {
+  const load = useCallback(async () => {
     try {
-      const data = await listJobs()
-      if (!activeRef) return
-      setJobs(data.jobs)
+      setJobs((await listJobs()).jobs)
       setError(null)
-    } catch (err) {
-      if (!activeRef) return
-      setError(err instanceof Error ? err.message : 'Failed to load jobs')
-    } finally {
-      if (activeRef) setIsLoading(false)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load the scenes.')
     }
   }, [])
 
   useEffect(() => {
-    let active = true
-    const poll = () => {
-      void fetchJobs(active)
-    }
-    poll()
-    const interval = setInterval(poll, 4000)
-    return () => {
-      active = false
-      clearInterval(interval)
-    }
-  }, [fetchJobs])
+    void load()
+    const timer = setInterval(() => {
+      if (!document.hidden) void load()
+    }, 4000)
+    return () => clearInterval(timer)
+  }, [load])
 
-  const filtered = filter === 'all' ? jobs : jobs.filter((j) => j.status === filter)
-  const counts = jobs.reduce<Record<string, number>>((acc, j) => {
-    acc[j.status] = (acc[j.status] || 0) + 1
-    return acc
-  }, {})
+  async function remove(job: JobSummary) {
+    const name = sceneName(job.original_filename)
+    if (!window.confirm(`Delete "${name}" and its photos from the server? This cannot be undone.`)) return
+    try {
+      await deleteFailedJob(job.job_id)
+      setDeleteError(null)
+      await load()
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Could not delete the job.')
+    }
+  }
+
+  if (!jobs) {
+    if (!error) return <Loading label="Loading your scenes" />
+    return (
+      <Message icon={AlertIcon} tone="error" title="The scenes could not be loaded" actions={<Button onClick={() => void load()}>Try again</Button>}>
+        <p>{error}</p>
+      </Message>
+    )
+  }
+
+  if (jobs.length === 0) {
+    return (
+      <Message
+        icon={SplatsIcon}
+        title="No scenes yet"
+        actions={
+          <ButtonLink to="/upload" variant="primary">
+            Upload photos
+          </ButtonLink>
+        }
+      >
+        <p>Upload photos to build your first one. It will show up here.</p>
+      </Message>
+    )
+  }
+
+  const present = STATUSES.filter((status) => jobs.some((job) => job.status === status))
+  // The last job of a status may be gone after a refresh.
+  const active = filter !== 'all' && present.includes(filter) ? filter : 'all'
+  const shown = active === 'all' ? jobs : jobs.filter((job) => job.status === active)
 
   return (
-    <div>
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-1">Trained Scenes</h1>
-          <p className="text-gray-600">
-            Every 3DGRUT reconstruction you've ever launched, discovered from
-            the outputs directory.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <div className="space-y-6">
+      {(error || deleteError) && <ErrorNote>{deleteError ?? `${error} Showing the last known list.`}</ErrorNote>}
+      <div role="group" aria-label="Filter by status" className="flex flex-wrap justify-center gap-2">
+        {(['all', ...present] as const).map((status) => (
           <button
-            onClick={() => setShowLogs((v) => !v)}
-            className="px-3 py-2 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+            key={status}
+            type="button"
+            aria-pressed={active === status}
+            onClick={() => setFilter(status)}
+            className="min-h-11 rounded-full border border-line bg-white px-4 text-sm font-medium text-ink-soft transition-colors hover:border-jade aria-pressed:border-jade aria-pressed:bg-jade-tint aria-pressed:text-jade-dark"
           >
-            {showLogs ? 'Hide server logs' : 'Show server logs'}
+            {status === 'all' ? 'All' : statusLabel(status)}{' '}
+            {status === 'all' ? jobs.length : jobs.filter((job) => job.status === status).length}
           </button>
-          <Link
-            to="/"
-            className="px-3 py-2 text-sm bg-gray-900 text-white rounded-lg hover:bg-gray-800"
-          >
-            + New Reconstruction
-          </Link>
-        </div>
+        ))}
       </div>
-
-      {showLogs && (
-        <div className="mb-6">
-          <LogPanel title="All backend logs" />
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-2 mb-6">
-        {FILTERS.map(({ value, label }) => {
-          const count =
-            value === 'all'
-              ? jobs.length
-              : counts[value] || 0
-          const isActive = filter === value
-          return (
-            <button
-              key={value}
-              onClick={() => setFilter(value)}
-              className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
-                isActive
-                  ? 'bg-gray-900 text-white border-gray-900'
-                  : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
-              }`}
-            >
-              {label}
-              <span
-                className={`ml-2 text-xs ${
-                  isActive ? 'text-gray-300' : 'text-gray-500'
-                }`}
-              >
-                {count}
-              </span>
-            </button>
-          )
-        })}
+      <ul className="flex flex-wrap justify-center gap-5 [&>li]:w-full sm:[&>li]:w-[calc(50%-0.625rem)] lg:[&>li]:w-[calc(33.333%-0.84rem)]">
+        {shown.map((job) => (
+          <JobCard key={job.job_id} job={job} onDelete={(target) => void remove(target)} />
+        ))}
+      </ul>
+      <div className="flex justify-center">
+        <Button aria-expanded={showLogs} onClick={() => setShowLogs((v) => !v)}>
+          {showLogs ? 'Hide the server log' : 'Show the server log'}
+        </Button>
       </div>
-
-      {isLoading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin h-8 w-8 border-4 border-gray-900 border-t-transparent rounded-full" />
-        </div>
-      ) : error ? (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-          {error}
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="py-20 text-center text-gray-500">
-          <p className="mb-2">No jobs match this filter.</p>
-          <Link to="/" className="text-gray-900 underline">
-            Start your first reconstruction →
-          </Link>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((job) => {
-            const created = new Date(job.created_at).toLocaleString()
-            const canOpen = job.has_artifact
-            const inner = (
-              <div
-                className={`h-full flex flex-col bg-white border rounded-xl overflow-hidden transition-shadow ${
-                  canOpen
-                    ? 'border-gray-200 hover:shadow-md hover:border-gray-300'
-                    : 'border-gray-200'
-                }`}
-              >
-                <div className="aspect-video bg-gray-100 flex items-center justify-center overflow-hidden">
-                  {job.thumbnail ? (
-                    <img
-                      src={job.thumbnail}
-                      alt={`Thumbnail for ${job.job_id}`}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <svg
-                      className="w-10 h-10 text-gray-300"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.5}
-                        d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
-                      />
-                    </svg>
-                  )}
-                </div>
-                <div className="p-4 flex-1 flex flex-col">
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <p className="font-medium text-gray-900 truncate">
-                      {job.original_filename || 'Untitled capture'}
-                    </p>
-                    <span
-                      className={`shrink-0 text-[11px] uppercase tracking-wide px-2 py-0.5 rounded-full border ${
-                        STATUS_BADGE[job.status]
-                      }`}
-                    >
-                      {job.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-500 font-mono truncate mb-3">
-                    {job.job_id}
-                  </p>
-                  <dl className="grid grid-cols-2 gap-y-1 text-xs text-gray-600 mb-3">
-                    <dt className="text-gray-400">Created</dt>
-                    <dd className="text-right">{created}</dd>
-                    <dt className="text-gray-400">Inputs</dt>
-                    <dd className="text-right">{job.input_count || '—'}</dd>
-                    <dt className="text-gray-400">PLY size</dt>
-                    <dd className="text-right">{formatBytes(job.ply_bytes)}</dd>
-                    {job.metrics?.processing_time_s != null && (
-                      <>
-                        <dt className="text-gray-400">Train time</dt>
-                        <dd className="text-right">
-                          {job.metrics.processing_time_s}s
-                        </dd>
-                      </>
-                    )}
-                    {job.metrics?.device && (
-                      <>
-                        <dt className="text-gray-400">Device</dt>
-                        <dd className="text-right truncate">
-                          {job.metrics.device}
-                        </dd>
-                      </>
-                    )}
-                  </dl>
-                  {job.error && (
-                    <p className="text-xs text-red-600 mb-3 line-clamp-3">
-                      {job.error}
-                    </p>
-                  )}
-                  <div className="mt-auto flex items-center gap-2 text-sm">
-                    {canOpen ? (
-                      <span className="text-gray-900 font-medium">
-                        Open viewer →
-                      </span>
-                    ) : job.status === 'failed' ? (
-                      <span className="text-red-600">View logs →</span>
-                    ) : (
-                      <span className="text-gray-500">Track progress →</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )
-
-            return (
-              <div
-                key={job.job_id}
-                className="block relative"
-              >
-                {job.status === 'failed' && (
-                  <button
-                    onClick={async (e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      if (deletingJobId) return
-                      const confirmed = window.confirm(
-                        `Delete failed job ${job.job_id}? This removes its output folder permanently.`
-                      )
-                      if (!confirmed) return
-                      setDeletingJobId(job.job_id)
-                      try {
-                        await deleteFailedJob(job.job_id)
-                        await fetchJobs(true)
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : 'Failed to delete failed job')
-                      } finally {
-                        setDeletingJobId(null)
-                      }
-                    }}
-                    disabled={deletingJobId === job.job_id}
-                    className="absolute top-2 right-2 z-10 px-2.5 py-1 text-xs rounded-md border border-red-300 text-red-700 bg-white hover:bg-red-50 disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {deletingJobId === job.job_id ? 'Deleting...' : 'Delete'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const href = canOpen ? `/view/${job.job_id}` : `/processing/${job.job_id}`
-                    navigate(href)
-                  }}
-                  className="w-full text-left"
-                >
-                  {inner}
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      )}
+      {showLogs && <LogPanel title="Server log" />}
     </div>
+  )
+}
+
+export default function JobsPage() {
+  const { state, canManage } = useBackend()
+  return (
+    <>
+      <PageHeader title="Scenes">Everything built on this server, newest first.</PageHeader>
+      {canManage || state === 'ready' ? <JobList /> : <ServerNotice state={state} />}
+    </>
   )
 }

@@ -32,6 +32,7 @@ declare module '@mkkellogg/gaussian-splats-3d' {
     update(): void
     render(): void
     dispose(): Promise<void>
+    getSplatMesh(): { getSplatCount(): number; computeBoundingBox(applyTransforms?: boolean): import('three').Box3 }
   }
 
   export class DropInViewer {

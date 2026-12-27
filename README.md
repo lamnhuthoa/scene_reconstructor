@@ -1,144 +1,116 @@
-# Scene Reconstructor with Gaussian Splatting
+# Scene Reconstructor
 
-Train and inspect a 3D Gaussian scene from overlapping images using NVIDIA 3DGRUT, with full job management from browser upload to interactive visualization.
+Turn photos into 3D on your own computer, and explore the result in the browser.
 
-## What this app provides
+![The demo scene in the viewer](docs/images/demo.webp)
 
-- Multi-image upload with per-job training presets:
-  - Quick (`7000`)
-  - Standard (`15000`)
-  - High Quality (`30000`, default)
-- End-to-end reconstruction pipeline:
-  - COLMAP calibration
-  - 3DGRUT training
-  - PLY export
-- Jobs dashboard with:
-  - status filters
-  - failed-job deletion
-  - global backend logs
-- Processing page with:
-  - live backend log stream
-  - cancel training button
-- Viewer page with:
-  - browser splat viewer
-  - novel-view render gallery
-  - per-run training loss chart
-  - NVIDIA viser sidecar launcher
+[![CI](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml/badge.svg)](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml)
 
-## Real-world application areas
+| You have | You get | How |
+| --- | --- | --- |
+| Many overlapping photos of a place or an object | A true-to-life 3D scene (`.ply`) and a textured model (`.glb`) | COLMAP finds the cameras, then Gaussian splats are trained |
+| One photo of an object | A 3D model (`.glb`) | An AI model builds the shape and guesses the hidden sides |
 
-Based on current literature and industry writeups, Gaussian splatting is widely used for:
+The web app opens with a demo scene, so you can try the viewer without a graphics card.
 
-- **Digital twins:** fast photoreal reconstruction for facilities, infrastructure, and operations review.
-- **Robotics simulation and planning:** scene reconstruction that can feed perception and manipulation workflows.
-- **Cultural heritage and museums:** preserving spaces/artifacts with immersive, high-detail digital capture.
-- **AR/VR content production:** efficient creation of realistic scenes from image captures.
-- **Inspection and as-built verification:** reconstructing complex geometry from camera sweeps for QA workflows.
+## Features
 
-## Runtime requirements
-
-- Python `3.11+`
-- Node.js `18+`
-- NVIDIA GPU with CUDA support (recommended for practical training times)
-- COLMAP available on PATH (or cloned under `ai_pipeline/colmap` with build/runtime available)
-- 3DGRUT runtime at `ai_pipeline/3dgrut`
-
-The backend can start even when runtime dependencies are missing, but `/health` will report `inference_ready: false`.
+- **Scenes from photos**, trained with NVIDIA 3DGRUT, or with Brush on AMD, Intel and Apple graphics
+- **Background removal** that keeps only the object, for example a guitar
+- **GLB export** with 20, 50 or 120 thousand triangles, upright and textured for Three.js and Blender
+- **Models from one photo** with TripoSR, Stable Fast 3D or TripoSG
+- **Browser viewer** for PLY, SPLAT, KSPLAT and GLB files, on phones too. Files you open stay on your device
+- **Live progress**, logs, cancelling, and a list of everything you built
+- **Private by default**: without an access key, only the computer running the server can use it
 
 ## Quick start
 
-### 1) Fetch pipeline repos
-
-Use provided bootstrap scripts:
+You need Python 3.11 or newer and Node.js 22 or newer.
 
 ```bash
-# PowerShell (Windows)
-.\scripts\clone_ai_pipeline_repos.ps1
+git clone https://github.com/lamnhuthoa/scene_reconstructor.git
+cd scene_reconstructor
 
-# Optional: update existing clones
-.\scripts\clone_ai_pipeline_repos.ps1 -PullIfExists
-```
-
-```bash
-# bash
-bash ./scripts/clone_ai_pipeline_repos.sh
-
-# Optional: update existing clones
-bash ./scripts/clone_ai_pipeline_repos.sh --pull-if-exists
-```
-
-### 2) Install backend + frontend
-
-```bash
-# Backend
+# Terminal 1: backend
 cd backend
 python -m venv venv
-venv\Scripts\activate
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-
-# Frontend
-cd ../frontend
-npm install
-```
-
-### 3) Install 3DGRUT runtime env
-
-```bash
-cd ../ai_pipeline/3dgrut
-.\install_env_uv.ps1
-```
-
-### 4) Run services
-
-```bash
-# Terminal 1
-cd backend
 uvicorn app.main:app --port 8002
 
-# Terminal 2
+# Terminal 2: web app
 cd frontend
+npm ci
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173).
+Open <http://localhost:5173>. The demo works right away. To build your own scenes, install at least one engine:
 
-## API (core endpoints)
-
-| Endpoint | Method | Description |
+| Engine | For | Needs |
 | --- | --- | --- |
-| `/api/upload` | `POST` | Upload image set and create job (`training_iterations` supported) |
-| `/api/status/{job_id}` | `GET` | Poll job state |
-| `/api/cancel/{job_id}` | `POST` | Cancel an in-progress job |
-| `/api/result/{job_id}` | `GET` | Get artifact URLs, loss curve, and metrics |
-| `/api/jobs` | `GET` | List jobs (disk + in-memory) |
-| `/api/jobs/{job_id}` | `DELETE` | Delete failed job |
-| `/api/logs` | `GET` | Stream buffered backend logs |
-| `/api/viser/{job_id}/start` | `POST` | Launch viser for a job |
-| `/api/viser/stop` | `POST` | Stop viser |
-| `/api/viser/status` | `GET` | Query viser session |
+| [3DGRUT](https://github.com/nv-tlabs/3dgrut) and [COLMAP](https://colmap.github.io/) | Scenes, the default | NVIDIA GPU with CUDA |
+| [Brush](https://github.com/ArthurBrussee/brush) and COLMAP | Scenes | Any recent GPU |
+| [TripoSR](https://github.com/VAST-AI-Research/TripoSR) | One photo | About 6 GB of GPU memory, or a slow run on the CPU |
 
-## Project structure
+The [setup guide](docs/setup.md) covers each of them. The app finds what is installed and offers only what works.
 
-```text
-2d-to-3d/
-├── backend/              # FastAPI routes + pipeline orchestration
-├── frontend/             # React UI (upload, jobs, processing, viewer)
-├── ai_pipeline/          # External COLMAP/3DGRUT runtimes (gitignored)
-├── scripts/              # Repo bootstrap scripts
-├── outputs/              # Job workspaces and exported artifacts
-└── docs/                 # Setup, usage, pipeline, architecture
+## Use a model in Three.js
+
+```js
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+
+const { scene: model } = await new GLTFLoader().loadAsync('/model.glb')
+scene.add(model)
 ```
+
+The colours come from photos and already contain the light, so the material is unlit. The [usage guide](docs/usage.md#three-js) shows how to make the model react to your own lights.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Browser["Web app<br/>React, Three.js"] -->|photos| API["API<br/>FastAPI"]
+    API --> Jobs["Job service<br/>one job at a time"]
+    Jobs --> Pipeline["Pipeline<br/>cameras, training, cut-out, mesh"]
+    Pipeline --> Tools["COLMAP, 3DGRUT,<br/>Brush, TripoSR"]
+    Pipeline --> Store[("outputs/")]
+    Store -->|PLY, GLB| Browser
+```
+
+Each engine sits behind a small interface, so replacing one does not touch the rest. See [Architecture](docs/architecture.md).
+
+## Security
+
+- Job ids are checked on every route, so a request cannot leave the `outputs` folder
+- Uploads are limited while they arrive, and their real content is checked before anything is saved
+- Managing the server takes `API_TOKEN`, or a request from the server's own computer when no token is set
+- People with the link to a scene can view it. Your photos, logs and other scenes stay private
+- Previews are stored without photo metadata such as GPS positions
+
+Found a problem? Please contact the owner before publishing details.
 
 ## Documentation
 
-- [Setup Guide](docs/setup.md)
-- [Usage Guide](docs/usage.md)
-- [Pipeline](docs/pipeline.md)
-- [Architecture](docs/architecture.md)
+- [Setup](docs/setup.md): install the engines
+- [Usage and API](docs/usage.md): photo tips, options, endpoints
+- [Pipeline](docs/pipeline.md): each step, and why these tools were chosen
+- [Architecture](docs/architecture.md): layers, decisions and security model
+- [Deployment](docs/deployment.md): Cloudflare, tunnel and GitHub Pages
+- [3D printing](docs/printing.md): design proposal, not built yet
 
-## Acknowledgments
+## Development
 
-- [3D Gaussian Splatting (Kerbl et al.)](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/)
-- [nv-tlabs/3dgrut](https://github.com/nv-tlabs/3dgrut)
-- [GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D)
-- [FastAPI](https://fastapi.tiangolo.com/)
+```bash
+cd backend && pip install -r requirements-dev.txt && ruff check . && python -m pytest
+cd frontend && npm run lint && npm test && npm run build
+```
+
+The tests run the whole pipeline with stand-ins for COLMAP and the trainers. They prove that the steps connect, not how good a scene looks. That needs a GPU and real photos.
+
+## Credits
+
+The demo scene is generated by [`scripts/make_demo_scene.py`](scripts/make_demo_scene.py). It is inspired by the One Pillar Pagoda in Hanoi and uses no photos or third-party models.
+
+Built with [COLMAP](https://github.com/colmap/colmap), [3DGRUT](https://github.com/nv-tlabs/3dgrut), [Brush](https://github.com/ArthurBrussee/brush), [TripoSR](https://github.com/VAST-AI-Research/TripoSR), [GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D), [xatlas](https://github.com/jpcy/xatlas), [rembg](https://github.com/danielgatis/rembg), [Three.js](https://threejs.org/) and [FastAPI](https://fastapi.tiangolo.com/). The typeface is [Be Vietnam Pro](https://www.npmjs.com/package/@fontsource/be-vietnam-pro) (OFL-1.1). These projects have their own licences, and you install the engines yourself.
+
+This repository has no licence yet, so all rights are reserved.

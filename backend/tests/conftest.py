@@ -1,0 +1,131 @@
+# ruff: noqa: E402
+import io
+import os
+import sys
+import tempfile
+from dataclasses import replace
+from pathlib import Path
+
+# app.main builds the real app when imported, so point it somewhere safe.
+os.environ["OUTPUTS_DIR"] = tempfile.mkdtemp(prefix="scene-tests-")
+for name in ("API_TOKEN", "ALLOWED_ORIGINS"):
+    os.environ.pop(name, None)
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.container import Container
+from app.core.config import Settings
+from app.domain.engine import Engine
+from app.main import create_app
+from app.pipeline.builder import BuildResult
+
+TOKEN = "test-token-with-enough-length"
+
+
+class RecordingBuilder:
+    """Stands in for the pipeline and remembers what it was asked to do."""
+
+    def __init__(self):
+        self.jobs = []
+
+    async def build(self, photos, job_dir, options, report):
+        self.jobs.append((photos, options))
+        (job_dir / "artifacts").mkdir()
+        (job_dir / "artifacts" / "scene.ply").write_bytes(b"ply")
+        return BuildResult("cuda:0", "gaussian_ply", options.camera_method, len(photos))
+
+
+@pytest.fixture
+def outputs(tmp_path):
+    root = tmp_path / "project" / "outputs"
+    root.mkdir(parents=True)
+    return root
+
+
+@pytest.fixture
+def container(outputs):
+    return Container.build(Settings(outputs_dir=outputs))
+
+
+@pytest.fixture
+def configure(container):
+    """Change settings of the running app."""
+
+    def apply(**changes):
+        settings = replace(container.settings, **changes)
+        container.settings = settings
+        container.jobs._settings = settings
+        container.drafts._settings = settings
+
+    return apply
+
+
+@pytest.fixture
+def ready(container):
+    """Pretend that some engines work, and record the jobs they get."""
+    tools = container.toolbox
+    tools.detecting = False
+    tools.trainers = [Engine("3dgrt"), Engine("3dgut"), Engine("brush", "missing")]
+    tools.camera_methods = [
+        Engine("sift"), Engine("aliked_lightglue"), Engine("sift_global", "missing"),
+    ]
+    tools.photo_models = [Engine("triposr"), Engine("triposg", "missing")]
+    container.jobs._builder = RecordingBuilder()
+    return container.jobs._builder.jobs
+
+
+@pytest.fixture
+def local(container):
+    return TestClient(
+        create_app(container), base_url="http://localhost:8002", client=("127.0.0.1", 5000)
+    )
+
+
+@pytest.fixture
+def remote(container):
+    return TestClient(
+        create_app(container), base_url="https://api.example.com", client=("203.0.113.9", 5000)
+    )
+
+
+@pytest.fixture
+def photo():
+    def make(fmt="JPEG", size=(32, 24), **options):
+        buffer = io.BytesIO()
+        Image.new("RGB", size, (40, 120, 90)).save(buffer, fmt, **options)
+        return buffer.getvalue()
+
+    return make
+
+
+@pytest.fixture
+def finished_job(outputs):
+    def make(job_id="scene-1"):
+        folder = outputs / job_id
+        (folder / "artifacts" / "renders").mkdir(parents=True)
+        (folder / "uploads").mkdir()
+        (folder / "artifacts" / "scene.ply").write_bytes(b"ply")
+        (folder / "artifacts" / "renders" / "view_000.png").write_bytes(b"png")
+        (folder / "uploads" / "view_000.jpg").write_bytes(b"private photo")
+        (folder / "viser.log").write_text("private log")
+        return folder
+
+    return make
+
+
+@pytest.fixture
+def program():
+    """Write a small Python program that can be started like any other."""
+
+    def make(folder: Path, name: str, code: str) -> str:
+        folder.mkdir(parents=True, exist_ok=True)
+        script = folder / f"{name}_program.py"
+        script.write_text(code)
+        launcher = folder / name
+        launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
+        launcher.chmod(0o755)
+        return str(launcher)
+
+    return make

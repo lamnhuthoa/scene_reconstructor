@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "type": "generated_scene",
+  "format": "splat",
+  "viewer": {
+    "cameraUp": [
+      0,
+      1,
+      0
+    ],
+    "initialCameraPosition": [
+      9.6,
+      7.0,
+      14.2
+    ],
+    "initialCameraLookAt": [
+      0,
+      1.75,
+      0
+    ],
+    "splatAlphaRemovalThreshold": 1,
+    "sceneBounds": {
+      "min": [
+        -6.757,
+        -0.35,
+        -6.634
+      ],
+      "max": [
+        6.637,
+        5.941,
+        6.629
+      ],
+      "center": [
+        -0.06,
+        2.795,
+        -0.002
+      ],
+      "radius": 9.936,
+      "numSplats": 183514
+    }
+  }
+}

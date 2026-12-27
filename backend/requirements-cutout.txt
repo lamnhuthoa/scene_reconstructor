@@ -1,0 +1,3 @@
+# Removes the background of photographed objects. The first use downloads a
+# model of about 170 MB (IS-Net, Apache-2.0).
+rembg[cpu]>=2.0.60

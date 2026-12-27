@@ -4,6 +4,7 @@ export interface JobResponse {
   job_id: string
   status: JobStatus
   message: string
+  pipeline?: string | null
 }
 
 export interface JobMetrics {
@@ -13,6 +14,7 @@ export interface JobMetrics {
   iterations: number | null
   artifact_format: string
   pipeline_mode: string
+  camera_method?: string | null
   device: string
 }
 
@@ -49,6 +51,30 @@ export interface HealthResponse {
   device: string | null
   pipeline: string
   runtime_error?: string | null
+  access?: AccessMode
+  limits?: UploadLimits
+  /** Whether the server can remove the background of photographed objects. */
+  cutout?: boolean
+  engines?: { trainers: EngineOption[]; camera_methods: EngineOption[]; object_engines?: EngineOption[] }
+}
+
+/** What the server lets this browser do beyond opening a shared scene. */
+export type AccessMode = 'granted' | 'token_required' | 'local_only'
+
+export interface UploadLimits {
+  min_images: number
+  max_images: number
+  max_image_bytes: number
+  max_upload_bytes: number
+}
+
+/** How many triangles a GLB model gets. */
+export type Detail = 'light' | 'balanced' | 'detailed'
+
+export interface EngineOption {
+  id: string
+  available: boolean
+  reason?: string | null
 }
 
 export interface SceneBounds {
@@ -70,6 +96,7 @@ export interface SceneManifest {
   }
   viewer: {
     cameraUp?: [number, number, number]
+    up?: [number, number, number]
     initialCameraPosition?: [number, number, number]
     initialCameraLookAt?: [number, number, number]
     splatAlphaRemovalThreshold?: number
@@ -93,7 +120,7 @@ export interface LossCurve {
   points: LossCurvePoint[]
 }
 
-export type ExportFormat = 'ply' | 'manifest'
+export type ExportFormat = 'ply' | 'glb' | 'manifest'
 
 export interface JobSummary {
   job_id: string

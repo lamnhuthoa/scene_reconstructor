@@ -1,159 +1,79 @@
-# Usage Guide
+# Usage
 
-This app reconstructs a 3D Gaussian scene from a multi-view image set using NVIDIA's 3DGRUT pipeline.
+![The upload page](images/upload.webp)
 
-## Web flow
+## Photos that work well
 
-1. Open `http://localhost:5173`
-2. Upload overlapping images of the same static subject
-3. Select a training preset:
-   - Quick (`7000`)
-   - Standard (`15000`)
-   - High Quality (`30000`)
-4. Start the job and wait for the stages:
-   - `uploaded`
-   - `posing`
-   - `training`
-   - `cancelled` (if user cancels)
-   - `ready`
-   - `failed`
-5. Inspect the result in the browser-based splat viewer
-6. Download artifacts and inspect charts/renders
+**Many photos.** Take 20 to 60 sharp photos while walking around the subject. Each should share more than half of its view with the last. Move sideways between shots; turning on the spot does not show depth. Keep the light the same, and avoid glass, mirrors and anything that moves.
 
-## Capture guidelines
+**An object such as a guitar.** Put it on a stand in soft light, with things around it that have texture. Walk around it at two or three heights, then choose **Only the object**. The room helps COLMAP find the cameras, and the app removes it afterwards. Expect trouble with strings, chrome and high-gloss wood: they are thin or reflect the room.
 
-- Walk around the subject with ~60% overlap between adjacent images
-- Keep the subject static and the lighting stable
-- Avoid motion blur, reflections, transparency, and large exposure jumps
-- Lock focus and exposure for consistency across shots
-- 8 to 16 views produce reliable results; more is better
-- Use JPEG or PNG format (convert HEIC before uploading)
+**One photo.** Use one object, fully inside the photo, in front of a plain background. Hold the camera level with the object: the model assumes that, so a photo from above gives a leaning, distorted shape. **Where was the camera?** on the upload page corrects the lean, but not the distortion.
+
+## Options
+
+| Option | Choices |
+| --- | --- |
+| Quality | 7,000, 15,000, 30,000 or 50,000 training steps |
+| What to keep | The whole scene, or only the object |
+| Photo matching | Standard, difficult photos, or many photos |
+| Training method | 3DGRT, 3DGUT or Brush |
+| Camera position (one photo, TripoSR) | Level, a little above, or high above. Stands the model upright again |
+| GLB model | 20,000, 50,000 or 120,000 triangles |
+
+The page shows only what your server supports. After training, the scene page can make the GLB again with another triangle count, without training again.
+
+## Splats or GLB?
+
+| | Splat scene (`.ply`) | GLB model (`.glb`) |
+| --- | --- | --- |
+| Looks | Closest to the photos, including fine and soft parts | Simpler. Thin parts can break or merge |
+| Works in | Splat viewers | Three.js, Blender, game engines, slicers |
+| Size | Often hundreds of megabytes | A few megabytes |
+
+<a id="three-js"></a>
+## Three.js
+
+The model stands on y = 0, centred on the origin, with Y up. Models from many photos are lined up with the X and Z axes, and the side of the first photo faces +Z. Models from one photo show that photo from +Z. Sizes have no unit, because photos do not tell how large something is. Models from TripoSR and from many photos have one mesh and one texture. Its material is unlit, because the photos already contain the light. To light it yourself:
+
+```js
+model.traverse((part) => {
+  if (part.isMesh) {
+    part.material = new THREE.MeshStandardMaterial({ map: part.material.map, roughness: 0.8 })
+  }
+})
+```
+
+The scale is arbitrary, since photos do not tell how large something is. Scale the model to the size you need.
 
 ## API
 
-### Upload a view set
+Interactive documentation: <http://localhost:8002/docs>. With `API_TOKEN` set, send `Authorization: Bearer <token>` to the routes marked "operator".
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /health` | anyone | What the server can do, and limits |
+| `POST /api/upload` | operator | Send photos and start a job |
+| `POST /api/drafts` | operator | Open an upload that arrives in batches |
+| `POST /api/drafts/{id}/photos` | operator | Add a batch |
+| `POST /api/drafts/{id}/submit` | operator | Start the job |
+| `GET /api/status/{id}` | id | Status and message |
+| `GET /api/result/{id}` | id | File links, metrics |
+| `GET /api/download/{id}?format=ply\|glb\|manifest` | id | Download a file |
+| `GET /outputs/{id}/…` | id | Scene, model, renders and preview. Other files: operator |
+| `GET /api/jobs` | operator | Every job |
+| `POST /api/jobs/{id}/model` | operator | Make the GLB again: `{"detail": "light"}` |
+| `POST /api/cancel/{id}` | operator | Cancel a job |
+| `DELETE /api/jobs/{id}` | operator | Delete a failed job |
+| `GET /api/logs` | operator | Recent log lines |
+| `/api/viser/…` | operator | NVIDIA's viewer, on the server |
+
+"id" means anyone who knows the random job id, which is how sharing a link works.
 
 ```bash
 curl -X POST http://localhost:8002/api/upload \
-  -F "training_iterations=15000" \
-  -F "files=@view_01.jpg" \
-  -F "files=@view_02.jpg" \
-  -F "files=@view_03.jpg" \
-  -F "files=@view_04.jpg"
+  -F "files=@front.jpg" -F "files=@side.jpg" -F "files=@back.jpg" \
+  -F "training_iterations=7000" -F "cutout=true" -F "detail=light"
 ```
 
-Example response:
-
-```json
-{
-  "job_id": "abc123-def456",
-  "status": "uploaded",
-  "message": "4 views uploaded. Starting COLMAP pose estimation and 3DGRUT training (15,000 iterations)."
-}
-```
-
-### Poll status
-
-```bash
-curl http://localhost:8002/api/status/{job_id}
-```
-
-Status values:
-
-- `uploaded`: files accepted and queued
-- `posing`: COLMAP pose estimation is running
-- `training`: 3DGRUT optimization is running
-- `cancelled`: user cancelled the job
-- `ready`: scene artifact is ready
-- `failed`: the job terminated with an error
-
-### Cancel an in-progress job
-
-```bash
-curl -X POST http://localhost:8002/api/cancel/{job_id}
-```
-
-### Read result metadata
-
-```bash
-curl http://localhost:8002/api/result/{job_id}
-```
-
-Example response:
-
-```json
-{
-  "job_id": "abc123-def456",
-  "status": "ready",
-  "files": {
-    "gaussian_ply": "/outputs/abc123-def456/artifacts/scene.ply",
-    "scene_manifest": "/outputs/abc123-def456/artifacts/scene_manifest.json",
-    "loss_curve": "/outputs/abc123-def456/artifacts/loss_curve.json",
-    "renders": [
-      "/outputs/abc123-def456/artifacts/renders/view_000.png"
-    ]
-  },
-  "metrics": {
-    "input_count": 8,
-    "registered_views": 8,
-    "processing_time_s": 412.6,
-    "iterations": 15000,
-    "artifact_format": "gaussian_ply",
-    "pipeline_mode": "3dgrut",
-    "device": "cuda:0"
-  }
-}
-```
-
-### Download artifacts
-
-```bash
-curl -O http://localhost:8002/api/download/{job_id}?format=ply
-curl -O http://localhost:8002/api/download/{job_id}?format=manifest
-```
-
-### List and manage jobs
-
-```bash
-curl http://localhost:8002/api/jobs
-curl -X DELETE http://localhost:8002/api/jobs/{job_id}
-```
-
-Note: failed jobs can be deleted; successful jobs are protected.
-
-### Read backend logs
-
-```bash
-curl "http://localhost:8002/api/logs?since=-1&limit=300&job_id={job_id}"
-```
-
-### Viser sidecar controls
-
-```bash
-curl -X POST http://localhost:8002/api/viser/{job_id}/start
-curl http://localhost:8002/api/viser/status
-curl -X POST http://localhost:8002/api/viser/stop
-```
-
-## Troubleshooting
-
-### Uploads fail immediately
-
-- Check `/health` and inspect `runtime_error`
-- Make sure COLMAP is installed and on `PATH`
-- Verify `ai_pipeline/3dgrut/.venv` exists (run `install_env_uv.ps1` if not)
-
-### Jobs stay in `posing`
-
-- COLMAP likely failed to register enough views
-- Capture more overlap and avoid blurry or repetitive textures
-
-### Jobs fail in `training`
-
-- Verify CUDA availability via `ai_pipeline/3dgrut/.venv/Scripts/python.exe -c "import torch; print(torch.cuda.is_available())"`
-- Check backend logs for the failing subprocess step
-
-### Viewer does not load the scene
-
-- Confirm `/api/result/{job_id}` returns both `gaussian_ply` and `scene_manifest`
-- Make sure the `.ply` is reachable under `/outputs/...`
+`training_iterations`, `trainer`, `camera_method`, `cutout` and `detail` are optional.
