@@ -20,8 +20,9 @@ A merge that does not change `VERSION` publishes nothing. If publishing fails ha
 | Brush | `BRUSH_VERSION` and `BRUSH_SHA256` in `Dockerfile` | By hand |
 
 ```bash
+export CONDA_OVERRIDE_ARCHSPEC=x86_64      # or it takes builds for the processor of your computer
 micromamba create -p /tmp/colmap -c conda-forge "colmap=4.2.1=cpu_lgpl*" "ffmpeg=*=lgpl*" "libheif=*=lgpl*"
 micromamba env export -p /tmp/colmap --explicit --md5 > docker/colmap.lock
 ```
 
-Take the `lgpl` builds. The others contain parts under the GPL, and then the notes in [THIRD_PARTY.md](../THIRD_PARTY.md) would be wrong.
+Take the `lgpl` builds. The others contain parts under the GPL, and then the notes in [THIRD_PARTY.md](../THIRD_PARTY.md) would be wrong. The build of the image stops when a package is for newer processors only.

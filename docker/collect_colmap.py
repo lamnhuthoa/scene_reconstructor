@@ -27,7 +27,16 @@ def libraries(program: Path, inside: Path) -> dict[str, Path]:
     return found
 
 
+def check_processor(environment: Path) -> None:
+    """Stop when a package was chosen for a newer processor than many people have."""
+    for record in (environment / "conda-meta").glob("*.json"):
+        package = json.loads(record.read_text())
+        if package["name"] == "_x86_64-microarch-level" and int(package["version"]) > 1:
+            raise SystemExit("colmap.lock is for new processors only. docs/releasing.md says how to write it.")
+
+
 def main(environment: Path, target: Path) -> None:
+    check_processor(environment)
     program = environment / "bin" / "colmap"
     wanted = libraries(program, environment)
     (target / "bin").mkdir(parents=True)

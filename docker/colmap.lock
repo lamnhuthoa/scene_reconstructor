@@ -4,7 +4,7 @@
 @EXPLICIT
 https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_10.conda#bf4c46a4dd4a9451faa0829433aa37ca
 https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda#a9f577daf3de00bca7c3c76c0ecbd1de
-https://conda.anaconda.org/conda-forge/noarch/_x86_64-microarch-level-4-3_x86_64_v4.conda#2ba38115c0be03aec2c34fa83d678c44
+https://conda.anaconda.org/conda-forge/noarch/_x86_64-microarch-level-1-3_x86_64.conda#225cb2e9b9512730a92f83696b8fbab8
 https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_10.conda#dbef2e45329b079f4d861b667eb59146
 https://conda.anaconda.org/conda-forge/linux-64/alsa-lib-1.2.16.1-h7cc23a3_1.conda#7094e0d8d14de0eff6d83f0d2f1f661e
 https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_10.conda#0052466f2ef18ecca8cc7957861bd732
@@ -120,7 +120,7 @@ https://conda.anaconda.org/conda-forge/linux-64/freeimage-3.18.0-h3038e8d_27.con
 https://conda.anaconda.org/conda-forge/linux-64/glew-2.3.0-hc0adcfb_1.conda#f7e958a01ca7909e42d29ef91f847fbc
 https://conda.anaconda.org/conda-forge/linux-64/libboost-1.90.0-h7e4b7b8_6.conda#56c166dea454d57ddb3d0e2623dfcc33
 https://conda.anaconda.org/conda-forge/linux-64/libcblas-3.11.0-12_h0358290_openblas.conda#074ad2000c240d26e791e6aa9d055e30
-https://conda.anaconda.org/conda-forge/linux-64/libfaiss-1.14.3-h2d273e6_301_cpu.conda#aa3d33f5e75386a78b83000861e5bcf9
+https://conda.anaconda.org/conda-forge/linux-64/libfaiss-1.14.3-h4a79dcc_1_cpu.conda#b8c1b59a59fac78a021d8ccf8511ac61
 https://conda.anaconda.org/conda-forge/linux-64/dcmtk-3.7.0-h43deee3_0.conda#81ccdd8e01efd02839197203b6e9483f
 https://conda.anaconda.org/conda-forge/linux-64/gmp-6.3.0-hfd2156b_3.conda#576e32739f323438bf69ab006c21be7b
 https://conda.anaconda.org/conda-forge/linux-64/mpg123-1.34.1-h877a99e_0.conda#e2872fa406f0d01b9e41e748a3fd0b1f
