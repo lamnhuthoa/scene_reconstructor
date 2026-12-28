@@ -49,7 +49,7 @@ def add(root, name="mine", text=BASE, **files):
 
 @pytest.fixture
 def toolbox(tmp_path, monkeypatch):
-    monkeypatch.setattr(toolchain, "detect_device", lambda _: "cpu")
+    monkeypatch.setattr(toolchain, "detect_device", lambda *_: "cpu")
     monkeypatch.setattr(toolchain, "find_colmap", lambda _: None)
     monkeypatch.setenv("API_TOKEN", "a-secret-that-stays-here")
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).parent))
@@ -59,7 +59,7 @@ def toolbox(tmp_path, monkeypatch):
 def test_a_scene_engine_trains(toolbox, tmp_path):
     add(toolbox.engines_dir, text=BASE + '[env]\nMODE = "fast"\n', train=TRAIN)
     toolbox.detect()
-    choice = toolbox.trainers[-1]
+    choice = toolbox.current.trainers[-1]
     assert choice.id == "mine" and choice.reason.startswith("COLMAP")
     engine = find_engines(toolbox.engines_dir)[0][0]
     synthetic.write_dataset(tmp_path / "work" / "dataset")
@@ -75,7 +75,7 @@ def test_the_example_photo_engine_works_through_the_api(
 ):
     shutil.copytree(EXAMPLES / "relief", toolbox.engines_dir / "relief")
     toolbox.detect()
-    container.toolbox = container.jobs._tools = toolbox
+    container.toolbox = container.jobs._toolbox = toolbox
     container.jobs._builder = Builder(toolbox)
     shown = local.get("/health").json()["engines"]["object_engines"][-1]
     assert shown["id"] == "relief" and shown["available"] and shown["license"]

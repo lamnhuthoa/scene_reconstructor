@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import errors, files, health, jobs, logs, uploads, viser
+from .api import engines, errors, files, health, jobs, logs, uploads, viser
 from .container import Container
 from .core.config import Settings
 from .core.logs import install as install_log_buffer
@@ -33,8 +33,8 @@ async def lifespan(app: FastAPI):
     async def detect() -> None:
         # The first start may clone large repositories, so answer meanwhile.
         await asyncio.to_thread(container.toolbox.detect, settings.auto_clone_pipeline)
-        if container.toolbox.problem:
-            logger.warning("Nothing can be trained yet: %s", container.toolbox.problem)
+        if problem := container.toolbox.current.problem:
+            logger.warning("Nothing can be trained yet: %s", problem)
 
     async def prepare_guard() -> None:
         if container.guard is None:
@@ -70,7 +70,7 @@ def create_app(container: Optional[Container] = None) -> FastAPI:
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
-    for module in (health, uploads, jobs, files, logs, viser):
+    for module in (health, engines, uploads, jobs, files, logs, viser):
         app.include_router(module.router)
     errors.install(app)
     return app

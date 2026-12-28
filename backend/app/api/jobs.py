@@ -2,17 +2,36 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict
 
 from ..core.security import JobId, OperatorOnly, is_operator, resolve_inside
 from ..domain.engine import Detail
 from ..domain.job import JobResponse, JobResult, JobStatus
 from ..services.jobs import file_urls
+from ..services.uploads import limit_body
 from .deps import ContainerDep
 
-router = APIRouter(prefix="/api", tags=["jobs"])
+_MAX_BODY_BYTES = 64 * 1024
+
+
+class SmallBodyRoute(APIRoute):
+    """Refuses large bodies. FastAPI reads the whole body before it checks access."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def limited(request: Request):
+            return await handler(limit_body(request, _MAX_BODY_BYTES, "The request is too large."))
+
+        return limited
+
+
+router = APIRouter(prefix="/api", tags=["jobs"], route_class=SmallBodyRoute)
 
 _DOWNLOADS = {
     "ply": ("gaussian_ply", "application/octet-stream", "ply"),
@@ -23,6 +42,20 @@ _DOWNLOADS = {
 
 class ModelRequest(BaseModel):
     detail: Detail = Detail.BALANCED
+
+
+class RebuildRequest(BaseModel):
+    """What to change. The rest is taken from the old job."""
+
+    # A misspelt option would otherwise cost hours with the wrong engine.
+    model_config = ConfigDict(extra="forbid")
+
+    engine: Optional[str] = None
+    camera_method: Optional[str] = None
+    iterations: Optional[int] = None
+    cutout: Optional[bool] = None
+    detail: Optional[str] = None
+    photo_angle: Optional[str] = None
 
 
 @router.get("/status/{job_id}", response_model=JobResponse)
@@ -41,8 +74,9 @@ def get_status(job_id: JobId, request: Request, container: ContainerDep):
 @router.get("/result/{job_id}", response_model=JobResult)
 def get_result(job_id: JobId, request: Request, container: ContainerDep):
     job = container.jobs.get(job_id)
+    operator = is_operator(request)
     error = job.error
-    if error and not is_operator(request):
+    if error and not operator:
         error = "Processing failed."
     return JobResult(
         job_id=job.id,
@@ -52,6 +86,10 @@ def get_result(job_id: JobId, request: Request, container: ContainerDep):
         error=error,
         created_at=job.created_at,
         original_filename=job.original_filename,
+        options=job.options,
+        # An id opens a scene, so a visitor learns only the one they were given.
+        source_id=job.source_id if operator else None,
+        cameras_from=job.cameras_from if operator else None,
     )
 
 
@@ -96,3 +134,24 @@ def delete(job_id: JobId, container: ContainerDep) -> dict:
 def make_model(job_id: JobId, body: ModelRequest, container: ContainerDep) -> dict:
     """Make the GLB of a finished scene, with the chosen number of triangles."""
     return {"files": file_urls(container.jobs.make_model(job_id, body.detail))}
+
+
+@router.post("/jobs/{job_id}/rebuild", response_model=JobResponse, dependencies=[OperatorOnly])
+async def rebuild(job_id: JobId, container: ContainerDep, body: Optional[RebuildRequest] = None):
+    """Build the photos of a job again as a new job, for example with another engine."""
+    chosen = body.model_dump() if body else {}
+    # Forms send an empty text for "as before".
+    changes = {name: value for name, value in chosen.items() if value not in (None, "")}
+    job = await container.jobs.rebuild(job_id, changes)
+    container.jobs.start(job.id)
+    count, engine = job.metrics.input_count, job.options.engine
+    return JobResponse(
+        job_id=job.id,
+        status=job.status,
+        message=(
+            f"Building the same {'photo' if count == 1 else f'{count} photos'} again "
+            f"with {container.toolbox.current.engine_name(engine)}."
+        ),
+        pipeline=engine,
+        one_photo=job.options.one_photo,
+    )

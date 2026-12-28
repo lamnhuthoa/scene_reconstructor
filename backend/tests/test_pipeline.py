@@ -9,6 +9,7 @@ import json
 import os
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -74,10 +75,10 @@ def tools(tmp_path, monkeypatch, program):
     colmap = program(folder, "colmap", FAKE_COLMAP)
     monkeypatch.setenv("BRUSH_PATH", program(folder, "brush", FAKE_BRUSH))
     monkeypatch.setattr(toolchain, "find_colmap", lambda _: colmap)
-    monkeypatch.setattr(toolchain, "detect_device", lambda _: "cpu")
+    monkeypatch.setattr(toolchain, "detect_device", lambda *_: "cpu")
     toolbox = Toolbox(ProcessRunner(), tmp_path / "ai")
     toolbox.detect()
-    toolbox.segmenter = synthetic.RedSegmenter()
+    toolbox.current = replace(toolbox.current, segmenter=synthetic.RedSegmenter())
     return toolbox
 
 
@@ -107,7 +108,7 @@ def build(tools, photos, out, **options):
 
 
 def test_scene_without_cuda(tools, photos, tmp_path):
-    assert [e.available for e in tools.trainers] == [False, True]
+    assert [e.available for e in tools.current.trainers] == [False, True]
     result, steps = build(tools, photos, tmp_path / "job", cutout=True)
     artifacts = tmp_path / "job" / "artifacts"
     assert (result.camera_method, result.registered_views) == ("sift", 12)
@@ -117,6 +118,8 @@ def test_scene_without_cuda(tools, photos, tmp_path):
     assert manifest["viewer"]["cameraUp"] == [0, -1, 0]
     assert manifest["viewer"]["up"] == pytest.approx([0, -1, 0])
     assert manifest["viewer"]["sceneBounds"]["radius"] < 1  # the room is gone
+    # The first of the cameras around the ball stands at -Z.
+    assert manifest["viewer"]["front"] == pytest.approx([0, 0, -1], abs=1e-4)
     model = trimesh.load(artifacts / "model.glb", force="mesh")
     assert model.extents.max() < 1.2 and abs(model.bounds[0][1]) < 1e-5
 
@@ -134,7 +137,7 @@ def test_failed_camera_method_falls_back_to_sift(tools, quick_glb, photos, tmp_p
 
 
 def test_failed_extras_do_not_lose_the_scene(tools, quick_glb, photos, tmp_path):
-    tools.segmenter = None
+    tools.current = replace(tools.current, segmenter=None)
     build(tools, photos, tmp_path / "job", cutout=True)
     assert (tmp_path / "job" / "artifacts" / "scene.ply").exists()
 
@@ -262,7 +265,7 @@ def test_one_photo_becomes_a_model(
     program(folder / ".venv" / "bin", "python", FAKE_MODEL)
     (folder / "run.py").touch()
     monkeypatch.setattr(toolchain, "find_colmap", lambda _: None)
-    monkeypatch.setattr(toolchain, "detect_device", lambda _: "cpu")
+    monkeypatch.setattr(toolchain, "detect_device", lambda *_: "cpu")
     container.toolbox.pipeline_dir = tmp_path / "ai"
     container.toolbox.detect()
     health = local.get("/health").json()

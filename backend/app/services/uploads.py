@@ -17,6 +17,7 @@ from starlette.datastructures import FormData, UploadFile
 from ..core.config import Settings
 from ..pipeline.photo_guard import GuardUnavailableError, PhotoGuard
 from ..pipeline.photos import InvalidImageError, inspect_image, make_thumbnail
+from ..pipeline.reuse import link_or_copy
 
 logger = logging.getLogger(__name__)
 
@@ -32,24 +33,14 @@ class CheckedImage:
     extension: str
 
 
-def _too_large(max_bytes: int) -> HTTPException:
-    return HTTPException(
-        status_code=413,
-        detail=(
-            f"The upload is larger than {max_bytes // _MB} MB. "
-            "Use fewer or smaller images."
-        ),
-    )
-
-
-def limit_body(request: Request, max_bytes: int) -> Request:
+def limit_body(request: Request, max_bytes: int, problem: str) -> Request:
     """Return a request whose body fails with 413 once it passes the limit."""
     try:
         declared = int(request.headers.get("content-length", "0"))
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid Content-Length.") from None
     if declared > max_bytes:
-        raise _too_large(max_bytes)
+        raise HTTPException(status_code=413, detail=problem)
 
     received = 0
 
@@ -58,7 +49,7 @@ def limit_body(request: Request, max_bytes: int) -> Request:
         message = await request.receive()
         received += len(message.get("body", b""))
         if received > max_bytes:
-            raise _too_large(max_bytes)
+            raise HTTPException(status_code=413, detail=problem)
         return message
 
     return Request(request.scope, receive)
@@ -66,7 +57,12 @@ def limit_body(request: Request, max_bytes: int) -> Request:
 
 def open_form(request: Request, settings: Settings):
     """Parse the multipart body within the configured limits."""
-    limited = limit_body(request, settings.max_upload_bytes + _FORM_OVERHEAD)
+    limited = limit_body(
+        request,
+        settings.max_upload_bytes + _FORM_OVERHEAD,
+        f"The upload is larger than {settings.max_upload_bytes // _MB} MB. "
+        "Use fewer or smaller images.",
+    )
     return limited.form(max_files=settings.max_images, max_fields=10)
 
 
@@ -154,3 +150,12 @@ def store_images(
     if first_index == 0:
         make_thumbnail(saved[0], job_dir / THUMBNAIL_NAME)
     return saved
+
+
+def reuse_images(photos: list[Path], job_dir: Path) -> None:
+    """Give a job the stored photos of another one, under the same names."""
+    uploads_dir = job_dir / "uploads"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    for photo in photos:
+        link_or_copy(photo, uploads_dir / photo.name)
+    make_thumbnail(photos[0], job_dir / THUMBNAIL_NAME)

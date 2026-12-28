@@ -34,6 +34,7 @@ class JobRepository:
         *,
         filenames: Optional[list[str]] = None,
         options: Optional[JobOptions] = None,
+        source_id: Optional[str] = None,
     ) -> Job:
         """Create a new job, with its folder and record."""
         job_id = str(uuid.uuid4())
@@ -49,6 +50,7 @@ class JobRepository:
             message="Photos uploaded. Waiting to start.",
             input_filenames=filenames or [],
             options=options,
+            source_id=source_id or job_id,
         )
         job.metrics.input_count = len(job.input_filenames)
         if options:
@@ -134,14 +136,20 @@ class JobRepository:
         if not job_dir.is_dir():
             return None
 
-        job = self._read_record(job_id, job_dir) or self._describe_folder(job_id, job_dir)
-        job.files = self._find_files(job_dir)
+        try:
+            job = self._read_record(job_id, job_dir) or self._describe_folder(job_id, job_dir)
+            job.files = self._find_files(job_dir)
+        except (OSError, ValueError, AttributeError) as exc:
+            # Put there by hand, or deleted at this moment.
+            logger.warning("Ignoring the folder %s: %s", job_dir, exc)
+            return None
+        job.source_id = job.source_id or job_id  # older records do not have it
 
         if job.status in ACTIVE_STATUSES:
             # The process that was running this job is gone.
             job.status = JobStatus.FAILED
             job.error = "The server restarted before this job finished."
-            job.message = f"{job.error} Upload the photos again to retry."
+            job.message = f"{job.error} Build it again to retry."
         return job
 
     @staticmethod

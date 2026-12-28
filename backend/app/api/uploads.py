@@ -48,34 +48,15 @@ def _read_options(form: FormData, container: ContainerDep) -> JobOptions:
         return value if isinstance(value, str) else default
 
     raw = text("training_iterations", "30000")
-    iterations = int(raw) if raw.isascii() and raw.isdigit() else 0
-    if iterations not in ITERATIONS:
-        raise HTTPException(
-            400,
-            "training_iterations must be one of: 7000 (Quick), 15000 (Standard), "
-            "30000 (High Quality), 50000 (Ultra).",
-        )
-    detail = text("detail", Detail.BALANCED.value)
-    if detail not in {d.value for d in Detail}:
-        raise HTTPException(400, "detail must be one of: light, balanced, detailed.")
-    angle = text("photo_angle", PhotoAngle.LEVEL.value)
-    if angle not in {a.value for a in PhotoAngle}:
-        raise HTTPException(400, "photo_angle must be one of: level, above, high.")
-    try:
-        return container.jobs.resolve_options(
-            engine=text("trainer"),
-            camera_method=text("camera_method"),
-            iterations=iterations,
-            cutout=text("cutout").lower() in {"1", "true"},
-            detail=Detail(detail),
-            photo_angle=PhotoAngle(angle),
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-
-
-def _bounds(options: JobOptions, container: ContainerDep) -> tuple[int, int | None]:
-    return (1, 1) if options.one_photo else (container.settings.min_images, None)
+    return container.jobs.resolve_options(
+        engine=text("trainer"),
+        camera_method=text("camera_method"),
+        # Zero is refused like any other wrong number.
+        iterations=int(raw) if raw.isascii() and raw.isdigit() else 0,
+        cutout=text("cutout").lower() in {"1", "true"},
+        detail=text("detail", Detail.BALANCED.value),
+        photo_angle=text("photo_angle", PhotoAngle.LEVEL.value),
+    )
 
 
 async def _submit(
@@ -83,10 +64,7 @@ async def _submit(
     options: JobOptions,
     container: ContainerDep,
 ) -> JobResponse:
-    try:
-        job = await container.jobs.submit(images, options)
-    except OSError as exc:
-        raise HTTPException(500, "The photos could not be saved.") from exc
+    job = await container.jobs.submit(images, options)
     container.jobs.start(job.id)
     count = len(images)
     return JobResponse(
@@ -94,9 +72,10 @@ async def _submit(
         status=job.status,
         message=(
             f"{count} {'photo' if count == 1 else 'photos'} uploaded. "
-            f"Starting {container.toolbox.engine_name(options.engine)}."
+            f"Starting {container.toolbox.current.engine_name(options.engine)}."
         ),
         pipeline=options.engine,
+        one_photo=options.one_photo,
     )
 
 
@@ -116,7 +95,7 @@ async def upload(request: Request, container: ContainerDep):
     async with open_form(request, container.settings) as form:
         options = _read_options(form, container)
         images = await asyncio.to_thread(
-            check_images, form, container.settings, container.guard, *_bounds(options, container)
+            check_images, form, container.settings, container.guard, *container.jobs.photo_limits(options)
         )
         return await _submit(images, options, container)
 
@@ -149,7 +128,7 @@ async def submit_draft(job_id: JobId, request: Request, container: ContainerDep)
         options = _read_options(form, container)
     draft = container.drafts.take(job_id)
     try:
-        minimum, maximum = _bounds(options, container)
+        minimum, maximum = container.jobs.photo_limits(options)
         if len(draft.images) < minimum or (maximum and len(draft.images) > maximum):
             raise HTTPException(400, f"Expected at least {minimum} photos.")
         return await _submit(draft.images, options, container)

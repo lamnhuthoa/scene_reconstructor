@@ -1,5 +1,6 @@
-# A complete, tiny engine. Copy this folder to engines/relief and restart the
-# backend to try it. It needs nothing beyond the backend's own packages.
+# A complete, tiny engine. Copy this folder to engines/relief and choose Check
+# again on the Engines page to try it. It needs nothing beyond the backend's own
+# packages.
 id = "relief"
 name = "Photo relief"
 description = "Bright parts stand out, dark parts sink in. An example engine."

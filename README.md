@@ -85,7 +85,7 @@ license = "MIT"
 homepage = "https://github.com/me/my-engine"
 ```
 
-Restart the backend, and it appears on the upload page with its licence. The app still finds the cameras, removes the background and makes the GLB. A small example that works without a graphics card is included:
+Choose **Check again** on the Engines page, and it appears on the upload page with its licence. The app still finds the cameras, removes the background and makes the GLB. A small example that works without a graphics card is included:
 
 ```bash
 cp -r engines/examples/relief engines/relief

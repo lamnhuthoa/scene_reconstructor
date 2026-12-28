@@ -17,6 +17,18 @@ class JobConflictError(RuntimeError):
     """The job is not in a state that allows this action."""
 
 
+class PhotosGoneError(RuntimeError):
+    """The photos of a job are not on the disk any more."""
+
+
+class StorageError(RuntimeError):
+    """A file could not be written."""
+
+
+class BadOptionsError(ValueError):
+    """The chosen options do not fit this server or these photos."""
+
+
 class ServerBusyError(RuntimeError):
     """Too many jobs are waiting or running."""
 

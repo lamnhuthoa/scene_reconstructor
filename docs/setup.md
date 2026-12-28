@@ -1,6 +1,6 @@
 # Setup
 
-The app runs without any engine: the demo and the viewer work, and the upload page says what is missing. Install the engines you want, then restart the backend. It looks for them when it starts.
+The app runs without any engine: the demo and the viewer work, and the upload page says what is missing. Install the engines you want, then choose **Check again** on the Engines page. The backend also looks for them when it starts. Restart it only after a change of `PATH` or of a setting such as `BRUSH_PATH`.
 
 ## 1. The app
 
@@ -91,7 +91,8 @@ Memory figures come from each project's own page.
 
 | What you see | What to do |
 | --- | --- |
-| "The server cannot train right now" | The message names the missing tool. Install it and restart the backend |
+| "The server cannot train right now" | The message names the missing tool. Install it and choose **Check again** on the Engines page |
+| Your own engine is not offered | The Engines page says what is wrong with its `engine.toml` or what is missing. See [Add your own engine](../engines/README.md) |
 | "Nothing answered on port 8002" | Start the backend. Allow the browser to reach the local network. Safari may block this, so use another browser or the local web app |
 | 3DGRUT is not offered | Run the CUDA check above. The backend log lists the engines it found |
 | "This server only accepts its own computer" | Set `API_TOKEN`, as described in [Deployment](deployment.md) |

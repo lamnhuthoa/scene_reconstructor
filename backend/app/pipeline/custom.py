@@ -9,6 +9,7 @@ Check the engines of this computer with ``python -m app.pipeline.custom``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -161,7 +162,8 @@ class CustomTrainer:
     async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None:
         output = (model_dir / "custom").resolve()
         output.mkdir(parents=True, exist_ok=True)
-        staged = stage_dataset(dataset, dataset.parent / "engine_dataset").resolve()
+        target = dataset.parent / "engine_dataset"
+        staged = (await asyncio.to_thread(stage_dataset, dataset, target)).resolve()
         progress = TrainingProgress(iterations)
         await self._runner.run(
             self._engine.arguments({"dataset": staged, "output": output, "steps": iterations}),
@@ -180,7 +182,7 @@ class CustomTrainer:
             raise PipelineError(f"{self._engine.info.name} did not write Gaussian splats.")
         target = model_dir / "scene" / EXPORT_NAME
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(result, target)
+        await asyncio.to_thread(shutil.copy2, result, target)
 
     async def render_views(self, dataset: Path, model_dir: Path) -> None:
         """Custom engines only train."""

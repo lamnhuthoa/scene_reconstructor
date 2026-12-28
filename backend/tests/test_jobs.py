@@ -1,9 +1,12 @@
 import asyncio
+import os
+import shutil
 import sys
 import threading
 import time
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.container import Container
@@ -58,6 +61,60 @@ def test_damaged_record_does_not_break_the_list(local, finished_job):
     assert local.get("/api/jobs").json()["jobs"][0]["status"] == "ready"
 
 
+@pytest.mark.parametrize(
+    "manifest", ['{"training": {"iterations": "30k"}}', '{"training": [1]}', '{"viewer": [1]}']
+)
+def test_an_odd_folder_does_not_break_the_list(local, finished_job, manifest):
+    """People may put any folder in there."""
+    finished_job("good")
+    (finished_job("odd") / "artifacts" / "scene_manifest.json").write_text(manifest)
+    assert "good" in [job["job_id"] for job in local.get("/api/jobs").json()["jobs"]]
+    assert local.get("/api/result/odd").status_code in (200, 404)
+
+
+def test_a_folder_that_vanishes_is_skipped(local, finished_job, monkeypatch):
+    """Another request deletes it between two looks at it."""
+    finished_job("good")
+    finished_job("leftover")
+    look, looks = Path.is_dir, []
+
+    def then_gone(path, **options):
+        there = look(path, **options)
+        if path.name == "leftover":
+            looks.append(there)
+            if len(looks) == 2:
+                shutil.rmtree(path)
+        return there
+
+    monkeypatch.setattr(Path, "is_dir", then_gone)
+    assert [job["job_id"] for job in local.get("/api/jobs").json()["jobs"]] == ["good"]
+
+
+def test_a_job_with_files_in_use_stays_until_they_are_free(local, container, outputs, monkeypatch):
+    """Windows deletes no file that is open, also not under the name of another job."""
+    job = container.repository.create_job("a.jpg", options=JobOptions(iterations=7000))
+    container.repository.update_status(job.id, JobStatus.FAILED, error="out of memory")
+    photos = outputs / job.id / "uploads"
+    photos.mkdir()
+    (photos / "view_000.jpg").write_bytes(b"photo")
+    unlink = os.unlink
+
+    def in_use(path, **options):
+        if Path(path).name == "view_000.jpg":
+            raise PermissionError("in use")
+        unlink(path, **options)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "unlink", in_use)
+        reply = local.delete(f"/api/jobs/{job.id}")
+    assert (reply.status_code, "in use" in reply.json()["detail"]) == (400, True)
+    listed = restarted(container).get("/api/jobs").json()["jobs"][0]
+    assert (listed["original_filename"], listed["options"]["iterations"]) == ("a.jpg", 7000)
+    assert listed["error"] == "out of memory"
+    assert local.delete(f"/api/jobs/{job.id}").status_code == 200
+    assert not (outputs / job.id).exists()
+
+
 def test_cancel_before_start_is_kept(local, container, ready):
     job = container.repository.create_job("a.jpg", options=JobOptions())
     assert local.post(f"/api/cancel/{job.id}").json()["status"] == "cancelled"
@@ -104,11 +161,10 @@ def test_both_requirements_files_match():
     assert root.read_text().split() == (backend / "requirements.txt").read_text().split()
 
 
-def test_stopping_the_server_stops_the_job(container, photo, monkeypatch):
+def test_stopping_the_server_stops_the_job(container, photo, monkeypatch, offer):
     """The server used to wait for the end of the training, or leave it running."""
     tools = container.toolbox
-    tools.detecting = False
-    tools.trainers, tools.camera_methods = [Engine("3dgut")], [Engine("sift")]
+    offer(trainers=[Engine("3dgut")], camera_methods=[Engine("sift")])
     monkeypatch.setattr(tools, "detect", lambda _: None)
     running = threading.Event()
 

@@ -19,6 +19,7 @@ def _describe(choices: list[Engine], access: str) -> list[dict]:
             "license": engine.info.license,
             "homepage": engine.info.homepage,
             "non_commercial": engine.info.non_commercial,
+            "custom": engine.custom is not None,
         }
         for engine in choices
     ]
@@ -30,7 +31,7 @@ def root(container: ContainerDep) -> dict:
         "name": "Scene Reconstructor API",
         "docs": "/docs",
         "status": "running",
-        "device": container.toolbox.device,
+        "device": container.toolbox.current.device,
     }
 
 
@@ -38,9 +39,11 @@ def root(container: ContainerDep) -> dict:
 def health(request: Request, container: ContainerDep) -> dict:
     """What the server can do, and what this caller may do with it."""
     access = access_mode(request)
-    tools, settings = container.toolbox, container.settings
-    problem = tools.problem
-    if problem and access != "granted":
+    operator = access == "granted"
+    tools, settings = container.toolbox.current, container.settings
+    # More may turn up until the first check is done.
+    problem = None if container.toolbox.detecting else tools.problem
+    if problem and not operator:
         problem = "This server cannot run training right now."
     return {
         "status": "healthy",
@@ -54,6 +57,12 @@ def health(request: Request, container: ContainerDep) -> dict:
             "camera_methods": _describe(tools.camera_methods, access),
             "object_engines": _describe(tools.photo_models, access),
         },
+        "engine_folder": str(container.toolbox.engines_dir) if operator else None,
+        "engine_problems": [
+            {"folder": folder, "problem": problem}
+            for folder, problem in tools.engine_problems.items()
+            if operator
+        ],
         "photo_guard": container.guard is not None,
         "cutout": tools.segmenter is not None,
         "limits": {
