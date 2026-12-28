@@ -16,7 +16,7 @@ RUN micromamba create -y -q -p /build/env --file /build/colmap.lock \
  && /build/env/bin/python /build/collect_colmap.py /build/env /opt/colmap \
  && /opt/colmap/bin/colmap help > /dev/null
 
-FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS brush
+FROM python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS brush
 ARG BRUSH_VERSION=0.3.0
 ARG BRUSH_SHA256=4f0f9a8785d1951c62df26aae247c02c5bba32b00f40b06df4e1c9b867399e20
 RUN python - <<'PYTHON'
@@ -34,18 +34,18 @@ for file in ("brush_app", "LICENSE"):
     os.rename(f"/tmp/{name}/{file}", f"/opt/brush/{file}")
 PYTHON
 
-FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS models
+FROM python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS models
 # The photo check and the background removal, so that the container needs no internet.
 COPY docker/fetch_models.py /build/
 COPY backend/app/pipeline/photo_guard.py /build/
 RUN python /build/fetch_models.py /opt/models
 
-FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS packages
+FROM python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS packages
 COPY docker/requirements.lock /build/
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary :all: -r /build/requirements.lock
 
-FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+FROM python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 # Vulkan for Brush. Without a graphics card it computes on the processor, slowly. The last two
 # are what the driver of NVIDIA needs, which the NVIDIA Container Toolkit adds at the start.
 RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/debian.sources \
