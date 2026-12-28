@@ -76,7 +76,7 @@ VITE_API_URL=https://api.your-domain.example npx wrangler deploy
 
 On Windows PowerShell, set the variable first: `$env:VITE_API_URL = "https://api.your-domain.example"`.
 
-[`wrangler.jsonc`](../wrangler.jsonc) describes the site, and [`frontend/public/_headers`](../frontend/public/_headers) its security headers. Open the site, go to **Scenes**, and enter the key.
+[`wrangler.jsonc`](../wrangler.jsonc) describes the site, and [`frontend/public/_headers`](../frontend/public/_headers) its headers. Do not add a long `Cache-Control` for `/assets/*`: [Architecture](architecture.md#web-app) says why. Open the site, go to **Scenes**, and enter the key.
 
 ## Railway
 

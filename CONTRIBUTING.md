@@ -12,6 +12,7 @@ Bug reports, engines and fixes are welcome.
 ```
 
 - Keep a pull request to one topic, and add a test for what it fixes.
+- If you change how something looks, follow [Design](docs/design.md): no lines around buttons, one main action on a screen, and icons that are drawn for this app in `frontend/src/components/icons.tsx`. Look at it on a phone and a desktop, light and dark. With `npm run dev`, `/__gallery` shows every component in every state.
 - Say what you tried with real photos and what you did not.
 - Only add code, models, packages and pictures whose licence allows it, and list them in [THIRD_PARTY.md](THIRD_PARTY.md). Packages under the GPL or AGPL, and pictures without a licence, cannot be accepted.
 - Never commit access keys, or photos of people who did not agree.
