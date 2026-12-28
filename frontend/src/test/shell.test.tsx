@@ -1,8 +1,10 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { lazy, ReactNode, Suspense } from 'react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import App from '../App'
+import PageGuard from '../components/shell/PageGuard'
 import { BUSY_MS, IDLE_MS } from '../hooks/useJobs'
 import { THEME_STORAGE } from '../hooks/useTheme'
 import { JobStatus } from '../types'
@@ -361,4 +363,52 @@ test('a change of the computer is said to people who do not see it', async () =>
   health = READY
   await wait(3000)
   expect(news()).toEqual(['Your computer is ready'])
+})
+
+test.each([
+  [new TypeError('Failed to fetch dynamically imported module: /assets/HomePage.js'), 'This page could not be loaded'],
+  [new Error('x is undefined'), 'This page stopped working'],
+])('a page that fails says so, and the others still open', async (cause, title) => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  let broken = true
+  function Page() {
+    if (broken) throw cause
+    return <p>Works</p>
+  }
+  render(
+    <MemoryRouter initialEntries={['/bad']}>
+      <Link to="/good">Another page</Link>
+      <PageGuard>
+        <Page />
+      </PageGuard>
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('alert')).toHaveTextContent(title)
+  expect(screen.getByRole('button', { name: 'Load it again' })).toBeVisible()
+  broken = false
+  await userEvent.click(screen.getByRole('link', { name: 'Another page' }))
+  expect(screen.getByText('Works')).toBeVisible()
+})
+
+test('the last page stays until the next one is loaded', async () => {
+  let arrive: () => void = () => undefined
+  const Late = lazy(() => new Promise<{ default: () => ReactNode }>((done) => (arrive = () => done({ default: () => <p>Second</p> }))))
+  render(
+    <MemoryRouter>
+      <Link to="/late">Next</Link>
+      <PageGuard>
+        <Suspense fallback={<p>Opening</p>}>
+          <Routes>
+            <Route path="/" element={<p>First</p>} />
+            <Route path="/late" element={<Late />} />
+          </Routes>
+        </Suspense>
+      </PageGuard>
+    </MemoryRouter>,
+  )
+  await userEvent.click(screen.getByRole('link', { name: 'Next' }))
+  expect(screen.getByText('First')).toBeVisible()
+  expect(screen.queryByText('Opening')).toBeNull()
+  await act(async () => arrive())
+  expect(await screen.findByText('Second')).toBeVisible()
 })
