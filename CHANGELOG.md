@@ -17,7 +17,7 @@ The first release, with a [Docker image](docs/docker.md) that has everything for
 
 ### Known limits
 
-- The image is for x86-64 Linux, and for Docker Desktop on Windows and on Macs with an Intel processor
+- The image is for x86-64 and has been tested on Linux. Docker Desktop on Windows, and on Macs with an Intel processor, should run it but has not been tried
 - The image has been tested on the processor only. A graphics card should work with Brush, but nobody has tried it yet
 - 3DGUT, Stable Fast 3D and TripoSG are not in the image, and have not been run in this project
 - Roughness is an estimate for each main colour, and metallic is always 0

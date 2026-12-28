@@ -105,6 +105,10 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
             type=semver,pattern={{major}},value=${{ env.VERSION }}
             type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=Scene Reconstructor
+            org.opencontainers.image.description=Photos to 3D on your own hardware, with COLMAP and Brush. Your photos stay on your machine.
+            org.opencontainers.image.licenses=Apache-2.0
       # The layers that are tested here are the ones that are published below: the second build
       # finds them all in the builder of this job.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
