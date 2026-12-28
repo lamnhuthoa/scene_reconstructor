@@ -14,8 +14,7 @@ USER root
 COPY docker/colmap.lock docker/collect_colmap.py /build/
 RUN micromamba create -y -q -p /build/env --file /build/colmap.lock \
  && /build/env/bin/python /build/collect_colmap.py /build/env /opt/colmap \
- && /opt/colmap/bin/colmap help > /dev/null \
- && rm -rf /build "$MAMBA_ROOT_PREFIX/pkgs"
+ && /opt/colmap/bin/colmap help > /dev/null
 
 FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS brush
 ARG BRUSH_VERSION=0.3.0
