@@ -412,3 +412,28 @@ test('the last page stays until the next one is loaded', async () => {
   await act(async () => arrive())
   expect(await screen.findByText('Second')).toBeVisible()
 })
+
+test('a page that is missing right after opening the app is tried again, but not for ever', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.spyOn(performance, 'now').mockReturnValue(1000)
+  const Broken = () => {
+    throw new TypeError('Failed to fetch dynamically imported module')
+  }
+  const open = () =>
+    render(
+      <MemoryRouter>
+        <PageGuard>
+          <Broken />
+        </PageGuard>
+      </MemoryRouter>,
+    )
+  const { unmount } = open()
+  act(() => void vi.advanceTimersByTime(3000))
+  expect(sessionStorage.getItem('scene-reconstructor.tries')).toBe('1')
+  unmount()
+  sessionStorage.setItem('scene-reconstructor.tries', '5')
+  open()
+  act(() => void vi.advanceTimersByTime(3000))
+  expect(sessionStorage.getItem('scene-reconstructor.tries')).toBe('5')
+})

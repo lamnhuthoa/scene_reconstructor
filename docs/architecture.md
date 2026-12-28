@@ -112,7 +112,7 @@ React with Vite and Tailwind. [Design](design.md) explains how it looks and why.
 **When a new version is published.** For some seconds a static host can serve the new `index.html` while a script is not there yet, and answers for it with `index.html`. Three things deal with that:
 
 - `index.html` loads the page again when its first script or the styles are missing, at most five times.
-- `components/shell/PageGuard.tsx` shows a message with a button when a later page cannot be loaded or breaks. This also happens when the app is updated while it is open.
+- `components/shell/PageGuard.tsx` shows a message with a button when a later page cannot be loaded or breaks. Right after opening the app it also tries again by itself. This also happens when the app is updated while it is open.
 - `public/_headers` gives `/assets/*` no long lifetime. A browser would otherwise keep the wrong answer.
 
 **What stays in the browser.** The access key is kept in the tab's session storage and sent only to the configured backend. The last settings and the theme are in the local storage. The last view of each scene is a small picture in IndexedDB, for Home and the library. Photos that wait for an upload live in memory and end with the tab.

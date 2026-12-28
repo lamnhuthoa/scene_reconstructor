@@ -52,7 +52,13 @@
         // Styles of the wrong type are no error for a browser. They are only not there.
         addEventListener('load', function () {
           var styles = document.querySelector('link[rel="stylesheet"][href*="/assets/index-"]')
-          if (styles && !(styles.sheet && styles.sheet.cssRules.length)) retry()
+          var there = false
+          try {
+            there = styles.sheet.cssRules.length > 0
+          } catch {
+            // A refused file has no rules that could be read.
+          }
+          if (styles && !there) retry()
         })
       })()
     </script>
