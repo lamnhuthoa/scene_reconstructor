@@ -1,10 +1,10 @@
 import { FormEvent, useState } from 'react'
 import { BackendState, useBackend } from '../hooks/useBackend'
+import { canUseOwnComputer } from '../services/backend'
 import { AlertIcon, KeyIcon, UnpluggedIcon } from './icons'
-import { REPO_URL } from './Layout'
+import { SETUP_URL } from './Layout'
+import OwnComputer from './OwnComputer'
 import { Button, buttonClass, ButtonLink, Loading, Message } from './ui'
-
-export const SETUP_URL = `${REPO_URL}/blob/master/docs/setup.md`
 
 function DemoLink() {
   return (
@@ -104,6 +104,8 @@ export default function ServerNotice({ state }: { state: Exclude<BackendState, '
     )
   }
 
+  if (canUseOwnComputer()) return <OwnComputer />
+
   return (
     <Message
       icon={UnpluggedIcon}
@@ -116,12 +118,11 @@ export default function ServerNotice({ state }: { state: Exclude<BackendState, '
       }
     >
       <p>
-        Building in 3D runs on your own computer and graphics card, not on this website, so your photos
-        stay with you.{' '}
+        Start the backend to build from your own photos. The{' '}
         <a href={SETUP_URL} className="font-medium text-jade underline underline-offset-4">
-          Set it up on your computer
-        </a>
-        , or look at a finished scene here.
+          setup guide
+        </a>{' '}
+        explains how. The demo works without it.
       </p>
     </Message>
   )

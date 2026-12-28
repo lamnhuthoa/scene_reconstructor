@@ -16,7 +16,7 @@
 
 Scene Reconstructor is a web app and a Python backend. Upload photos, let the backend build the scene, then explore it in the browser or download it for Three.js, Blender or a game engine.
 
-**It runs on your own computer and graphics card.** Your photos stay there, and there is no account or fee. The [published copy](https://scene-reconstructor.hoalamnhut.workers.dev) of the web app only shows the demo and opens 3D files.
+**It runs on your own computer and graphics card.** Your photos stay there, and there is no account or fee. The [published copy](https://scene-reconstructor.hoalamnhut.workers.dev) of the web app shows the demo, opens 3D files, and can [use the backend on your computer](docs/setup.md#use-it-from-the-published-web-app).
 
 | You have | You get | How |
 | --- | --- | --- |

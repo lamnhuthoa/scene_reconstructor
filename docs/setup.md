@@ -10,6 +10,18 @@ Follow the [quick start](../README.md#quick-start). Settings are environment var
 uvicorn app.main:app --port 8002 --env-file .env
 ```
 
+### Use it from the published web app
+
+You can skip Node.js and `npm run dev`, and use <https://scene-reconstructor.hoalamnhut.workers.dev> with the backend on your computer. Copy `backend/.env.example` to `backend/.env`, allow that website in it, and start the backend with the file:
+
+```ini
+ALLOWED_ORIGINS=http://localhost:5173,https://scene-reconstructor.hoalamnhut.workers.dev
+```
+
+Then open **Upload** on the website and choose **Connect**. Chrome asks once whether the site may reach your local network. Photos go straight from the browser to your computer.
+
+A website in this list can upload, read and delete jobs while you have it open. It is not allowed by default, so add only sites you trust.
+
 ## 2. COLMAP, for scenes from many photos
 
 Install [COLMAP](https://colmap.github.io/install.html) and make sure `colmap` runs in a terminal. On Windows, unpacking it to `C:\Program Files\COLMAP` also works.
@@ -80,6 +92,7 @@ Memory figures come from each project's own page.
 | What you see | What to do |
 | --- | --- |
 | "The server cannot train right now" | The message names the missing tool. Install it and restart the backend |
+| "Nothing answered on port 8002" | Start the backend. Allow the browser to reach the local network. Safari may block this, so use another browser or the local web app |
 | 3DGRUT is not offered | Run the CUDA check above. The backend log lists the engines it found |
 | "This server only accepts its own computer" | Set `API_TOKEN`, as described in [Deployment](deployment.md) |
 | The web app runs on a phone or another computer and cannot upload | Add its address, such as `http://192.168.1.20:5173`, to `ALLOWED_ORIGINS` |
