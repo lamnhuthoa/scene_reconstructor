@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
+import PageGuard from './components/shell/PageGuard'
 import Shell from './components/shell/Shell'
 import { Loading } from './components/ui'
 import { BackendProvider } from './hooks/useBackend'
@@ -25,22 +26,24 @@ export default function App() {
     <BackendProvider>
       <JobsProvider>
         <Shell>
-          <Suspense fallback={<Loading label="Opening the page" />}>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/demo" element={<DemoPage />} />
-              <Route path="/upload" element={<UploadPage />} />
-              <Route path="/jobs" element={<JobsPage />} />
-              <Route path="/engines" element={<EnginesPage />} />
-              <Route path="/engines/new" element={<EngineBuilderPage />} />
-              <Route path="/processing/:jobId" element={<ProcessingPage />} />
-              <Route path="/view/:jobId" element={<ViewerPage />} />
-              <Route path="/compare" element={<ComparePage />} />
-              <Route path="/computer" element={<ComputerPage />} />
-              {Gallery && <Route path="/__gallery" element={<Gallery />} />}
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
+          <PageGuard>
+            <Suspense fallback={<Loading label="Opening the page" />}>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/demo" element={<DemoPage />} />
+                <Route path="/upload" element={<UploadPage />} />
+                <Route path="/jobs" element={<JobsPage />} />
+                <Route path="/engines" element={<EnginesPage />} />
+                <Route path="/engines/new" element={<EngineBuilderPage />} />
+                <Route path="/processing/:jobId" element={<ProcessingPage />} />
+                <Route path="/view/:jobId" element={<ViewerPage />} />
+                <Route path="/compare" element={<ComparePage />} />
+                <Route path="/computer" element={<ComputerPage />} />
+                {Gallery && <Route path="/__gallery" element={<Gallery />} />}
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </Suspense>
+          </PageGuard>
         </Shell>
       </JobsProvider>
     </BackendProvider>

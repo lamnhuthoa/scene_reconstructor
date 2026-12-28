@@ -7,8 +7,8 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
 
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
+# /assets has no long lifetime on purpose. While a new version is being published, a file that is not
+# there yet answers with index.html, and a browser would keep that wrong answer.
 
 /demo-scene/*
   Cache-Control: public, max-age=86400
