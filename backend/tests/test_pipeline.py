@@ -182,6 +182,18 @@ for step in range(0, 101, 10): print(f"\\x1b[32mstep: {step}\\x1b[0m loss: {1 / 
     assert TrainingProgress(10)("loading images") is False
 
 
+def test_programs_stop_with_the_server(program, tmp_path):
+    sleeper = program(tmp_path, "sleeper", "import time\nprint('on', flush=True)\ntime.sleep(60)")
+    runner = ProcessRunner()
+    current_job_id.set("job")
+    threading.Timer(0.5, runner.close).start()
+    started = time.monotonic()
+    for _ in range(2):  # the second one must not start at all
+        with pytest.raises(PipelineError, match="server was stopped"):
+            asyncio.run(runner.run([sleeper], "sleep"))
+    assert time.monotonic() - started < 10
+
+
 def test_cancel_stops_a_running_program(program, tmp_path):
     sleeper = program(tmp_path, "sleeper", "import time\nprint('on', flush=True)\ntime.sleep(60)")
     runner = ProcessRunner()
@@ -243,7 +255,9 @@ out.mkdir(parents=True)
 '''
 
 
-def test_one_photo_becomes_a_model(local, container, tmp_path, monkeypatch, program):
+def test_one_photo_becomes_a_model(
+    local, jobs_run_at_once, container, tmp_path, monkeypatch, program
+):
     folder = tmp_path / "ai" / "triposr"
     program(folder / ".venv" / "bin", "python", FAKE_MODEL)
     (folder / "run.py").touch()

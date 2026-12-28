@@ -1,10 +1,13 @@
 import asyncio
+import sys
+import threading
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.container import Container
-from app.domain.engine import JobOptions
+from app.domain.engine import Engine, JobOptions
 from app.domain.job import JobStatus
 from app.main import create_app
 
@@ -99,3 +102,31 @@ def test_both_requirements_files_match():
     backend = Path(__file__).resolve().parents[1]
     root = backend.parent / "requirements.txt"
     assert root.read_text().split() == (backend / "requirements.txt").read_text().split()
+
+
+def test_stopping_the_server_stops_the_job(container, photo, monkeypatch):
+    """The server used to wait for the end of the training, or leave it running."""
+    tools = container.toolbox
+    tools.detecting = False
+    tools.trainers, tools.camera_methods = [Engine("3dgut")], [Engine("sift")]
+    monkeypatch.setattr(tools, "detect", lambda _: None)
+    running = threading.Event()
+
+    class SleepingBuilder:
+        async def build(self, *_):
+            script = "import time; print('on', flush=True); time.sleep(60)"
+            await tools.runner.run(
+                [sys.executable, "-c", script], "sleep", on_line=lambda _: running.set() or True
+            )
+
+    container.jobs._builder = SleepingBuilder()
+    started = time.monotonic()
+    with TestClient(
+        create_app(container), base_url="http://localhost", client=("127.0.0.1", 5000)
+    ) as client:
+        files = [("files", (f"{i}.jpg", photo(), "image/jpeg")) for i in range(3)]
+        job_id = client.post("/api/upload", files=files).json()["job_id"]
+        assert running.wait(10)
+    assert time.monotonic() - started < 20
+    job = container.jobs.get(job_id)
+    assert (job.status, "server was stopped" in job.error) == (JobStatus.FAILED, True)
