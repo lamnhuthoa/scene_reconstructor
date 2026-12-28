@@ -40,6 +40,8 @@ class GuardUnavailableError(PipelineError):
 
 
 def cache_folder() -> Path:
+    if folder := os.environ.get("PHOTO_GUARD_FOLDER", "").strip():
+        return Path(folder)  # the Docker image brings the model along
     base = os.environ.get("XDG_CACHE_HOME", "").strip()
     return (Path(base) if base else Path.home() / ".cache") / "scene-reconstructor"
 

@@ -30,7 +30,7 @@ It is made for researchers and developers who want to run a pipeline themselves.
 
 ## Privacy
 
-Your photos, scenes and models stay on the computer that runs the backend. There is no cloud service, no account and no tracking.
+Your photos, scenes and models stay on the computer that runs the backend. There is no cloud service, no account and no tracking. The app also switches off the usage reports of the libraries it uses, and a test watches that.
 
 | Data | Where it is |
 | --- | --- |
@@ -87,7 +87,19 @@ It also works on phones, has a light theme, and can be installed as an app.
 
 ## Quick start
 
-You need Python 3.11 or newer and Node.js 22 or newer.
+### With Docker
+
+The image has the web app, the backend, COLMAP, Brush and the background removal. It needs no internet once it is downloaded.
+
+```bash
+docker run -p 127.0.0.1:8002:8002 -v scenes:/data ghcr.io/lamnhuthoa/scene_reconstructor
+```
+
+Open <http://localhost:8002> and enter the access key that the terminal shows. Without a graphics card it computes on the processor, which takes much longer. [Docker](docs/docker.md) explains graphics cards, your own engines, and updates.
+
+### From source
+
+For 3DGUT, for TripoSR, or to change the code. You need Python 3.11 or newer and Node.js 22 or newer.
 
 ```bash
 git clone https://github.com/lamnhuthoa/scene_reconstructor.git
@@ -208,6 +220,7 @@ Found a problem? Please [report it privately](SECURITY.md).
 
 ## Documentation
 
+- [Docker](docs/docker.md): the image, graphics cards, your own engines
 - [Setup](docs/setup.md): install the engines
 - [Add your own engine](engines/README.md): the file format, step by step
 - [Usage and API](docs/usage.md): photo tips, options, endpoints
@@ -225,7 +238,7 @@ Found a problem? Please [report it privately](SECURITY.md).
 (cd frontend && npm run lint && npm test && npm run build)
 ```
 
-CI runs the same checks on every push. The tests use stand-ins for COLMAP and the trainers. They show that the steps work together, not how good a scene looks.
+CI runs the same checks on every push, and builds a scene in the Docker image before it can be merged. [Releasing](docs/releasing.md) explains how a version is published. The tests use stand-ins for COLMAP and the trainers. They show that the steps work together, not how good a scene looks.
 
 See [Contributing](CONTRIBUTING.md) before you open a pull request.
 

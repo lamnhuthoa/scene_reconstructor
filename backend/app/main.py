@@ -8,9 +8,10 @@ from typing import Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import web
 from .api import engines, errors, files, health, jobs, logs, uploads, viser
 from .container import Container
-from .core.config import Settings
+from .core.config import REPO_ROOT, Settings
 from .core.logs import install as install_log_buffer
 from .pipeline.photo_guard import GuardUnavailableError
 from .pipeline.process import ProcessRunner
@@ -81,7 +82,7 @@ def create_app(container: Optional[Container] = None) -> FastAPI:
     app = FastAPI(
         title="Scene Reconstructor API",
         description="Turn photos into 3D scenes and models",
-        version="3.0.0",
+        version=(REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip(),
         lifespan=lifespan,
     )
     app.state.container = container
@@ -95,6 +96,10 @@ def create_app(container: Optional[Container] = None) -> FastAPI:
     )
     for module in (health, engines, uploads, jobs, files, logs, viser):
         app.include_router(module.router)
+    if container.settings.web_dir:
+        web.install(app, container.settings.web_dir)
+    else:
+        app.include_router(health.start)
     errors.install(app)
     return app
 

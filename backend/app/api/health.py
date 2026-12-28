@@ -5,6 +5,7 @@ from ..domain.engine import Engine
 from .deps import ContainerDep
 
 router = APIRouter(tags=["health"])
+start = APIRouter(tags=["health"])  # not when the web app is served at the same address
 
 
 def _describe(choices: list[Engine], access: str) -> list[dict]:
@@ -25,7 +26,7 @@ def _describe(choices: list[Engine], access: str) -> list[dict]:
     ]
 
 
-@router.get("/")
+@start.get("/")
 def root(container: ContainerDep) -> dict:
     return {
         "name": "Scene Reconstructor API",
