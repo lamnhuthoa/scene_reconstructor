@@ -65,6 +65,8 @@ Cloudflare limits one request to [100 MB on the Free and Pro plans](https://deve
 3. Leave the build command empty and keep `npx wrangler deploy` as the deploy command. `wrangler.jsonc` builds the web app first.
 4. If your backend is reachable, add the build variable `VITE_API_URL` with its address, such as `https://api.your-domain.example`. Without it, visitors get the demo and the file viewer.
 
+If a push to `master` does not start a build, the Cloudflare app on GitHub probably has no access to the repository. A public repository can still be built by hand, which hides this. Open [your installed GitHub apps](https://github.com/settings/installations), choose **Configure** next to **Cloudflare Workers and Pages**, and add the repository. A working setup shows a Cloudflare check on each commit.
+
 **From your computer:**
 
 ```bash
