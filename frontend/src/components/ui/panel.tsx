@@ -182,7 +182,7 @@ export function FactRows({
           className="flex items-center justify-between gap-4 border-t py-1.5 first:border-t-0"
         >
           <dt className="shrink-0 text-ink-2">{label}</dt>
-          <dd className="min-w-0 break-words text-right font-medium">{value}</dd>
+          <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
     </dl>

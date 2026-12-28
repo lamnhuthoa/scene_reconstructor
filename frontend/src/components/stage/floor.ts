@@ -76,6 +76,8 @@ const fixed = (value: number) => value.toFixed(4)
 export class Floor extends THREE.Group {
   private readonly marks: THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial>
   private readonly shadow: THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>
+  /** Shows the shadow that a model throws. Splats throw none. */
+  private readonly thrown: THREE.Mesh<THREE.CircleGeometry, THREE.ShadowMaterial>
 
   constructor(underSplats: boolean) {
     super()
@@ -103,7 +105,10 @@ export class Floor extends THREE.Group {
       new THREE.ShaderMaterial({ ...common, fragmentShader: SHADOW, uniforms: { shade: none(), dark: { value: 0.5 } }, depthWrite: false }),
     )
     this.marks.renderOrder = 1
-    this.add(this.shadow, this.marks)
+    this.thrown = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.ShadowMaterial({ toneMapped: false, depthWrite: false }))
+    this.thrown.receiveShadow = true
+    this.thrown.visible = !underSplats
+    this.add(this.shadow, this.thrown, this.marks)
   }
 
   place({ center, right, front, up, radius }: Table, foot: Foot) {
@@ -131,10 +136,12 @@ export class Floor extends THREE.Group {
     uniforms.tick.value.fromArray(tick)
     uniforms.ink.value.fromArray(ink)
     this.shadow.material.uniforms.shade.value.fromArray(shade)
+    this.thrown.material.color.setRGB(shade[0], shade[1], shade[2], THREE.SRGBColorSpace)
+    this.thrown.material.opacity = shade[3]
   }
 
   dispose() {
-    for (const mesh of [this.marks, this.shadow]) {
+    for (const mesh of [this.marks, this.shadow, this.thrown]) {
       mesh.geometry.dispose()
       mesh.material.dispose()
     }
