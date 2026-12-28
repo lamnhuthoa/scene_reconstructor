@@ -4,7 +4,7 @@ import { useJobs } from '../../hooks/useJobs'
 import { sceneName } from '../../lib/format'
 import { isActive } from '../../lib/status'
 import { removeSnapshot } from '../../lib/snapshots'
-import { ApiError, cancelJob, deleteFailedJob } from '../../services/api'
+import { ApiError, cancelJob, deleteJob } from '../../services/api'
 import { JobStatus } from '../../types'
 import { TrashIcon } from '../icons'
 import { Button, ButtonSize, ButtonVariant, ConfirmDialog, IconButton } from '../ui'
@@ -18,8 +18,8 @@ export interface JobRef {
   original_filename?: string | null
 }
 
-/** The server deletes only jobs without a result. */
-export const canDelete = (job: Pick<JobRef, 'status'>) => job.status === 'failed' || job.status === 'cancelled'
+/** One that waits or runs has to be cancelled first. */
+export const canDelete = (job: Pick<JobRef, 'status'>) => !isActive(job.status)
 
 /** After the dialog gave the focus back to a button that is gone by now, or will be soon. */
 function moveFocus(place?: RefObject<HTMLElement | null>) {
@@ -36,7 +36,7 @@ interface AskProps {
   focus?: RefObject<HTMLElement | null>
 }
 
-/** Asks, deletes a failed or cancelled job, and loads the list again. */
+/** Asks, deletes a job that is over, and loads the list again. */
 export function DeleteDialog({
   job,
   open,
@@ -55,6 +55,7 @@ export function DeleteDialog({
   const listed = jobs?.find(({ job_id }) => job_id === job.job_id)
   const shared = listed ? sameScenes(listed, jobs).length > 0 : false
   const name = sceneName(job.original_filename ?? null)
+  const ready = job.status === 'ready'
 
   function close() {
     // Too late to keep it, so the dialog stays until there is an answer.
@@ -67,7 +68,7 @@ export function DeleteDialog({
     setBusy(true)
     setError(null)
     try {
-      await deleteFailedJob(job.job_id).catch((cause) => {
+      await deleteJob(job.job_id).catch((cause) => {
         // Somebody else was faster.
         if (!(cause instanceof ApiError && cause.status === 404)) throw cause
       })
@@ -91,7 +92,7 @@ export function DeleteDialog({
     <ConfirmDialog
       open={open}
       onClose={close}
-      title={name === 'Untitled' ? 'Delete this build?' : `Delete ${name}?`}
+      title={name === 'Untitled' ? `Delete this ${ready ? 'scene' : 'build'}?` : `Delete ${name}?`}
       confirm={busy ? 'Deleting' : 'Delete'}
       cancel="Keep it"
       onConfirm={() => void remove()}
@@ -100,8 +101,8 @@ export function DeleteDialog({
     >
       <p>
         {shared
-          ? 'Its files are removed from your computer. Other scenes of the same photos stay.'
-          : 'Its photos and files are removed from your computer.'}{' '}
+          ? `${ready ? 'The scene and its' : 'Its'} files are removed from your computer. Other scenes of the same photos stay.`
+          : `${ready ? 'The scene, its' : 'Its'} photos and files are removed from your computer.`}{' '}
         This cannot be undone.
       </p>
     </ConfirmDialog>
@@ -115,7 +116,7 @@ interface ActionProps {
   focus?: AskProps['focus']
 }
 
-/** Deletes a failed or cancelled job after a question. Nothing for other jobs, and for people who only look on. */
+/** Deletes a job after a question. Nothing for one that waits or runs, and for people who only look on. */
 export function DeleteJob({
   job,
   onDeleted,

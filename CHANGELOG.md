@@ -2,6 +2,21 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
+## [1.1.0] - 2026-12-28
+
+### New
+
+- Finished scenes can be deleted in the app, with their photos and files. `DELETE /api/jobs/{id}` now accepts them too
+
+### Security
+
+- TripoSR is installed with transformers 4.57.6 instead of 4.35.0, which has many known vulnerabilities. A few remain, because TripoSR does not load in the versions that fix them. To update, run the last command of its [setup](docs/setup.md#5-models-from-one-photo-optional) again. The Docker image does not contain transformers
+
+### Known limits
+
+- Deleting has been tested on Linux, not on Windows
+- The limits of 1.0.0 are the same
+
 ## [1.0.0] - 2026-12-28
 
 The first release, with a [Docker image](docs/docker.md) that has everything for a first scene.

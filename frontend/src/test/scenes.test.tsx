@@ -431,6 +431,18 @@ test('a failed build says why, and the next scene is chosen when it is deleted',
   expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
+test('a finished scene can be deleted, and a running one cannot', async () => {
+  open()
+  await library()
+  expect(within(inspector()).queryByRole('button', { name: /^Delete/ })).toBeNull()
+  await user.click(await tile('lab'))
+  await user.click(within(inspector()).getByRole('button', { name: /^Delete/ }))
+  const question = screen.getByRole('alertdialog')
+  expect(question).toHaveTextContent('Other scenes of the same photos stay.')
+  await user.click(within(question).getByRole('button', { name: 'Delete' }))
+  await waitFor(async () => expect(await names()).toEqual(['castle', 'buddha', 'coffee', 'room', 'pad']))
+})
+
 test('a cancelled build can be built again or deleted', async () => {
   open()
   await user.click(await tile('pad'))

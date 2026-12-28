@@ -535,6 +535,31 @@ test('a failed job says why, and can be built again or deleted', async () => {
   expect(screen.getByRole('link', { name: 'See what happened' })).toHaveAttribute('href', '/processing/a')
 })
 
+test('a finished scene can be deleted beside the stage, which leads back to the library', async () => {
+  const jobs = [SCENE, COFFEE]
+  serve(jobs, {
+    'DELETE /api/jobs/a': () => {
+      jobs.shift()
+      return { body: { deleted: true, job_id: 'a' } }
+    },
+  })
+  const router = open('/view/a')
+  await tools()
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  const question = screen.getByRole('alertdialog', { name: 'Delete buddha-head?' })
+  expect(asked('DELETE /api/jobs/a')).toHaveLength(0)
+  await userEvent.click(within(question).getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/jobs'))
+  expect(asked('DELETE /api/jobs/a')).toHaveLength(1)
+})
+
+test('somebody who only has the link cannot delete the scene', async () => {
+  serve([SCENE], {}, VISITOR)
+  open('/view/a')
+  await tools()
+  expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+})
+
 test('a job whose files are gone says so', async () => {
   serve([job('a', { files: {} })])
   open('/view/a')

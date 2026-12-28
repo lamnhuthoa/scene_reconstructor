@@ -152,15 +152,22 @@ function Actions({ job, current }: { job: JobSummary; current: RefObject<HTMLEle
   }
   const other = sameScenes(job, jobs).find(({ status }) => status === 'ready')
   const choice = enginesFor(job, health).filter((engine) => engine.available).length > 1
-  if (!other && !possible) return null
+  if (!other && !possible) {
+    return (
+      <div className={FOOT}>
+        <DeleteJob job={job} focus={current} className="w-full" />
+      </div>
+    )
+  }
   return (
-    <div className={FOOT}>
-      {other && <ButtonLink to={compareLink(job, other)}>Compare</ButtonLink>}
+    <div className="flex gap-2 border-t px-pad py-2.5">
+      {other && <ButtonLink to={compareLink(job, other)} className="flex-1 !px-2">Compare</ButtonLink>}
       {possible && (
-        <BuildAgain job={job} pickEngine={choice} className="!px-2">
+        <BuildAgain job={job} pickEngine={choice} className="flex-1 !px-2">
           {choice ? 'Try another engine' : 'Build again'}
         </BuildAgain>
       )}
+      <DeleteJob job={job} icon focus={current} />
     </div>
   )
 }

@@ -41,6 +41,7 @@ from ..pipeline.reuse import read_camera_method, reuse_cameras
 from ..pipeline.toolbox import Toolbox
 from ..storage.job_repository import JobRepository
 from .uploads import THUMBNAIL_NAME, CheckedImage, reuse_images, store_images
+from .viser import ViserManager
 
 logger = logging.getLogger(__name__)
 
@@ -52,17 +53,21 @@ class JobService:
         repository: JobRepository,
         toolbox: Toolbox,
         builder: Builder,
+        viser: ViserManager,
     ) -> None:
         self._settings = settings
         self._repository = repository
         self._toolbox = toolbox
         self._builder = builder
+        self._viser = viser
         # One graphics card: jobs wait here for their turn.
         self._turns = asyncio.Semaphore(settings.max_running_jobs)
         self._tasks: set[asyncio.Task] = set()
         # Jobs that have their turn. A cancelled one stays here until its programs ended.
         self._running: set[str] = set()
         self._mesh_lock = threading.Lock()
+        # The scene whose GLB is being made.
+        self._modelling: Optional[str] = None
         # Rebuilds for which nobody chose how to find the cameras.
         self._any_method: set[str] = set()
 
@@ -374,17 +379,23 @@ class JobService:
 
     def delete(self, job_id: str) -> None:
         job = self.get(job_id)
-        if job.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
-            raise JobConflictError("Only failed and cancelled jobs can be deleted.")
+        if job.status in ACTIVE_STATUSES:
+            raise JobConflictError("This job is not done. Cancel it first.")
         if job_id in self._running:
             raise JobConflictError("This job is still stopping. Try again in a moment.")
+        if job_id == self._modelling:
+            raise JobConflictError(
+                "The GLB model of this scene is being made. Try again when it is done."
+            )
         folder = resolve_inside(self._settings.outputs_dir, job_id)
         if folder is None:
             raise JobNotFoundError("Job not found")
+        self._viser.stop(job_id)  # it reads the scene and writes a log beside it
         shutil.rmtree(folder, ignore_errors=True)
         if folder.exists():
             # Windows keeps files that are open, and a rebuild has the same photos.
             self._repository.save(job)  # or the rest would be listed without a name
+            self._repository.refresh_files(job_id)
             raise JobConflictError(
                 "Some files of this job are in use. Try again when the running job is done."
             )
@@ -397,6 +408,7 @@ class JobService:
             raise JobConflictError("Only finished scenes can be turned into a GLB model.")
         if not self._mesh_lock.acquire(blocking=False):
             raise ServerBusyError("Another GLB model is being made. Try again in a minute.")
+        self._modelling = job_id
         token = current_job_id.set(job_id)
         try:
             await export_model(
@@ -404,6 +416,7 @@ class JobService:
             )
         finally:
             current_job_id.reset(token)
+            self._modelling = None
             self._mesh_lock.release()
         self._repository.refresh_files(job_id)
         if job.options:

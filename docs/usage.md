@@ -34,7 +34,16 @@ The page shows only what your computer supports, and remembers what you chose. A
 - With another photo matching, the cameras are found again, and the scenes do not line up.
 - An engine for one photo needs a job with one photo. An engine for many photos needs at least three.
 - The photos are stored once, however many builds use them. An engine that needs its own copy gets one, which is removed after the training.
-- On Windows, a failed or cancelled job can be deleted only while no running build uses its photos.
+
+## Delete a scene
+
+**Delete** is in the details of a scene on the Scenes page, and beside the scene in the viewer. After a question, it erases the folder of the build: photos, camera positions, logs, scene and model. This cannot be undone.
+
+- Other builds of the same photos stay complete.
+- A build that waits or runs has to be cancelled first. While a GLB model is being made, its scene stays.
+- Links to the scene stop working. Files that somebody downloaded are not affected.
+- The small picture of the scene is removed from this browser. Another browser that showed the scene keeps its own until its site data is cleared.
+- On Windows, a build can be deleted only while no other program or running build uses its files.
 
 ## Compare two scenes
 
@@ -122,7 +131,7 @@ Interactive documentation: <http://localhost:8002/docs>. With `API_TOKEN` set, s
 | `POST /api/jobs/{id}/rebuild` | operator | Build the same photos again as a new job: `{"engine": "brush"}` |
 | `POST /api/jobs/{id}/model` | operator | Make the GLB again: `{"detail": "light"}` |
 | `POST /api/cancel/{id}` | operator | Cancel a job |
-| `DELETE /api/jobs/{id}` | operator | Delete a failed or cancelled job |
+| `DELETE /api/jobs/{id}` | operator | Delete a job that is not waiting or running, with its photos |
 | `GET /api/logs` | operator | Recent log lines |
 | `/api/viser/…` | operator | NVIDIA's viewer, on the server |
 
