@@ -15,17 +15,20 @@ import io
 import json
 import logging
 import struct
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 import numpy as np
 
 from ..domain.engine import TRIANGLES, Detail
 from ..domain.errors import PipelineError
 from .colmap_model import View, rotations
+from .gloss import UNKNOWN, estimate_roughness
 from .hollow import unseen_inside
 from .photo_paint import paint_from_photos
 from .ply import read_points
+from .tangents import corner_tangents, to_normal_map
 from .unwrap import unwrap
 
 logger = logging.getLogger(__name__)
@@ -38,6 +41,7 @@ MAX_POINTS = 6000
 TEXTURE_SIZE = {Detail.LIGHT: 2048, Detail.BALANCED: 3072, Detail.DETAILED: 4096}
 MIN_OPACITY = 0.2
 SURFACE_LEVEL = 0.25
+FINE_SMOOTHING = 1.5  # voxels: less shows the splats, more loses the shape
 _SH_C0 = 0.28209479177387814
 _CHUNK = 400_000
 
@@ -232,62 +236,107 @@ def _paint(places: np.ndarray, splats: dict, voxel: float) -> np.ndarray:
     return colors
 
 
-def _bake_texture(points, normals, faces, uvs, size, paint) -> bytes:
-    """Colour each texel with ``paint(places, normals)``; return a JPEG."""
-    from PIL import Image
-    from scipy import ndimage
+@dataclass
+class Texels:
+    """The pixels of a texture that lie on the model, and where."""
 
-    places, covered = _texel_positions(points, faces, uvs, size)
-    image = np.zeros((size * size, 3), np.float32)
-    directions, _ = _texel_positions(normals, faces, uvs, size)
-    image[covered] = paint(places[covered], directions[covered])
-    image = image.reshape(size, size, 3)
-    # Spread colours past the seams, or the background would show through.
-    nearest = ndimage.distance_transform_edt(
-        ~covered.reshape(size, size), return_distances=False, return_indices=True
-    )
-    image = image[tuple(nearest)]
+    size: int
+    covered: np.ndarray
+    places: np.ndarray
+    normals: np.ndarray
+    tangents: np.ndarray
+
+    @classmethod
+    def of(cls, points, normals, tangents, faces, uvs, size: int) -> "Texels":
+        places, covered = _texel_positions(points, faces, uvs, size)
+        directions, _ = _texel_positions(normals, faces, uvs, size)
+        along, _ = _texel_positions(tangents[:, :3], faces, uvs, size)
+        side, _ = _texel_positions(np.repeat(tangents[:, 3:], 3, 1), faces, uvs, size)
+        return cls(
+            size, covered, places[covered], directions[covered],
+            np.hstack([along[covered], side[covered][:, :1]]),
+        )
+
+    def spread(self, values: np.ndarray) -> np.ndarray:
+        """The picture. Colours go past the seams, or the background would show through."""
+        from scipy import ndimage
+
+        image = np.zeros((self.size * self.size, 3), np.float32)
+        image[self.covered] = values
+        nearest = ndimage.distance_transform_edt(
+            ~self.covered.reshape(self.size, self.size),
+            return_distances=False, return_indices=True,
+        )
+        return image.reshape(self.size, self.size, 3)[tuple(nearest)]
+
+
+@dataclass
+class Material:
+    """The pictures of a material, with values from 0 to 1."""
+
+    color: np.ndarray
+    normal: np.ndarray
+    # One number for everything, or a picture with one number for each pixel.
+    roughness: Union[float, np.ndarray]
+
+
+def _jpeg(image: np.ndarray, quality: int = 92) -> bytes:
+    from PIL import Image
+
     buffer = io.BytesIO()
     pixels = (image.clip(0, 1) * 255).round().astype(np.uint8)
-    Image.fromarray(pixels).save(buffer, "JPEG", quality=92, subsampling=0)
+    Image.fromarray(pixels).save(buffer, "JPEG", quality=quality, subsampling=0)
     return buffer.getvalue()
 
 
-def _write_glb(path: Path, vertices, normals, uvs, faces, texture: bytes) -> None:
+def _write_glb(path: Path, vertices, normals, tangents, uvs, faces, material: Material) -> None:
+    surface = {
+        "baseColorTexture": {"index": 0},
+        # Photos do not tell metal from other shiny things.
+        "metallicFactor": 0,
+    }
+    pictures = [_jpeg(material.color), _jpeg(material.normal, 90)]
+    if isinstance(material.roughness, float):
+        surface["roughnessFactor"] = round(material.roughness, 3)
+    else:
+        # Green is the roughness, and blue the metal.
+        surface |= {"roughnessFactor": 1, "metallicRoughnessTexture": {"index": 2}}
+        rough = material.roughness[:, :, 0]
+        pictures.append(_jpeg(np.stack([np.ones_like(rough), rough, np.zeros_like(rough)], 2), 90))
     parts = [
         vertices.astype("<f4").tobytes(), normals.astype("<f4").tobytes(),
-        uvs.astype("<f4").tobytes(), faces.astype("<u4").tobytes(),
-        texture + b"\0" * (-len(texture) % 4),
+        uvs.astype("<f4").tobytes(), tangents.astype("<f4").tobytes(),
+        faces.astype("<u4").tobytes(),
+        *(picture + b"\0" * (-len(picture) % 4) for picture in pictures),
     ]
     views, offset = [], 0
     for number, data in enumerate(parts):
         view = {"buffer": 0, "byteOffset": offset, "byteLength": len(data)}
-        if number < 4:
-            view["target"] = 34963 if number == 3 else 34962
+        if number <= 4:
+            view["target"] = 34963 if number == 4 else 34962
         views.append(view)
         offset += len(data)
     count = len(vertices)
     document = {
         "asset": {"version": "2.0", "generator": "scene_reconstructor"},
-        # The colours come from photos and already contain the light.
-        "extensionsUsed": ["KHR_materials_unlit"],
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0, "name": "scene"}],
         "materials": [{
             "doubleSided": True,
-            "pbrMetallicRoughness": {
-                "baseColorTexture": {"index": 0},
-                "metallicFactor": 0, "roughnessFactor": 1,
-            },
-            "extensions": {"KHR_materials_unlit": {}},
+            "pbrMetallicRoughness": surface,
+            "normalTexture": {"index": 1},
+            # The colours come from photos and already contain the light.
+            "extras": {"lightInColors": True},
         }],
-        "textures": [{"source": 0, "sampler": 0}],
+        "textures": [{"source": index, "sampler": 0} for index in range(len(pictures))],
         "samplers": [{"magFilter": 9729, "minFilter": 9987}],
-        "images": [{"bufferView": 4, "mimeType": "image/jpeg"}],
+        "images": [
+            {"bufferView": 5 + index, "mimeType": "image/jpeg"} for index in range(len(pictures))
+        ],
         "meshes": [{"primitives": [{
-            "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
-            "indices": 3, "material": 0,
+            "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2, "TANGENT": 3},
+            "indices": 4, "material": 0,
         }]}],
         "accessors": [
             {"bufferView": 0, "componentType": 5126, "count": count, "type": "VEC3",
@@ -295,7 +344,8 @@ def _write_glb(path: Path, vertices, normals, uvs, faces, texture: bytes) -> Non
              "max": vertices.astype("<f4").max(0).tolist()},
             {"bufferView": 1, "componentType": 5126, "count": count, "type": "VEC3"},
             {"bufferView": 2, "componentType": 5126, "count": count, "type": "VEC2"},
-            {"bufferView": 3, "componentType": 5125, "count": faces.size, "type": "SCALAR"},
+            {"bufferView": 3, "componentType": 5126, "count": count, "type": "VEC4"},
+            {"bufferView": 4, "componentType": 5125, "count": faces.size, "type": "SCALAR"},
         ],
         "bufferViews": views,
         "buffers": [{"byteLength": offset}],
@@ -309,6 +359,25 @@ def _write_glb(path: Path, vertices, normals, uvs, faces, texture: bytes) -> Non
         handle.write(struct.pack("<II", offset, 0x004E4942))
         handle.writelines(parts)
     temp.replace(path)
+
+
+def _bake(points, normals, faces, uvs, size, paint, fine, rough) -> tuple[np.ndarray, Material]:
+    """Make the pictures of the material; return the tangents they need, too.
+
+    ``paint(places, normals)`` gives colours, ``fine(places)`` the directions of the
+    detailed surface, and ``rough`` one roughness or ``rough(places, colors)``.
+    """
+    tangents = corner_tangents(points, normals, faces, uvs)
+    texels = Texels.of(points, normals, tangents, faces, uvs, size)
+    colors = paint(texels.places, texels.normals)
+    color = texels.spread(colors)
+    # The voxels are much coarser than the photos, so half the size holds all of the shape.
+    half = Texels.of(points, normals, tangents, faces, uvs, size // 2)
+    bumps = to_normal_map(fine(half.places), half.normals, half.tangents)
+    if callable(rough):
+        tones = np.stack([color[::2, ::2, k].reshape(-1)[half.covered] for k in range(3)], 1)
+        rough = half.spread(np.repeat(rough(half.places, tones)[:, None], 3, 1))
+    return tangents, Material(color, half.spread(bumps), rough)
 
 
 def splat_to_glb(
@@ -404,6 +473,16 @@ def splat_to_glb(
     source, faces, uvs = unwrap(points, faces, texture_size)
     points, normals = points[source], normals[source]
     splats["axes"] = rotations(splats["turn"])
+    # The solid itself is smoother and finer than the few triangles made from it.
+    soft = ndimage.gaussian_filter(solid, FINE_SMOOTHING)
+    slopes = [ndimage.sobel(soft, axis) for axis in range(3)]
+
+    def fine(places: np.ndarray) -> np.ndarray:
+        at = ((places - low) / voxel - 0.5).T
+        outward = -np.stack([
+            ndimage.map_coordinates(slope, at, order=1, mode="nearest") for slope in slopes
+        ], 1)
+        return outward / (np.linalg.norm(outward, axis=1, keepdims=True) + 1e-12)
 
     def paint(places: np.ndarray, directions: np.ndarray) -> np.ndarray:
         colors = _paint(places, splats, voxel)
@@ -412,19 +491,29 @@ def splat_to_glb(
         evenly = places[:: max(1, len(places) // 1_500_000)]
         return paint_from_photos(places, directions, evenly, *photos, colors)
 
-    texture = _bake_texture(
-        points, normals, faces, uvs, texture_size, paint
+    def rough(places: np.ndarray, colors: np.ndarray) -> np.ndarray:
+        step, few = max(1, len(places) // 60_000), max(1, len(places) // 600_000)
+        return estimate_roughness(
+            places, colors, (places[::step], fine(places[::step]), colors[::step]),
+            places[::few], *photos,
+        )
+
+    tangents, material = _bake(
+        points, normals, faces, uvs, texture_size, paint, fine,
+        rough if photos is not None and photos[0] else UNKNOWN,
     )
 
     if up is not None:
         turn = _rotation_between(np.asarray(up, float), np.array([0.0, 1.0, 0.0]))
         points, normals = points @ turn.T, normals @ turn.T
+        tangents[:, :3] = tangents[:, :3] @ turn.T
         ahead = None if front is None else turn @ front - points.mean(0)
         turn = _square_up(points, ahead)
         points, normals = points @ turn.T, normals @ turn.T
+        tangents[:, :3] = tangents[:, :3] @ turn.T
     points = _set_down(points)
     target.parent.mkdir(parents=True, exist_ok=True)
-    _write_glb(target, points, normals, uvs, faces, texture)
+    _write_glb(target, points, normals, tangents, uvs, faces, material)
     logger.info("Wrote %s: %d triangles", target, len(faces))
     return len(faces)
 
@@ -436,7 +525,8 @@ def finish_triposr(
 
     TripoSR stores a colour per corner and no material. glTF then assumes bare
     metal, which looks almost black, and fewer corners would mean blurrier
-    colours. A texture that needs no light solves both.
+    colours. A texture and a matt material solve both. One photo does not show
+    how rough something is, so that is one assumed value.
 
     TripoSR assumes a level camera. An object seen from above comes out leaning
     towards the viewer, so it is turned back by ``tilt`` degrees.
@@ -457,6 +547,11 @@ def finish_triposr(
     except Exception as exc:  # noqa: BLE001 - many ways to be malformed
         raise PipelineError("TripoSR wrote a model that cannot be read.") from exc
 
+    corners = original[faces]
+    directions = _corner_normals(
+        original, faces,
+        np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]),
+    )
     points, size = original, TEXTURE_SIZE[detail]
     if len(faces) > TRIANGLES[detail]:
         points, faces = fast_simplification.simplify(
@@ -477,8 +572,12 @@ def finish_triposr(
         weight = 1 / (distance**2 + 1e-10)
         return np.einsum("nk,nkc->nc", weight, colors[near]) / weight.sum(1, keepdims=True)
 
-    texture = _bake_texture(points, normals, faces, uvs, size, paint)
+    def fine(places: np.ndarray) -> np.ndarray:
+        _, near = tree.query(places, k=4, workers=-1)
+        return directions[near].mean(1)
+
+    tangents, material = _bake(points, normals, faces, uvs, size, paint, fine, UNKNOWN)
     points = _set_down(points)
     target.parent.mkdir(parents=True, exist_ok=True)
-    _write_glb(target, points, normals, uvs, faces, texture)
+    _write_glb(target, points, normals, tangents, uvs, faces, material)
     return len(faces)

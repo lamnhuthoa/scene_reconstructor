@@ -31,7 +31,7 @@ Scene Reconstructor is a web app and a Python backend. Upload photos, let the ba
 ## Features
 
 - **Background removal** that keeps only the object, for example a guitar
-- **GLB export** with 20, 50 or 120 thousand triangles and a texture
+- **GLB export** with 20, 50 or 120 thousand triangles, and a material with base color, roughness, metallic and normal
 - **Ready to place**: models stand on the ground, centred, with Y up
 - **Browser viewer** for PLY, SPLAT, KSPLAT and GLB, on phones too. Files you open stay on your device. Models can be seen lit, unlit, solid, as a wireframe, or one material layer and UV map at a time
 - **Export to 3MF, STL, OBJ and USDZ** for printing, Blender and AR, written in the browser from any GLB
@@ -142,9 +142,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const { scene: model } = await new GLTFLoader().loadAsync('/model.glb')
 scene.add(model) // stands on y = 0, centred on the origin
+scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 3))
 ```
 
-The colours come from photos and already contain the light, so the material is unlit. The [usage guide](docs/usage.md#three-js) shows how to make the model react to your own lights.
+The material reacts to the lights of your scene. The colours come from photos and already contain some light, so the [usage guide](docs/usage.md#three-js) also shows how to draw the model exactly as in the photos.
 
 ## How it works
 

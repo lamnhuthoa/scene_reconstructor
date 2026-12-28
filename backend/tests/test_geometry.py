@@ -225,7 +225,11 @@ def test_triposr_models_are_reduced_painted_and_face_the_viewer(tmp_path, monkey
     assert np.abs(colors[done.vertices[:, 2] > 0.2] - [200, 30, 30]).max() < 25
     assert np.abs(colors[done.vertices[:, 2] < -0.2] - [30, 30, 200]).max() < 25
     assert done.volume > 0
-    assert b"KHR_materials_unlit" in (tmp_path / "b.glb").read_bytes()
+    # Without a material it would be drawn as bare metal, nearly black.
+    material = trimesh.load(tmp_path / "b.glb", force="mesh").visual.material
+    assert material.metallicFactor == 0 and material.roughnessFactor == pytest.approx(0.8)
+    assert material.normalTexture is not None
+    assert b'"lightInColors":true' in (tmp_path / "b.glb").read_bytes()
 
 
 def test_a_model_seen_from_above_is_stood_up(tmp_path):

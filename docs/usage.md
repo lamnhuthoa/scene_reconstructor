@@ -60,7 +60,16 @@ Under a GLB in the viewer, also one you open from your device:
 - **Base color, Roughness, Metallic, Normal** show one layer of the material on the model. A layer without a picture shows the one value that holds everywhere, and is greyed out when the file has none.
 - **UV** opens the textures laid flat, with the lines where the surface is cut open. Up to 60,000 triangles, all edges are drawn.
 
-Models that this app makes from photos have only a base color. The photos contain their light already, so these models start unlit.
+Models that this app makes have these layers too:
+
+| Layer | From many photos | From one photo, with TripoSR |
+| --- | --- | --- |
+| Base color | Painted from the sharpest photos | From the model |
+| Normal | The shape before its triangles are reduced | The same |
+| Roughness | Estimated for each main colour, from how much reflections move between the photos | One value, 80% |
+| Metallic | Always 0 | Always 0 |
+
+Roughness is an estimate, and photos do not tell metal from other shiny things. Change both in Blender or Three.js if you know better. The photos contain their light already, so these models start unlit. For a scene made with an older version, **Make the GLB again** adds the layers.
 
 ## Export a model
 
@@ -81,12 +90,12 @@ Models that this app makes from photos have only a base color. The photos contai
 <a id="three-js"></a>
 ## Three.js
 
-The model stands on y = 0, centred on the origin, with Y up. Models from many photos are lined up with the X and Z axes, and the side of the first photo faces +Z. Models from one photo show that photo from +Z. Models from TripoSR and from many photos have one mesh and one texture. Its material is unlit, because the photos already contain the light. To light it yourself:
+The model stands on y = 0, centred on the origin, with Y up. Models from many photos are lined up with the X and Z axes, and the side of the first photo faces +Z. Models from one photo show that photo from +Z. Models from TripoSR and from many photos have one mesh and one texture. Its material needs lights or an environment in your scene, or it stays black. The photos already contain the light of the room, so the model can look lit twice. To draw it exactly as in the photos, without any light:
 
 ```js
 model.traverse((part) => {
   if (part.isMesh) {
-    part.material = new THREE.MeshStandardMaterial({ map: part.material.map, roughness: 0.8 })
+    part.material = new THREE.MeshBasicMaterial({ map: part.material.map })
   }
 })
 ```

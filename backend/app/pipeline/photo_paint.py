@@ -8,17 +8,26 @@ photos that see it, and the most direct views count most.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
 
 from .colmap_model import View
-from .visibility import nearest_depths
+from .visibility import Surface, look_up
 
 logger = logging.getLogger(__name__)
 
 MAX_VIEWS = 40
 _CHUNK = 1_000_000
+
+
+def some_views(views: list[View], images: Path) -> Iterator[tuple[View, Path]]:
+    """Up to ``MAX_VIEWS`` photos from all around, with their files."""
+    for index in np.unique(np.linspace(0, len(views) - 1, MAX_VIEWS).astype(int)):
+        path = images / views[index].name
+        if path.exists():
+            yield views[index], path
 
 
 def paint_from_photos(
@@ -36,51 +45,22 @@ def paint_from_photos(
     """
     from PIL import Image
 
-    chosen = [views[i] for i in np.unique(np.linspace(0, len(views) - 1, MAX_VIEWS).astype(int))]
-    size = float(np.ptp(surface, axis=0).max())
-    extent = np.ptp(surface, axis=0)
-    area = 2 * (extent[0] * extent[1] + extent[1] * extent[2] + extent[0] * extent[2])
-    spacing = float(np.sqrt(area / len(surface)))
+    shape = Surface(surface)
     total = np.zeros((len(places), 3), np.float32)
     weights = np.zeros(len(places), np.float32)
     used = 0
-    for view in chosen:
-        path = images / view.name
-        if not path.exists():
-            continue
+    for view, path in some_views(views, images):
         with Image.open(path) as photo:
             pixels = np.asarray(photo.convert("RGB"), np.float32) / 255
         used += 1
-        nearest, cell = nearest_depths(view, surface, spacing)
-        camera = -view.rotation.T @ view.translation
-        height, width = pixels.shape[:2]
+        sight = shape.look(view)
         for start in range(0, len(places), _CHUNK):
             part = slice(start, start + _CHUNK)
-            toward = camera - places[part]
-            distance = np.linalg.norm(toward, axis=1)
-            facing = np.einsum("ij,ij->i", toward, normals[part]) / (distance + 1e-9)
-            at = np.flatnonzero(facing > 0.2)
-            pixel, depth = view.project(places[part][at])
-            # Half a pixel from the edge, for the interpolation below.
-            x = pixel[:, 0] * width / view.size[0] - 0.5
-            y = pixel[:, 1] * height / view.size[1] - 0.5
-            inside = (depth > 0) & (x >= 0) & (y >= 0) & (x < width - 1) & (y < height - 1)
-            at, x, y, depth, pixel = at[inside], x[inside], y[inside], depth[inside], pixel[inside]
-            front = nearest[(pixel[:, 1] // cell).astype(int), (pixel[:, 0] // cell).astype(int)]
-            # The more a surface slants, the more its depth changes within one
-            # cell, at most across the cell's diagonal.
-            slant = np.sqrt(np.maximum(1 - facing[at] ** 2, 0)) / facing[at]
-            slack = size * 0.01 + 1.5 * slant * cell * depth / view.focal[0]
-            seen = depth <= front + slack
-            at, x, y, depth = at[seen], x[seen], y[seen], depth[seen]
-            column, row = x.astype(int), y.astype(int)
-            fx, fy = (x - column)[:, None].astype(np.float32), (y - row)[:, None].astype(np.float32)
-            color = (
-                (pixels[row, column] * (1 - fx) + pixels[row, column + 1] * fx) * (1 - fy)
-                + (pixels[row + 1, column] * (1 - fx) + pixels[row + 1, column + 1] * fx) * fy
-            )
+            at, pixel, depth, facing = sight.see(places[part], normals[part], 0.2)
+            color, inside = look_up(pixels, view, pixel)
+            at = at[inside]
             # A high power keeps the picture sharp: the best photos decide.
-            weight = (facing[at] ** 2 * size / depth).astype(np.float32) ** 6
+            weight = (facing[inside] ** 2 * shape.size / depth[inside]).astype(np.float32) ** 6
             total[start + at] += color * weight[:, None]
             weights[start + at] += weight
     found = weights > 0
