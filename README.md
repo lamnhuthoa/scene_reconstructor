@@ -11,7 +11,7 @@
 
 [![CI](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml/badge.svg)](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml)
 
-**[Try the demo](https://scene-reconstructor.hoalamnhut.workers.dev/demo)**
+**[Try the demo](https://scene-reconstructor.hoalamnhut.workers.dev/demo)** | **[Latest release](https://github.com/lamnhuthoa/scene_reconstructor/releases/latest)** | **[Docker image](https://github.com/lamnhuthoa/scene_reconstructor/pkgs/container/scene_reconstructor)**
 
 [Privacy](#privacy) | [Quick start](#quick-start) | [The app](#the-app) | [Your own engine](#add-your-own-engine) | [Results](#results) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
 
@@ -89,7 +89,7 @@ It also works on phones, has a light theme, and can be installed as an app.
 
 ### With Docker
 
-The image has the web app, the backend, COLMAP, Brush and the background removal. It needs no internet once it is downloaded.
+The image has the web app, the backend, COLMAP, Brush and the background removal. It is a download of about 840 MB, and needs no internet afterwards.
 
 ```bash
 docker run -p 127.0.0.1:8002:8002 -v scenes:/data ghcr.io/lamnhuthoa/scene_reconstructor
