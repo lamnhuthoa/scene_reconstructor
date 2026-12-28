@@ -6,6 +6,8 @@
 
 [![CI](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml/badge.svg)](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml)
 
+**[Try the demo](https://scene-reconstructor.hoalamnhut.workers.dev/demo)**
+
 [Quick start](#quick-start) | [Results](#results) | [Engines](#engines) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
 
 <img src="docs/images/demo.webp" alt="The demo scene in the browser viewer" width="800">
@@ -14,7 +16,7 @@
 
 Scene Reconstructor is a web app and a Python backend. Upload photos, let the backend build the scene, then explore it in the browser or download it for Three.js, Blender or a game engine.
 
-**It runs on your own computer and graphics card.** Your photos stay there, and there is no account or fee. A published copy of the web app only shows the demo and opens 3D files, unless you connect your own backend.
+**It runs on your own computer and graphics card.** Your photos stay there, and there is no account or fee. The [published copy](https://scene-reconstructor.hoalamnhut.workers.dev) of the web app only shows the demo and opens 3D files.
 
 | You have | You get | How |
 | --- | --- | --- |

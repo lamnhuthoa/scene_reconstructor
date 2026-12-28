@@ -4,6 +4,8 @@
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "scene-reconstructor",
   "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
   "build": {
     "command": "npm ci --prefix frontend && npm run build --prefix frontend"
   },
