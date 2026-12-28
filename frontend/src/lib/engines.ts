@@ -8,6 +8,10 @@ interface EngineText {
 /** Text for every engine id the server can report. */
 const TEXT: Record<string, EngineText> = {
   // No longer offered. Kept so that older jobs still show their name.
+  '3dgrut': {
+    name: '3DGRUT',
+    description: 'NVIDIA 3DGRUT.',
+  },
   '3dgrt': {
     name: '3DGRT',
     description: 'NVIDIA ray tracing of Gaussians.',

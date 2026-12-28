@@ -1,0 +1,99 @@
+/*
+ * Under 1024 px the page scrolls, so the stage has a height of its own: at least 45% of the window,
+ * and what is left when the window ends after a whole row of what stands under it. When everything
+ * fits, the row of the stage takes the rest (`rows` of `Work`).
+ */
+@media (max-width: 1023px) {
+  .viewer-scene {
+    /* On a tablet all of it: the switch, the tools, the tabs, two panels and the actions. */
+    --under: 545px;
+    min-height: max(300px, 45svh, calc(100svh - var(--bar) - var(--bottom) - var(--under)));
+  }
+
+  .work:not(:has([role='tablist'])) .viewer-scene {
+    --under: 560px;
+  }
+
+  .work.viewer-demo:not(:has([role='tablist'])) .viewer-scene {
+    --under: 516px;
+  }
+}
+
+@media (max-width: 639px) {
+  .viewer-scene {
+    /* Up to the heading of the downloads, and with the first of them where there is room. */
+    --under: calc(171px + var(--next));
+    --next: 46px;
+  }
+
+  .work:not(:has([role='tablist'])) .viewer-scene {
+    --under: calc(50px + 103px);
+  }
+
+  /* The words about the demo scene, above the action that stays at the bottom. */
+  .work.viewer-demo:not(:has([role='tablist'])) .viewer-scene {
+    --under: calc(50px + 72px + var(--words));
+    --words: 120px;
+  }
+}
+
+/* The words take another line. */
+@media (max-width: 349px) {
+  .work.viewer-demo:not(:has([role='tablist'])) .viewer-scene {
+    --words: 142px;
+  }
+}
+
+@media (max-width: 639px) and (min-height: 700px) {
+  :root:not(:has(.live-strip)) .viewer-scene {
+    --next: 103px;
+  }
+}
+
+@media (max-width: 639px) and (min-height: 800px) {
+  .viewer-scene {
+    --next: 103px;
+  }
+}
+
+/* The training error: numbers beside the lines, and the line fills the box between them. */
+.chart {
+  display: grid;
+  grid-template: minmax(108px, 1fr) auto / auto minmax(0, 1fr);
+  gap: 6px 10px;
+  height: 184px;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .chart {
+    height: 240px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .chart {
+    /* What the bars, the actions and the panels around it leave. */
+    height: clamp(156px, calc(100svh - 538px - var(--more, 0px)), 440px);
+  }
+}
+
+/* As many facts as there are, in rows that share the height but never get lower than their text. */
+@media (min-width: 1024px) {
+  .scene-facts {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: calc(var(--count) * 33px + 8px);
+  }
+}
+
+/* As in the shape of most photos, and in the widest column no higher than in the others. */
+.scene-photo {
+  aspect-ratio: 3 / 2;
+}
+
+@media (min-width: 1024px) {
+  .scene-photo {
+    max-height: 248px;
+  }
+}

@@ -27,9 +27,12 @@ export function EngineLicence({ engine, className = '' }: { engine: EngineOption
 
 /** Its name, and "Yours" when the owner of the computer added it. */
 export function EngineName({ engine }: { engine: EngineOption }) {
+  const { name } = engineText(engine.id, engine)
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <span className="min-w-0 truncate font-semibold">{engineText(engine.id, engine).name}</span>
+      <span title={name} className="min-w-0 truncate font-semibold">
+        {name}
+      </span>
       {engine.custom && <Tag>Yours</Tag>}
     </span>
   )

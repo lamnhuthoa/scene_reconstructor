@@ -5,6 +5,7 @@ import { IconType, KeyIcon, NextIcon, OutIcon, UnpluggedIcon } from '../componen
 import { KeyForm } from '../components/ServerNotice'
 import ComputerSign from '../components/shell/ComputerSign'
 import { usePage } from '../components/shell/page'
+import { ComputerDrawing } from '../components/stage/ComputerPicture'
 import Turntable from '../components/stage/Turntable'
 import {
   Button,
@@ -19,7 +20,6 @@ import {
   Region,
   Segmented,
   TextLink,
-  TickRing,
   Work,
 } from '../components/ui'
 import { BackendState, useBackend } from '../hooks/useBackend'
@@ -121,7 +121,6 @@ const SCREEN: Partial<Record<BackendState, IconType>> = {
 /** Until a computer is ready, it stands on the stage and shows what is missing. */
 function EmptyStage({ state, health }: { state: BackendState; health: HealthResponse | null }) {
   const [title, text] = useWords(state, health)
-  const Sign = SCREEN[state]
   return (
     <Region area="stage" className="relative flex flex-col bg-floor">
       <div className="px-pad pt-5">
@@ -134,24 +133,10 @@ function EmptyStage({ state, health }: { state: BackendState; health: HealthResp
           <div className="absolute inset-x-0 bottom-0 h-[48%]">
             <Turntable numbers={false} className="!bg-none" room="0 6% 16px" />
           </div>
-          <svg
-            viewBox="0 0 240 184"
-            preserveAspectRatio="xMidYMax meet"
-            aria-hidden="true"
-            className="absolute bottom-[21%] left-1/2 h-[68%] w-[44%] max-w-[280px] -translate-x-1/2 [&_*]:[vector-effect:non-scaling-stroke]"
-          >
-            <g fill="var(--raise)" stroke="var(--tick)" strokeWidth="1.6" strokeLinejoin="round">
-              <ellipse cx="120" cy="172" rx="46" ry="9" />
-              <path d="M106 142h28l4 30h-36z" />
-              <rect x="12" y="4" width="216" height="140" rx="10" />
-            </g>
-            <rect x="22" y="14" width="196" height="120" rx="4" fill="var(--well)" />
-            {Sign ? (
-              <Sign x="88" y="42" width="64" height="64" className="text-ink-2" />
-            ) : (
-              <TickRing className="text-ink-2" x="98" y="52" width="44" height="44" />
-            )}
-          </svg>
+          <ComputerDrawing
+            icon={SCREEN[state]}
+            className="absolute bottom-[21%] left-1/2 h-[68%] w-[44%] max-w-[280px] -translate-x-1/2"
+          />
         </div>
       </div>
       <DockedAction place="stage" to="/demo">

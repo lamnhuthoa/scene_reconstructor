@@ -1,9 +1,11 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { createElement } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
-import SceneViewer from '../components/SceneViewer'
 import { CameraController, CameraLink } from '../components/stage/cameraLink'
+import StageTools from '../components/stage/StageTools'
+import StageView from '../components/stage/StageView'
 import Turntable from '../components/stage/Turntable'
+import { useSceneStage } from '../components/stage/useSceneStage'
 import {
   along,
   Bounds,
@@ -103,6 +105,12 @@ class Watcher {
   disconnect() {}
 }
 
+/** A stage with its tools, as the pages have them. */
+function Scene() {
+  const stage = useSceneStage({ url: '/scene.ply', format: 'ply' })
+  return createElement('div', null, createElement(StageView, { stage }), createElement(StageTools, { stage }))
+}
+
 function openScene(gone = false) {
   lab.gone = gone
   vi.stubGlobal('ResizeObserver', Watcher)
@@ -113,7 +121,7 @@ function openScene(gone = false) {
     addEventListener: (_: string, listener: () => void) => screens.push(listener),
     removeEventListener: () => undefined,
   })) as unknown as typeof window.matchMedia
-  return { ...render(createElement(SceneViewer, { url: '/scene.ply', format: 'ply' })), screens }
+  return { ...render(createElement(Scene)), screens }
 }
 
 test('a splat file that cannot be loaded says so, and can be tried again', async () => {

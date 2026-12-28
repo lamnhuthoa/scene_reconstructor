@@ -1,9 +1,11 @@
 import { FormEvent, useState } from 'react'
 import { BackendState, useBackend } from '../hooks/useBackend'
 import { SETUP_URL } from '../lib/links'
+import { getLocalPort } from '../services/backend'
+import NoticeFrame from './create/NoticeFrame'
 import { AlertIcon, KeyIcon } from './icons'
 import OwnComputer from './OwnComputer'
-import { Button, ButtonLink, EmptyState, Field, Input, Loading } from './ui'
+import { Button, ButtonLink, Field, Input } from './ui'
 
 /** Asks for the access key of a private server. */
 export function KeyForm({ className = '' }: { className?: string }) {
@@ -47,57 +49,74 @@ export function KeyForm({ className = '' }: { className?: string }) {
   )
 }
 
-const DEMO = (
-  <ButtonLink to="/demo" size="lg">
-    Explore the demo scene
-  </ButtonLink>
-)
-
-/** Says why the server cannot be used right now, and what to do instead. Fills the region around it. */
-export default function ServerNotice({ state }: { state: Exclude<BackendState, 'ready'> }) {
-  const { health } = useBackend()
+/** Says why the computer cannot be used right now, and what to do instead. Fills the region around it. */
+export default function ServerNotice({
+  state,
+  demo = true,
+}: {
+  state: Exclude<BackendState, 'ready'>
+  /** Leave the way to the demo out when the page has one of its own. */
+  demo?: boolean
+}) {
+  const { health, disconnectLocal } = useBackend()
+  const explore = demo && <ButtonLink to="/demo">Explore the demo scene</ButtonLink>
+  // A computer that does not let this browser in can be left again.
+  const leave = getLocalPort() !== null && <Button onClick={disconnectLocal}>Disconnect</Button>
 
   switch (state) {
     case 'checking':
-      return <Loading label="Looking for the reconstruction server" />
+      return <NoticeFrame status title="Looking for your computer" text="This takes a moment." />
 
     case 'starting':
-      return <Loading label="The server is starting. This page will update by itself." />
+      return (
+        <NoticeFrame
+          status
+          title="Your computer is starting"
+          text="It looks for its graphics card and engines. This page changes by itself."
+        />
+      )
 
     case 'locked':
       return (
-        <EmptyState icon={KeyIcon} title="This server is private">
-          <p>Enter its access key to upload photos and see its scenes. The demo needs no key.</p>
-          <KeyForm className="mx-auto max-w-sm pt-3" />
-        </EmptyState>
+        <NoticeFrame
+          icon={KeyIcon}
+          title="This server is private"
+          text="Enter its access key to upload photos and see its scenes. The demo needs no key."
+        >
+          <KeyForm />
+          {leave}
+          {explore}
+        </NoticeFrame>
       )
 
     case 'local_only':
       return (
-        <EmptyState icon={KeyIcon} title="This server only accepts its own computer" actions={DEMO}>
-          <p>To use it from here, its owner has to set an access key on the server.</p>
-        </EmptyState>
+        <NoticeFrame
+          icon={KeyIcon}
+          title="This server only accepts its own computer"
+          text="To use it from here, its owner has to set an access key on the server."
+        >
+          {leave}
+          {explore}
+        </NoticeFrame>
       )
 
     case 'cannot_train':
       return (
-        <EmptyState
+        <NoticeFrame
           icon={AlertIcon}
           title="Your computer cannot build now"
-          actions={
-            <>
-              <ButtonLink href={SETUP_URL} target="_blank" rel="noreferrer" variant="dark" size="lg">
-                Read the setup guide
-              </ButtonLink>
-              {DEMO}
-            </>
-          }
+          text={health?.runtime_error ?? 'The setup guide says what it needs.'}
         >
-          <p>{health?.runtime_error}</p>
-        </EmptyState>
+          <ButtonLink href={SETUP_URL} target="_blank" rel="noreferrer" variant="dark" size="lg">
+            Read the setup guide
+          </ButtonLink>
+          <ButtonLink to="/engines">See what each engine needs</ButtonLink>
+          {explore}
+        </NoticeFrame>
       )
 
     case 'offline':
-      return <OwnComputer />
+      return <OwnComputer demo={demo} />
   }
 }

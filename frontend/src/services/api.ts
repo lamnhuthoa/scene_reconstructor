@@ -39,6 +39,7 @@ function authHeaders(): Record<string, string> {
   return key ? { Authorization: `Bearer ${key}` } : {}
 }
 
+const STOPPED = 'The upload was stopped.'
 const UNREACHABLE = 'The server did not answer. Check that it is running.'
 
 function errorDetail(body: unknown, fallback: string): string {
@@ -92,9 +93,13 @@ export function batchFiles(files: File[], limit = MAX_REQUEST_BYTES): File[][] {
 }
 
 /** XMLHttpRequest, because fetch cannot report upload progress. */
-function sendForm<T>(path: string, form: FormData, onSent?: (bytes: number) => void): Promise<T> {
+function sendForm<T>(path: string, form: FormData, onSent?: (bytes: number) => void, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    const stopped = () => reject(new ApiError(STOPPED, 0))
+    if (signal?.aborted) return stopped()
     const xhr = new XMLHttpRequest()
+    signal?.addEventListener('abort', () => xhr.abort())
+    xhr.onabort = stopped
     xhr.open('POST', `${backendUrl()}/api${path}`)
     for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value)
     xhr.responseType = 'json'
@@ -123,6 +128,8 @@ export async function uploadImages(
   files: File[],
   options: UploadOptions,
   onProgress?: (fraction: number) => void,
+  /** Stops the upload. The promise then ends with an error. */
+  signal?: AbortSignal,
 ): Promise<JobResponse> {
   const total = files.reduce((sum, file) => sum + file.size, 0)
   const report = (bytes: number) => onProgress?.(Math.min(1, bytes / Math.max(1, total)))
@@ -131,7 +138,7 @@ export async function uploadImages(
   if (batches.length === 1) {
     const form = optionsForm(options)
     for (const file of files) form.append('files', file)
-    return sendForm('/upload', form, report)
+    return sendForm('/upload', form, report, signal)
   }
 
   const { draft_id } = await request<{ draft_id: string }>('/api/drafts', 'The upload failed.', {
@@ -141,10 +148,10 @@ export async function uploadImages(
   for (const batch of batches) {
     const form = new FormData()
     for (const file of batch) form.append('files', file)
-    await sendForm(`/drafts/${draft_id}/photos`, form, (bytes) => report(done + bytes))
+    await sendForm(`/drafts/${draft_id}/photos`, form, (bytes) => report(done + bytes), signal)
     done += batch.reduce((sum, file) => sum + file.size, 0)
   }
-  return sendForm(`/drafts/${draft_id}/submit`, optionsForm(options))
+  return sendForm(`/drafts/${draft_id}/submit`, optionsForm(options), undefined, signal)
 }
 
 /** Make the GLB of a finished scene with this many triangles. Takes a minute or two. */

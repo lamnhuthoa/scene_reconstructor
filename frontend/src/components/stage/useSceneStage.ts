@@ -140,7 +140,7 @@ export function useSceneStage({
 
     start(element).catch((cause) => {
       if (!active) return
-      console.error('[SceneViewer]', cause)
+      console.error('The scene could not be opened:', cause)
       stage?.dispose()
       stage = null
       setError(explain(cause))

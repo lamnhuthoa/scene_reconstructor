@@ -1,91 +1,141 @@
-import { Link } from 'react-router-dom'
-import { CamerasIcon, PhotosIcon, SplatsIcon } from '../components/icons'
-import { ButtonLink } from '../components/ui'
+import EnginesPanel, { OwnEngine } from '../components/home/EnginesPanel'
+import { DemoStage, SceneStage, WaitingStage } from '../components/home/HomeStage'
+import HowItWorks from '../components/home/HowItWorks'
+import RecentScenes, { RecentFailed, RecentLoading } from '../components/home/RecentScenes'
+import {
+  BuildingNow,
+  CannotBuild,
+  Connect,
+  GoodPhotos,
+  LastFailed,
+  Looking,
+  NoList,
+  SceneFacts,
+} from '../components/home/StatePanel'
+import { usePage } from '../components/shell/page'
+import { Panel, StartRows, Work } from '../components/ui'
 import { useBackend } from '../hooks/useBackend'
+import { useJobs } from '../hooks/useJobs'
+import { canUseOwnComputer, getLocalPort } from '../services/backend'
+import { JobSummary } from '../types'
 
-const STEPS = [
-  {
-    icon: PhotosIcon,
-    title: 'Take photos',
-    text: 'Walk around the subject and photograph it from many sides, so that neighbouring photos overlap.',
-  },
-  {
-    icon: CamerasIcon,
-    title: 'Find the cameras',
-    text: 'COLMAP matches details between photos and works out where each one was taken.',
-  },
-  {
-    icon: SplatsIcon,
-    title: 'Train the scene',
-    text: 'Millions of soft, coloured splats are adjusted until they look like your photos from every angle.',
-  },
-]
+/**
+ * The hub, with rows that are never lower than what they hold. The dock gives way first when the
+ * window is low. A panel with a picture or facts shares the height that is left with Start, and a
+ * short note leaves it all to Start.
+ */
+const hub = (side: 'shares' | 'note') => ({
+  template: [
+    '"stage top" minmax(min-content,3fr)',
+    `"stage side" ${side === 'note' ? 'min-content' : 'var(--side-row)'}`,
+    '"low end" minmax(min-content,var(--base))',
+    '/ minmax(0,1fr) var(--side)',
+  ].join(' '),
+  rows: 'var(--stage-rows)',
+  className: 'home lg:overflow-y-auto',
+})
 
-export default function HomePage() {
+function Start() {
+  return (
+    <Panel title="Start" area="top">
+      <StartRows fill />
+    </Panel>
+  )
+}
+
+/** For visitors, and for a server that does not let this browser in. */
+function Published() {
+  usePage({ hint: 'The demo runs in this browser. Nothing is uploaded.' })
+  return (
+    <Work {...hub('note')}>
+      <DemoStage text="On your own computer, with a built-in engine or your own." />
+      <Start />
+      <Connect />
+      <OwnEngine half />
+      <HowItWorks guide />
+    </Work>
+  )
+}
+
+function newestScene(jobs: JobSummary[]): JobSummary | undefined {
+  return jobs.find((job) => job.status === 'ready' && job.has_artifact)
+}
+
+/** Another scene from the same photos. */
+function twinOf(scene: JobSummary, jobs: JobSummary[]): JobSummary | undefined {
+  return jobs.find(
+    (job) =>
+      job.job_id !== scene.job_id && job.status === 'ready' && job.has_artifact && job.source_id && job.source_id === scene.source_id,
+  )
+}
+
+function Connected() {
   const { state } = useBackend()
-  const canUpload = state === 'ready'
+  const { jobs, active, error } = useJobs()
+  usePage({ hint: 'Your computer builds one scene at a time. Others wait their turn.' })
+
+  const scene = newestScene(jobs ?? [])
+  const [leader, ...others] = active
+  // What is shown as building now is not repeated.
+  const recent = jobs?.filter((job) => job !== leader) ?? []
+
+  const side = () => {
+    if (leader) return <BuildingNow job={leader} others={others.length} />
+    if (state !== 'ready') return <CannotBuild />
+    if (!jobs) return <NoList failed={error !== null} />
+    if (jobs[0]?.status === 'failed') return <LastFailed job={jobs[0]} />
+    return scene ? <SceneFacts job={scene} twin={twinOf(scene, jobs)} /> : <GoodPhotos />
+  }
 
   return (
-    <div className="text-center">
-      <h1 className="mx-auto max-w-3xl text-3xl font-semibold leading-tight sm:text-5xl sm:leading-tight">
-        Turn your photos into 3D
-      </h1>
-      <p className="mx-auto mt-4 max-w-xl text-ink-soft sm:text-lg">
-        Many photos of a place become a scene you can look around in. One photo of an object becomes a 3D model.
-      </p>
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
-        {canUpload ? (
-          <>
-            <ButtonLink to="/upload" variant="primary">
-              Upload photos
-            </ButtonLink>
-            <ButtonLink to="/demo">Explore the demo scene</ButtonLink>
-          </>
-        ) : (
-          <>
-            <ButtonLink to="/demo" variant="primary">
-              Explore the demo scene
-            </ButtonLink>
-            <ButtonLink to="/upload">Upload photos</ButtonLink>
-          </>
-        )}
-      </div>
-      {state === 'offline' && (
-        <p className="mx-auto mt-4 max-w-xl text-sm text-ink-soft">
-          The demo runs here. To build from your own photos,{' '}
-          <Link to="/upload" className="font-medium text-jade underline underline-offset-4">
-            connect your own computer
-          </Link>
-          .
-        </p>
-      )}
-
-      <Link to="/demo" className="mx-auto mt-10 block max-w-2xl rounded-3xl">
-        <img
-          src={`${import.meta.env.BASE_URL}demo-scene/poster.webp`}
-          width={1400}
-          height={987}
-          alt="Open the demo: a small pagoda on one stone pillar above a lotus pond"
-          className="h-auto w-full"
+    <Work {...hub(leader || (jobs && state === 'ready') ? 'shares' : 'note')}>
+      {scene ? (
+        <SceneStage key={scene.job_id} job={scene} />
+      ) : jobs || error ? (
+        <DemoStage
+          text={
+            jobs
+              ? 'Your first scene will stand here. Until then, look at the demo.'
+              : 'Your scenes could not be loaded. The demo works without them.'
+          }
         />
-      </Link>
-
-      <section aria-labelledby="how" className="mt-10 sm:mt-14">
-        <h2 id="how" className="text-2xl font-semibold">
-          How a scene is built
-        </h2>
-        <ol className="mx-auto mt-8 grid max-w-4xl gap-10 md:grid-cols-3 md:gap-8">
-          {STEPS.map(({ icon: Icon, title, text }, index) => (
-            <li key={title} className="mx-auto flex max-w-xs flex-col items-center">
-              <Icon className="h-10 w-10 text-jade" />
-              <h3 className="mt-4 font-semibold">
-                {index + 1}. {title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-ink-soft">{text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-    </div>
+      ) : (
+        <WaitingStage label="Loading your scenes" />
+      )}
+      <Start />
+      {side()}
+      {recent.length ? (
+        <RecentScenes jobs={recent} count={jobs?.length ?? 0} />
+      ) : jobs ? (
+        <HowItWorks />
+      ) : error ? (
+        <RecentFailed />
+      ) : (
+        <RecentLoading />
+      )}
+      <EnginesPanel />
+    </Work>
   )
+}
+
+/** A computer was used here before, so it is probably there again. */
+function Checking() {
+  usePage({ hint: 'The demo and your own 3D files work without a computer.' })
+  return (
+    <Work {...hub('note')}>
+      <WaitingStage label="Looking for your computer" />
+      <Start />
+      <Looking />
+      <OwnEngine half />
+      <RecentLoading />
+    </Work>
+  )
+}
+
+export default function HomePage() {
+  const { state, canManage } = useBackend()
+  if (canManage) return <Connected />
+  // Most visitors have no computer to connect, so they do not wait for an answer.
+  const expected = !canUseOwnComputer() || getLocalPort() !== null
+  return state === 'checking' && expected ? <Checking /> : <Published />
 }

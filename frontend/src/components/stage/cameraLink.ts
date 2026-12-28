@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { HomeFrame, intoFrame, outOfFrame, View } from '../../lib/framing'
 
 /** What a stage lets others do with its camera. */
@@ -57,9 +56,4 @@ export class CameraLink {
   private read(member: CameraController, view: View): View {
     return this.sameFrame ? view : outOfFrame(member.getHome(), view)
   }
-}
-
-/** A shared camera for the stages of one page. */
-export function useCameraLink(sameFrame: boolean): CameraLink {
-  return useMemo(() => new CameraLink(sameFrame), [sameFrame])
 }

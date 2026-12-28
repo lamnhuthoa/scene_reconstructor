@@ -186,3 +186,33 @@ def test_stopping_the_server_stops_the_job(container, photo, monkeypatch, offer)
     assert time.monotonic() - started < 20
     job = container.jobs.get(job_id)
     assert (job.status, "server was stopped" in job.error) == (JobStatus.FAILED, True)
+
+
+def test_a_cancelled_job_can_be_deleted_once_it_stopped(local, container, ready, outputs):
+    job = container.repository.create_job("a.jpg", options=JobOptions())
+    local.post(f"/api/cancel/{job.id}")
+    container.jobs._running.add(job.id)
+    reply = local.delete(f"/api/jobs/{job.id}")
+    assert (reply.status_code, "still stopping" in reply.json()["detail"]) == (400, True)
+    assert (outputs / job.id).is_dir()
+    container.jobs._running.discard(job.id)
+    assert local.delete(f"/api/jobs/{job.id}").status_code == 200
+    assert not (outputs / job.id).exists()
+    # It was still in the queue. Its turn comes to nothing, and brings nothing back.
+    asyncio.run(container.jobs.run(job.id))
+    assert local.get("/api/jobs").json()["jobs"] == []
+    assert not (outputs / job.id).exists()
+
+
+def test_a_new_model_changes_the_triangles_of_the_job(local, container, finished_job, monkeypatch):
+    finished_job()
+    job = container.repository.create_job("a.jpg", options=JobOptions())
+    container.repository.update_status(job.id, JobStatus.READY)
+    artifacts = container.repository.get_job_dir(job.id) / "artifacts"
+    artifacts.mkdir()
+    (artifacts / "scene.ply").write_bytes(b"ply")
+    container.repository.refresh_files(job.id)
+    monkeypatch.setattr("app.services.jobs.make_model", lambda folder, detail: None)
+    assert local.post(f"/api/jobs/{job.id}/model", json={"detail": "light"}).status_code == 200
+    for client in (local, restarted(container)):
+        assert client.get(f"/api/result/{job.id}").json()["options"]["detail"] == "light"

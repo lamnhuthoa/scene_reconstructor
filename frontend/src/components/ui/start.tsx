@@ -8,6 +8,7 @@ import { handOverFile, SCENE_FILES } from '../../lib/pickedFile'
 import { ModelFileIcon, UnpluggedIcon } from '../icons'
 
 const WHY_NOT: Partial<Record<BackendState, string>> = {
+  checking: 'Looking for your computer',
   offline: 'Needs your computer',
   starting: 'Your computer is starting',
   locked: 'Needs the access key',
@@ -47,11 +48,13 @@ export function StartRows({ fill = false, className = '' }: { fill?: boolean; cl
   const engines = health?.engines
   const missing = 'Not installed on your computer'
   // Backends from before `engines` existed only build scenes.
-  const canMany = !engines || engines.trainers.some((engine) => engine.available)
+  const canMany = !engines?.trainers || engines.trainers.some((engine) => engine.available)
   const canOne = engines?.object_engines?.some((engine) => engine.available) ?? false
   const why = WHY_NOT[state]
   const most = health?.limits?.max_images ?? 100
   const least = health?.limits?.min_images ?? 3
+  // Nobody knows yet while the app is looking.
+  const unplugged = Boolean(why) && state !== 'checking'
 
   const many = why ?? (state === 'ready' && !canMany ? missing : `A place or an object, ${least} to ${most} photos`)
   const one = why ?? (state === 'ready' && !canOne ? missing : 'A 3D model of one object')
@@ -62,12 +65,12 @@ export function StartRows({ fill = false, className = '' }: { fill?: boolean; cl
     >
       <li>
         <Link to="/upload" className={ROW}>
-          <Row picture={picture(manyPicture)} title="Many photos" text={many} blocked={Boolean(why) || many === missing} />
+          <Row picture={picture(manyPicture)} title="Many photos" text={many} blocked={unplugged || many === missing} />
         </Link>
       </li>
       <li>
         <Link to="/upload?mode=one" className={ROW}>
-          <Row picture={picture(onePicture)} title="One photo" text={one} blocked={Boolean(why) || one === missing} />
+          <Row picture={picture(onePicture)} title="One photo" text={one} blocked={unplugged || one === missing} />
         </Link>
       </li>
       <li>

@@ -1,169 +1,236 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertIcon, SplatsIcon, TrashIcon } from '../components/icons'
-import LogPanel from '../components/LogPanel'
+import { useRef, useState } from 'react'
+import { AlertIcon } from '../components/icons'
+import { compareLink, JobPicture, photoCount } from '../components/job'
+import { TipsDock } from '../components/create/Tips'
+import { ExampleColumn, NextPhotos, StartColumn } from '../components/scenes/Beside'
+import FailedSheet from '../components/scenes/FailedSheet'
+import FreePlace from '../components/scenes/FreePlace'
+import { useColumns, useRows } from '../components/scenes/hooks'
+import Inspector from '../components/scenes/Inspector'
+import { filterJobs, Group, readFilters, shownOf } from '../components/scenes/library'
+import LibraryBar from '../components/scenes/LibraryBar'
+import LibraryNote from '../components/scenes/LibraryNote'
+import NoMatch from '../components/scenes/NoMatch'
+import SceneGrid, { GridLoading } from '../components/scenes/SceneGrid'
+import { useChosen, useFilters } from '../components/scenes/state'
+import Versions from '../components/scenes/Versions'
 import ServerNotice from '../components/ServerNotice'
-import { Button, ButtonLink, ErrorNote, Loading, Message, PageHeader, StatusBadge, statusLabel } from '../components/ui'
-import { useBackend } from '../hooks/useBackend'
-import { engineText } from '../lib/engines'
-import { formatBytes, formatDuration, sceneName } from '../lib/format'
-import { deleteFailedJob, getFileUrl, listJobs } from '../services/api'
-import { JobStatus, JobSummary } from '../types'
+import { usePage } from '../components/shell/page'
+import Turntable from '../components/stage/Turntable'
+import { Button, ButtonLink, DockedAction, EmptyState, Panel, Region, TickRing, Toolbar, Work } from '../components/ui'
+import { BackendState, useBackend } from '../hooks/useBackend'
+import { useJobs } from '../hooks/useJobs'
+import { useDesktop } from '../hooks/useMedia'
+import { countOf, sceneName } from '../lib/format'
+import { JobSummary } from '../types'
 
-const STATUSES: JobStatus[] = ['ready', 'training', 'posing', 'uploaded', 'cancelled', 'failed']
+const COLUMNS = 'minmax(0,1fr) var(--side)'
+const END = 'minmax(108px,auto)'
+/**
+ * The main action stands at the end of the column at the side, as on every page. A library that does
+ * not fill the window has tips under it: a dock under two rows, or two panels under one.
+ */
+const LIBRARY = {
+  full: `"bar side" var(--tool) "main side" minmax(0,1fr) "main end" ${END} / ${COLUMNS}`,
+  docked: `"bar side" var(--tool) "main side" minmax(0,1fr) "low end" ${END} / ${COLUMNS}`,
+  short: `"bar bar side" var(--tool) "main main side" auto "many one side" minmax(0,1fr) "many one end" ${END} / minmax(0,1fr) minmax(0,1fr) var(--side)`,
+  versions: `"bar side" var(--tool) "main side" auto "facts side" minmax(0,1fr) "facts end" ${END} / ${COLUMNS}`,
+}
+const WHOLE = `"main side" minmax(0,1fr) "main end" 108px / ${COLUMNS}`
 
-function JobCard({ job, onDelete }: { job: JobSummary; onDelete: (job: JobSummary) => void }) {
-  const name = sceneName(job.original_filename)
-  const facts = [
-    job.input_count ? `${job.input_count} ${job.input_count === 1 ? 'photo' : 'photos'}` : null,
-    job.ply_bytes ? formatBytes(job.ply_bytes) : null,
-    job.metrics?.processing_time_s ? formatDuration(job.metrics.processing_time_s) : null,
-  ].filter(Boolean)
+function LibraryPage({ jobs }: { jobs: JobSummary[] }) {
+  const { health } = useBackend()
+  const { error, reload } = useJobs()
+  const guarded = health?.photo_guard ?? true
+  const desktop = useDesktop()
+  const { params, change, clear } = useFilters()
+  const [failed, setFailed] = useState<JobSummary | null>(null)
+  const current = useRef<HTMLElement | null>(null)
+  usePage({ title: 'Scenes', hint: 'Click a scene to see its details, and again to open it. Arrow keys and Enter work too.' })
+
+  const filters = readFilters(params, jobs)
+  const library = filterJobs(jobs, filters)
+  const { shown } = library
+  const filter = params.toString()
+  const [chosen, choose] = useChosen(shown, filter)
+
+  const columns = useColumns()
+  const fitting = useRows(columns)
+  // On a phone every scene is a row of its own.
+  const rows = desktop ? Math.ceil(shown.length / columns) : Math.ceil(shown.length / Math.max(columns, 3))
+  const shape = rows === 0 || (desktop && rows >= fitting) ? 'full' : rows === 1 ? 'short' : desktop ? 'docked' : 'full'
+
+  const set = filters.photos ? jobs.filter((job) => job.source_id === filters.photos) : []
+  const [first] = set
+  // Beside each other there is room to say what is different.
+  const compared = shape === 'short' && columns > 1 && shown.length > 1 && set.length > 1
+  const [a, b] = set.filter((job) => job.status === 'ready')
 
   return (
-    <li className="relative flex flex-col overflow-hidden rounded-xl border border-line bg-white transition-colors focus-within:border-jade hover:border-jade">
-      <div className="relative flex aspect-video items-center overflow-hidden justify-center bg-jade-tint text-jade">
-        {job.thumbnail ? (
-          <img src={getFileUrl(job.thumbnail)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+    <Work template={LIBRARY[compared ? 'versions' : shape]}>
+      <LibraryBar
+        library={library}
+        filters={filters}
+        count={shownOf(shown.length, jobs.length)}
+        onStatus={(status: Group) => change('status', status === 'all' ? null : status)}
+        onEngine={(engine) => change('engine', engine)}
+        onQuery={(query) => change('q', query)}
+      />
+      <Panel area="main" label="Scenes">
+        {error && (
+          <LibraryNote
+            bad
+            sign={<AlertIcon className="h-5 w-5 text-bad" />}
+            actions={
+              <Button size="sm" onClick={() => void reload()}>
+                Try again
+              </Button>
+            }
+          >
+            {error} This is the last known list.
+          </LibraryNote>
+        )}
+        {first && (
+          <LibraryNote
+            sign={<JobPicture job={first} size="sm" />}
+            actions={
+              <>
+                {b && !desktop && (
+                  <ButtonLink to={compareLink(a, b)} className="max-sm:flex-1">
+                    Compare
+                  </ButtonLink>
+                )}
+                <Button variant="word" edge={desktop ? 'end' : undefined} className="max-sm:flex-1" onClick={() => change('photos', null)}>
+                  Show all scenes
+                </Button>
+              </>
+            }
+          >
+            <p className="truncate font-semibold">{sceneName(first.original_filename)}</p>
+            <p className="text-meta text-ink-2">
+              {photoCount(first) === 1 ? `${countOf(set.length, 'model')} of the same photo` : `${countOf(set.length, 'scene')} of the same ${photoCount(first) || ''} photos`}
+            </p>
+          </LibraryNote>
+        )}
+        {shown.length > 0 ? (
+          <SceneGrid
+            jobs={shown}
+            all={jobs}
+            selected={desktop && chosen ? chosen.job_id : null}
+            onSelect={choose}
+            onFailed={setFailed}
+            current={current}
+            tagged={!filters.photos}
+            rows={!desktop || shape === 'short' ? undefined : shape === 'docked' ? rows : fitting}
+            filter={filter}
+            free={<FreePlace again={a ?? first} />}
+          />
         ) : (
-          <SplatsIcon className="h-10 w-10" />
+          <NoMatch filters={filters} count={jobs.length} onClear={clear} />
         )}
-      </div>
-      <div className="flex flex-1 flex-col gap-2 p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="min-w-0 truncate font-medium">
-            <Link to={job.has_artifact ? `/view/${job.job_id}` : `/processing/${job.job_id}`} className="after:absolute after:inset-0">
-              {name}
-            </Link>
-          </h2>
-          <StatusBadge status={job.status} />
-        </div>
-        <p className="text-sm text-ink-soft">{new Date(job.created_at).toLocaleString()}</p>
-        {facts.length > 0 && <p className="text-sm text-ink-soft">{facts.join(', ')}</p>}
-        {job.metrics && job.status === 'ready' && (
-          <p className="text-sm text-ink-soft">Made with {engineText(job.metrics.pipeline_mode).name}</p>
-        )}
-        {job.error && <p className="line-clamp-3 break-words text-sm text-red-700">{job.error}</p>}
-      </div>
-      {job.status === 'failed' && (
-        <button
-          type="button"
-          aria-label={`Delete ${name}`}
-          title="Delete"
-          onClick={() => onDelete(job)}
-          className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 hover:border-red-400"
-        >
-          <TrashIcon />
-        </button>
-      )}
-    </li>
+      </Panel>
+      {compared ? <Versions jobs={shown} /> : shape === 'short' && !first && <NextPhotos guarded={guarded} />}
+      {shape === 'docked' && <TipsDock mode="many" guarded={guarded} />}
+      {desktop && (chosen ? <Inspector job={chosen} current={current} /> : <Beginning />)}
+      {!desktop && <FailedSheet job={failed} onClose={() => setFailed(null)} focus={current} />}
+    </Work>
   )
 }
 
-function JobList() {
-  const [jobs, setJobs] = useState<JobSummary[] | null>(null)
-  const [filter, setFilter] = useState<JobStatus | 'all'>('all')
-  const [error, setError] = useState<string | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [showLogs, setShowLogs] = useState(false)
-
-  const load = useCallback(async () => {
-    try {
-      setJobs((await listJobs()).jobs)
-      setError(null)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load the scenes.')
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-    const timer = setInterval(() => {
-      if (!document.hidden) void load()
-    }, 4000)
-    return () => clearInterval(timer)
-  }, [load])
-
-  async function remove(job: JobSummary) {
-    const name = sceneName(job.original_filename)
-    if (!window.confirm(`Delete "${name}" and its photos from the server? This cannot be undone.`)) return
-    try {
-      await deleteFailedJob(job.job_id)
-      setDeleteError(null)
-      await load()
-    } catch (cause) {
-      setDeleteError(cause instanceof Error ? cause.message : 'Could not delete the job.')
-    }
-  }
-
-  if (!jobs) {
-    if (!error) return <Loading label="Loading your scenes" />
-    return (
-      <Message icon={AlertIcon} tone="error" title="The scenes could not be loaded" actions={<Button onClick={() => void load()}>Try again</Button>}>
-        <p>{error}</p>
-      </Message>
-    )
-  }
-
-  if (jobs.length === 0) {
-    return (
-      <Message
-        icon={SplatsIcon}
-        title="No scenes yet"
-        actions={
-          <ButtonLink to="/upload" variant="primary">
-            Upload photos
-          </ButtonLink>
-        }
-      >
-        <p>Upload photos to build your first one. It will show up here.</p>
-      </Message>
-    )
-  }
-
-  const present = STATUSES.filter((status) => jobs.some((job) => job.status === status))
-  // The last job of a status may be gone after a refresh.
-  const active = filter !== 'all' && present.includes(filter) ? filter : 'all'
-  const shown = active === 'all' ? jobs : jobs.filter((job) => job.status === active)
-
+/** The way to a new scene, in the column at the side. */
+function Beginning() {
   return (
-    <div className="space-y-6">
-      {(error || deleteError) && <ErrorNote>{deleteError ?? `${error} Showing the last known list.`}</ErrorNote>}
-      <div role="group" aria-label="Filter by status" className="flex flex-wrap justify-center gap-2">
-        {(['all', ...present] as const).map((status) => (
-          <button
-            key={status}
-            type="button"
-            aria-pressed={active === status}
-            onClick={() => setFilter(status)}
-            className="min-h-11 rounded-full border border-line bg-white px-4 text-sm font-medium text-ink-soft transition-colors hover:border-jade aria-pressed:border-jade aria-pressed:bg-jade-tint aria-pressed:text-jade-dark"
-          >
-            {status === 'all' ? 'All' : statusLabel(status)}{' '}
-            {status === 'all' ? jobs.length : jobs.filter((job) => job.status === status).length}
-          </button>
-        ))}
-      </div>
-      <ul className="flex flex-wrap justify-center gap-5 [&>li]:w-full sm:[&>li]:w-[calc(50%-0.625rem)] lg:[&>li]:w-[calc(33.333%-0.84rem)]">
-        {shown.map((job) => (
-          <JobCard key={job.job_id} job={job} onDelete={(target) => void remove(target)} />
-        ))}
-      </ul>
-      <div className="flex justify-center">
-        <Button aria-expanded={showLogs} onClick={() => setShowLogs((v) => !v)}>
-          {showLogs ? 'Hide the server log' : 'Show the server log'}
-        </Button>
-      </div>
-      {showLogs && <LogPanel title="Server log" />}
-    </div>
+    <>
+      <StartColumn />
+      <DockedAction place="cell" area="end" to="/upload" facts="From many photos, or from one">
+        Start building
+      </DockedAction>
+    </>
+  )
+}
+
+function EmptyLibrary() {
+  usePage({ title: 'Scenes', hint: 'Everything that your computer builds will be here.' })
+  return (
+    <Work template={WHOLE} rows="minmax(300px,1fr)">
+      <Region area="main" aria-label="Scenes">
+        <Turntable
+          numbers={false}
+          label={
+            <>
+              <h2 className="text-name sm:text-head">No scenes yet</h2>
+              <p className="mt-1">Your first one will stand here.</p>
+            </>
+          }
+        />
+      </Region>
+      <Beginning />
+    </Work>
+  )
+}
+
+/** The list is on its way, or never came. */
+function NoList() {
+  const { error, reload } = useJobs()
+  const desktop = useDesktop()
+  usePage({ title: 'Scenes' })
+  if (!error) {
+    return (
+      <Work template={LIBRARY.full}>
+        <Toolbar>
+          <p role="status" className="flex min-h-10 items-center gap-2.5 text-ink-2">
+            <TickRing />
+            Loading your scenes
+          </p>
+        </Toolbar>
+        <Panel area="main" label="Scenes">
+          <GridLoading />
+        </Panel>
+        {desktop && <Beginning />}
+      </Work>
+    )
+  }
+  return (
+    <Work template={WHOLE}>
+      <Panel area="main" label="Scenes">
+        <EmptyState
+          alert
+          icon={AlertIcon}
+          title="The scenes could not be loaded"
+          actions={
+            <Button variant="dark" size="lg" onClick={() => void reload()}>
+              Try again
+            </Button>
+          }
+        >
+          <p>{error}</p>
+        </EmptyState>
+      </Panel>
+      <Beginning />
+    </Work>
+  )
+}
+
+/** Without a computer there is no library, so the page shows what a scene is. */
+function NotConnected({ state }: { state: Exclude<BackendState, 'ready'> }) {
+  usePage({ title: 'Scenes', hint: 'The demo and your own 3D files work without a computer.' })
+  return (
+    <Work template={WHOLE}>
+      <Panel area="main" label="Your computer">
+        <ServerNotice state={state} demo={false} />
+      </Panel>
+      <ExampleColumn />
+      <DockedAction place="cell" area="end" to="/demo" facts="It needs no computer">
+        Explore the demo scene
+      </DockedAction>
+    </Work>
   )
 }
 
 export default function JobsPage() {
   const { state, canManage } = useBackend()
-  return (
-    <>
-      <PageHeader title="Scenes">Everything built on this server, newest first.</PageHeader>
-      {canManage || state === 'ready' ? <JobList /> : <ServerNotice state={state} />}
-    </>
-  )
+  const { jobs } = useJobs()
+  if (!canManage && state !== 'ready') return <NotConnected state={state} />
+  if (!jobs) return <NoList />
+  return jobs.length > 0 ? <LibraryPage jobs={jobs} /> : <EmptyLibrary />
 }

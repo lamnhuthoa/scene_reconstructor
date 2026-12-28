@@ -5,6 +5,7 @@ import { isRunning, STATUS_WORDS } from '../../lib/status'
 import { getFileUrl } from '../../services/api'
 import { JobSummary } from '../../types'
 import { ClockIcon } from '../icons'
+import { useUploadProgress } from '../create/draft'
 import { Picture } from '../ui/picture'
 import { BuildSign, TickRing } from '../ui/status'
 
@@ -23,15 +24,35 @@ function useLeading() {
   }
 }
 
+/** Photos on their way to the computer, for every page but the one that sends them. */
+function useUpload(): string | null {
+  const progress = useUploadProgress()
+  const { pathname } = useLocation()
+  if (progress === null || pathname === '/upload') return null
+  return progress < 1 ? `Uploading, ${Math.round(progress * 100)}%` : 'Checking the photos'
+}
+
 /** In the top bar, on `desk`, coral has to be darker to be seen. */
 function Sign({ job, className, onDesk = false }: { job: JobSummary; className: string; onDesk?: boolean }) {
   if (!isRunning(job.status)) return <ClockIcon className={`text-ink-2 ${className}`} />
   return onDesk ? <TickRing className={`text-now-edge ${className}`} /> : <BuildSign className={className} />
 }
 
-/** From 1024 px, in the top bar: what is being built now. The title beside it gives way, this does not. */
+/** From 1024 px, in the top bar: the upload, or what is being built now. The title beside it gives way, this does not. */
 export function JobPill() {
   const leading = useLeading()
+  const upload = useUpload()
+  if (upload) {
+    return (
+      <Link
+        to="/upload"
+        className="corner flex h-9 shrink-0 items-center gap-2 whitespace-nowrap px-2 text-meta font-semibold transition-colors hover:bg-tint-2"
+      >
+        <TickRing className="h-5 w-5 text-now-edge" />
+        <span className="tabular-nums">{upload}</span>
+      </Link>
+    )
+  }
   if (!leading) return null
   const { job, name, word, time, more } = leading
   return (
@@ -56,8 +77,22 @@ export function JobPill() {
 /** Under 1024 px, at the bottom: the same. Not where the build is on the page already. */
 export function LiveStrip() {
   const leading = useLeading()
+  const { active } = useJobs()
   const { pathname } = useLocation()
-  if (!leading || pathname === '/' || pathname === `/processing/${leading.job.job_id}`) return null
+  const upload = useUpload()
+  if (upload) {
+    return (
+      <Link
+        to="/upload"
+        className="live-strip flex h-[57px] items-center gap-3 border-t bg-raise px-pad font-semibold focus-visible:-outline-offset-4"
+      >
+        <span className="min-w-0 flex-1 truncate tabular-nums">{upload}</span>
+        <TickRing className="h-6 w-6 text-now-edge" />
+      </Link>
+    )
+  }
+  // The page of a build that waits says itself what runs before it.
+  if (!leading || pathname === '/' || active.some((job) => pathname === `/processing/${job.job_id}`)) return null
   const { job, name, word, time, more } = leading
   return (
     // The class tells index.css that the strip is there. Its height is in `--strip`.

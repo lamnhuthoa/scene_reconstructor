@@ -151,14 +151,6 @@ export const ModelFileIcon = icon(
   </>,
 )
 
-export const DemoIcon = icon(
-  <>
-    <path d="M3.5 10.6c3.4-.3 6.4-2.4 8.5-6.1 2.1 3.7 5.1 5.8 8.5 6.1z" />
-    <path d="M7.5 10.6v4M16.5 10.6v4" />
-    <ellipse cx="12" cy="17" rx="8.5" ry="2.8" />
-  </>,
-)
-
 /* Signs of a state */
 
 export const CheckIcon = icon(<path d="m5.5 12.5 4.3 4.3 8.7-9.3" />)
@@ -203,8 +195,6 @@ export const UnpluggedIcon = icon(
 /* Actions */
 
 export const PlusIcon = icon(<path d="M12 5.5v13M5.5 12h13" />)
-
-export const MinusIcon = icon(<path d="M5.5 12h13" />)
 
 export const CloseIcon = icon(<path d="m7 7 10 10M17 7 7 17" />)
 
@@ -262,10 +252,6 @@ export const SunIcon = icon(
 )
 
 export const MoonIcon = icon(<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z" />)
-
-export const GuideIcon = icon(
-  <path d="M12 6.8C10 5.3 7.4 4.8 4 5v13c3.4-.2 6 .3 8 1.8 2-1.5 4.6-2 8-1.8V5c-3.4-.2-6 .3-8 1.8zM12 6.8v13" />,
-)
 
 export const LogIcon = icon(<path d="M5 7h3M11 7h8M5 12h3M11 12h8M5 17h3M11 17h5" />)
 

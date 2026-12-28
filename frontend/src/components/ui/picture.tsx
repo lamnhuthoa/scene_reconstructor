@@ -41,6 +41,8 @@ export interface PictureTileProps {
   fill?: boolean
   /** Under 640 px: a row with a small picture instead of a tile. */
   row?: boolean
+  /** For a list with one stop for the Tab key. */
+  tabIndex?: number
   className?: string
 }
 
@@ -59,12 +61,14 @@ export function PictureTile({
   onClick,
   fill = false,
   row = false,
+  tabIndex,
   className = '',
 }: PictureTileProps) {
   return (
     <Link
       to={to}
       onClick={onClick}
+      tabIndex={tabIndex}
       aria-current={selected || undefined}
       className={`group ${fill ? 'flex h-full min-h-0 flex-col' : 'block'} ${
         row ? 'max-sm:grid max-sm:grid-cols-[96px_minmax(0,1fr)] max-sm:items-center max-sm:gap-3' : ''
@@ -98,7 +102,7 @@ export function PictureTile({
 }
 
 /** Photos, time and date of a job, for the line under its name. */
-export function jobFacts(job: JobSummary): string {
+export function tileFacts(job: JobSummary): string {
   const seconds = job.metrics?.processing_time_s
   return [
     job.input_count > 0 && countOf(job.input_count, 'photo'),
@@ -125,7 +129,7 @@ export function SceneTile({
       name={sceneName(job.original_filename)}
       to={jobPath(job)}
       status={<StatusTag status={job.status} />}
-      facts={jobFacts(job)}
+      facts={tileFacts(job)}
       problem={showProblem ? job.error : null}
       {...props}
     />

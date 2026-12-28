@@ -80,7 +80,10 @@ class CustomEngine:
 
 
 def read_engine(manifest: Path) -> CustomEngine:
-    """Read one ``engine.toml``; a ``ValueError`` says what is wrong with it."""
+    """Read one ``engine.toml``; a ``ValueError`` says what is wrong with it.
+
+    The form in frontend/src/lib/engineToml.ts checks the same rules. Change both together.
+    """
     with open(manifest, "rb") as handle:
         data = tomllib.load(handle)
     unknown = sorted(set(data) - _KNOWN)

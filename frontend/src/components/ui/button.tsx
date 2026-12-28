@@ -15,10 +15,6 @@ export type ButtonVariant = 'key' | 'dark' | 'tint' | 'word' | 'danger'
 /** `lg` is for the main action. All sizes are at least 44 px high under 1024 px. */
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
-/** Names from before the redesign, for pages that still use them. */
-type OldVariant = 'primary' | 'secondary'
-type AnyVariant = ButtonVariant | OldVariant
-
 const BASE =
   'inline-flex min-h-11 select-none items-center justify-center gap-2 whitespace-nowrap text-center transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-progress'
 
@@ -41,22 +37,15 @@ const VARIANTS: Record<ButtonVariant, string> = {
   danger: 'bg-bad-tint font-semibold text-bad [&:not(:disabled):hover]:bg-bad-hover',
 }
 
-function variantOf(variant: AnyVariant): ButtonVariant {
-  if (variant === 'primary') return 'key'
-  return variant === 'secondary' ? 'tint' : variant
-}
-
-export function buttonClass(variant: AnyVariant = 'tint', size?: ButtonSize) {
-  const own = variantOf(variant)
-  const sizes = own === 'word' ? WORD_SIZES : SIZES
-  return `${BASE} ${sizes[size ?? (own === 'key' ? 'lg' : 'md')]} ${VARIANTS[own]}`
+function buttonClass(variant: ButtonVariant = 'tint', size: ButtonSize = variant === 'key' ? 'lg' : 'md') {
+  return `${BASE} ${(variant === 'word' ? WORD_SIZES : SIZES)[size]} ${VARIANTS[variant]}`
 }
 
 /** Moves a `word` outwards, so that its text and not its hover surface ends on the column line. */
 const WORD_EDGE = { start: '-ml-2', end: '-mr-2' }
 
 interface Look {
-  variant?: AnyVariant
+  variant?: ButtonVariant
   /** `lg` for the key button, `md` for the others. */
   size?: ButtonSize
   /** For a `word` at this end of a row: its text stands on the column line. */
@@ -162,11 +151,14 @@ interface DockedActionProps {
    * - `dialog`: for the `action` of a dialog.
    */
   place: 'cell' | 'stage' | 'slab' | 'dialog'
-  variant?: 'key' | 'dark' | 'danger'
+  /** `tint` is for a second one beside the main action. */
+  variant?: 'key' | 'dark' | 'tint' | 'danger'
   /** With `cell`: the name of its place in the layout. */
   area?: string
   /** Shows a turning ring and ignores clicks. Say in the text what happens. */
   busy?: boolean
+  /** From 0 to 1: a bar under the facts, over the full width. */
+  progress?: number
   /** What went wrong, above it and instead of the facts. */
   error?: ReactNode
   /** Leads to a place in this app. */
@@ -174,6 +166,8 @@ interface DockedActionProps {
   /** Leads out of this app, in a new tab. */
   href?: string
   onClick?: () => void
+  /** It opens a dialog that asks something first. */
+  asks?: boolean
   disabled?: boolean
   type?: 'button' | 'submit'
 }
@@ -192,7 +186,7 @@ const DOCKS: Record<DockedActionProps['place'], { around: string; look: string; 
   slab: { around: 'w-full', look: 'min-h-16 w-full flex-1 justify-start px-pad py-2.5 text-left', words: 'text-name' },
   dialog: {
     around: 'max-sm:w-full sm:ml-auto',
-    look: 'min-h-16 w-full justify-center px-pad sm:corner-dock sm:min-h-14 sm:px-8',
+    look: 'min-h-16 w-full flex-1 justify-center px-pad sm:corner-dock sm:min-h-14 sm:px-8',
     words: 'text-title',
   },
 }
@@ -208,10 +202,12 @@ export function DockedAction({
   variant = 'key',
   area,
   busy = false,
+  progress,
   error,
   to,
   href,
   onClick,
+  asks,
   disabled,
   type = 'button',
 }: DockedActionProps) {
@@ -220,9 +216,17 @@ export function DockedAction({
   const content = (
     <>
       {busy && <TickRing className="h-5 w-5" />}
-      <span className="min-w-0">
+      <span className={`min-w-0 ${progress !== undefined ? 'flex-1' : ''}`}>
         <span className={`block ${words}`}>{children}</span>
         {facts && !error && <span className="mt-1 block text-base font-normal">{facts}</span>}
+        {progress !== undefined && (
+          <span className="mt-2 block h-1 bg-[color-mix(in_srgb,currentColor_28%,transparent)]">
+            <span
+              className="block h-full origin-left bg-current transition-transform duration-200 ease-linear"
+              style={{ transform: `scaleX(${progress})` }}
+            />
+          </span>
+        )}
       </span>
     </>
   )
@@ -245,6 +249,7 @@ export function DockedAction({
       ) : (
         <button
           type={type}
+          aria-haspopup={asks ? 'dialog' : undefined}
           disabled={disabled}
           aria-disabled={busy || undefined}
           onClick={busy ? (event) => event.preventDefault() : onClick}
@@ -291,6 +296,10 @@ export function CopyButton({
 
   return (
     <Button variant={variant} size={size} edge={edge} onClick={(event) => void copy(event)} className={className}>
+      {/* A text comes first, so that the button stands on the baseline of a heading beside it. */}
+      <span aria-hidden="true" className="-mr-2">
+        {'\u200b'}
+      </span>
       {result === 'copied' ? <CheckIcon className="h-4 w-4 text-good" /> : <CopyIcon className="h-4 w-4" />}
       <span aria-live="polite">{result === 'copied' ? 'Copied' : result === 'failed' ? 'Not copied' : label}</span>
     </Button>

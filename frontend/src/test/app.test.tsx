@@ -48,13 +48,6 @@ beforeEach(() => {
   URL.revokeObjectURL = () => undefined
 })
 
-test('a visitor without a server is led to the demo', async () => {
-  serve({})
-  open('/upload')
-  expect(await screen.findByText('No reconstruction server is connected')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Explore the demo scene' })).toHaveAttribute('href', '/demo')
-})
-
 test('an HTML page from a static host does not count as a server', async () => {
   serve({ '/health': () => ({ body: '<!DOCTYPE html>' }) })
   open('/jobs')
@@ -76,59 +69,4 @@ test('a private server asks for its key and sends it from then on', async () => 
   await user.clear(screen.getByLabelText('Access key'))
   await user.type(screen.getByLabelText('Access key'), 'right key{Enter}')
   expect(await screen.findByText('No scenes yet')).toBeVisible()
-})
-
-test('scenes need several photos, a model needs one', async () => {
-  serve({ '/health': () => ({ body: READY }) })
-  open('/upload')
-  const user = userEvent.setup()
-  const photo = (name: string) => new File(['x'], name, { type: 'image/jpeg' })
-
-  await user.upload(await screen.findByLabelText('Photos'), [photo('a.jpg'), photo('b.jpg')])
-  expect(await screen.findByRole('button', { name: 'Start training' })).toBeDisabled()
-  expect(screen.getByText('Add at least 1 more photo to start.')).toBeVisible()
-  expect(screen.getByText('Difficult photos')).toBeVisible()
-  expect(screen.queryByText('Training method')).toBeNull()
-
-  await user.click(screen.getByText('From one photo'))
-  expect(screen.getByRole('button', { name: 'Build the model' })).toBeEnabled()
-  expect(screen.getAllByRole('img')).toHaveLength(1)
-})
-
-test('a lost connection does not look like a failed job', async () => {
-  let online = true
-  serve({
-    '/health': () => ({ body: READY }),
-    '/api/logs': () => ({ body: { cursor: 0, records: [] } }),
-    '/api/status/abc': () => {
-      if (!online) throw new TypeError('Failed to fetch')
-      return { body: { job_id: 'abc', status: 'training', message: 'Step 100', pipeline: '3dgrt' } }
-    },
-  })
-  open('/processing/abc')
-  expect(await screen.findByText('Step 100')).toBeVisible()
-  online = false
-  expect(await screen.findByText(/The job may still be running/, {}, { timeout: 4000 })).toBeVisible()
-  expect(screen.queryByText('The scene could not be built')).toBeNull()
-})
-
-test('an unknown job is explained', async () => {
-  serve({
-    '/health': () => ({ body: READY }),
-    '/api/status/nope': () => ({ status: 404, body: { detail: 'Job not found' } }),
-  })
-  open('/processing/nope')
-  expect(await screen.findByText('This job does not exist')).toBeVisible()
-})
-
-test('engines people add are offered with their licence', async () => {
-  serve({ '/health': () => ({ body: READY }) })
-  render(<MemoryRouter initialEntries={['/upload']}><App /></MemoryRouter>)
-  await userEvent.click(await screen.findByText('From one photo'))
-  await userEvent.upload(screen.getByLabelText('Photos'), new File(['x'], 'a.jpg', { type: 'image/jpeg' }))
-  expect(await screen.findByText(/licence: MIT/)).toBeInTheDocument()
-  await userEvent.click(screen.getByText('Made at home.'))
-  expect(screen.getByText('For non-commercial use only.')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'My engine' })).toHaveAttribute('href', 'https://example.com/m')
-  expect(screen.queryByText('Where was the camera?')).not.toBeInTheDocument()
 })

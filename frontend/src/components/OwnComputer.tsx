@@ -1,25 +1,23 @@
 import { canUseOwnComputer } from '../services/backend'
+import NoticeFrame from './create/NoticeFrame'
 import { UnpluggedIcon } from './icons'
-import { ButtonLink, ConnectForm, EmptyState } from './ui'
+import { ButtonLink, ConnectForm } from './ui'
 
 /** Asks for the backend: on the visitor's own computer, or on the server of this copy of the app. */
-export default function OwnComputer() {
+export default function OwnComputer({ demo = true }: { demo?: boolean }) {
   const own = canUseOwnComputer()
   return (
-    <EmptyState icon={UnpluggedIcon} title={own ? 'Connect your computer' : 'No reconstruction server is connected'}>
-      <p className="mx-auto max-w-sm">
-        {own
-          ? 'Building in 3D runs on your own computer and graphics card. Your photos go straight there, and never to this website.'
-          : 'Start the backend to build from your own photos.'}
-      </p>
-      <div className="mx-auto max-w-sm pt-3">
-        <ConnectForm />
-      </div>
-      <div className="mx-auto max-w-sm border-t pt-4">
-        <ButtonLink to="/demo" className="w-full">
-          Explore the demo scene
-        </ButtonLink>
-      </div>
-    </EmptyState>
+    <NoticeFrame
+      icon={UnpluggedIcon}
+      title={own ? 'Connect your computer' : 'No reconstruction server is connected'}
+      text={
+        own
+          ? 'Building in 3D runs on your own graphics card. Your photos go straight there, and never to this website.'
+          : 'Start the backend to build from your own photos.'
+      }
+    >
+      <ConnectForm />
+      {demo && <ButtonLink to="/demo">Explore the demo scene</ButtonLink>}
+    </NoticeFrame>
   )
 }

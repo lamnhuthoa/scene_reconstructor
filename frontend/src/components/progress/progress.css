@@ -1,0 +1,122 @@
+/* Room for the words above the ring and for the line under it. When the page is lower than the window
+   of a phone or a tablet, the stage takes the rest. */
+.build {
+  --stage-rows: minmax(clamp(300px, 42svh, 460px), 1fr);
+  --room: 96px 40px 52px;
+}
+
+/* A stopped build has no line under the ring. When a long reason leaves it little height, the picture
+   stands beside the title instead of under it. */
+.build.is-stopped {
+  --room: 96px 40px 24px;
+}
+
+@media (min-width: 1024px) {
+  .build.is-stopped {
+    --room: clamp(24px, 100cqh - 240px, 96px) 40px 24px;
+  }
+}
+
+/* The action and the line beside it. */
+.build.is-ready {
+  --room: 96px 40px 84px;
+}
+
+/* Two lines under the title, and the action has its own row. */
+@media (max-width: 639px) {
+  .build {
+    --stage-rows: minmax(clamp(330px, 41svh, 380px), 1fr);
+    --room: 100px 40px 44px;
+  }
+
+  .build.is-stopped {
+    --stage-rows: minmax(clamp(250px, 32svh, 290px), 1fr);
+    --room: 72px 40px 18px;
+  }
+
+  .build.is-ready {
+    --stage-rows: minmax(clamp(390px, 48svh, 430px), 1fr);
+    --room: 78px 40px 122px;
+  }
+}
+
+/* As many facts as there is height for, the first ones first, so that no row is cut in half. */
+@media (min-width: 1024px) {
+  .build-facts {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    container-type: size;
+  }
+
+  @container (max-height: 139px) {
+    .build-facts > dl > :nth-child(n + 4) {
+      display: none;
+    }
+  }
+
+  @container (max-height: 172px) {
+    .build-facts > dl > :nth-child(n + 5) {
+      display: none;
+    }
+  }
+
+  @container (max-height: 205px) {
+    .build-facts > dl > :nth-child(n + 6) {
+      display: none;
+    }
+  }
+
+  @container (max-height: 238px) {
+    .build-facts > dl > :nth-child(n + 7) {
+      display: none;
+    }
+  }
+
+  @container (max-height: 271px) {
+    .build-facts > dl > :nth-child(n + 8) {
+      display: none;
+    }
+  }
+
+  @container (max-height: 304px) {
+    .build-facts > dl > :nth-child(n + 9) {
+      display: none;
+    }
+  }
+}
+
+/* Nobody knows what happens at the other end, so nothing moves until it answers again. */
+.build.is-lost .text-now {
+  color: var(--ink-3);
+}
+
+.build.is-lost .turning {
+  animation: none;
+}
+
+/* Done: the marks turn to jade, and one line closes the ring. */
+.build.is-ready .ring-mark {
+  fill: var(--key);
+  stroke: var(--key);
+  transition:
+    fill 0.5s,
+    stroke 0.5s;
+}
+
+.build.is-ready .ring-rim {
+  /* A little longer than the ring, whose width is that of the box around it. */
+  --around: calc(min(100cqw, 100cqh * var(--shape)) * 2.1);
+  stroke: var(--key);
+  stroke-width: 4;
+  stroke-dasharray: var(--around) var(--around);
+  animation: ring-close 1.4s cubic-bezier(0.3, 0.1, 0.2, 1);
+}
+
+@keyframes ring-close {
+  from {
+    stroke: var(--now);
+    stroke-dashoffset: var(--around);
+  }
+}

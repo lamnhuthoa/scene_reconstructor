@@ -1,16 +1,46 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ClipboardEvent as ReactClipboardEvent, ReactNode, useEffect, useState } from 'react'
 import { FileRejection, useDropzone } from 'react-dropzone'
-import { useNavigate } from 'react-router-dom'
-import Choice from '../components/Choice'
-import { CloseIcon, PhotosIcon } from '../components/icons'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { readRequest, useChoices } from '../components/create/choices'
+import DropArea from '../components/create/DropArea'
+import {
+  addPhotos,
+  carryOver,
+  forgetDraft,
+  Mode,
+  removeAll,
+  removePhoto,
+  sendPhotos,
+  stopUpload,
+  useDraft,
+} from '../components/create/draft'
+import NoticeFrame from '../components/create/NoticeFrame'
+import Prints from '../components/create/Prints'
+import { describeProblems } from '../components/create/problems'
+import Settings, { MissingEngines } from '../components/create/Settings'
+import { TipsDock, TipsPanel } from '../components/create/Tips'
+import { EmptyTray, OnePhoto, PhotoSheet } from '../components/create/Tray'
+import { CloseIcon, EnginesIcon, InfoIcon } from '../components/icons'
 import ServerNotice from '../components/ServerNotice'
-import { Button, Card, ErrorNote, PageHeader } from '../components/ui'
-import { useBackend } from '../hooks/useBackend'
-import { DETAILS } from '../lib/detail'
-import { engineText } from '../lib/engines'
-import { formatBytes } from '../lib/format'
-import { uploadImages } from '../services/api'
-import { Detail, EngineOption, UploadLimits } from '../types'
+import { usePage } from '../components/shell/page'
+import {
+  Button,
+  ButtonLink,
+  Column,
+  DockedAction,
+  IconButton,
+  Notice,
+  Panel,
+  ScaleMeter,
+  Segmented,
+  Toolbar,
+  Work,
+} from '../components/ui'
+import { BackendState, useBackend } from '../hooks/useBackend'
+import { useJobs } from '../hooks/useJobs'
+import { countOf, formatBytes } from '../lib/format'
+import { SETUP_URL } from '../lib/links'
+import { UploadLimits } from '../types'
 
 const DEFAULT_LIMITS: UploadLimits = {
   min_images: 3,
@@ -19,416 +49,362 @@ const DEFAULT_LIMITS: UploadLimits = {
   max_upload_bytes: 1000 * 1024 * 1024,
 }
 
-const PRESETS = [
-  { iterations: 7000, name: 'Quick', description: 'A first look, to check the photos.' },
-  { iterations: 15000, name: 'Standard', description: 'Good balance of time and detail.' },
-  { iterations: 30000, name: 'High quality', description: 'The usual length for final results.' },
-  { iterations: 50000, name: 'Ultra', description: 'Finest detail, and the longest wait.' },
+const ACCEPT = { 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/webp': ['.webp'] }
+
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'many', label: 'Many photos' },
+  { value: 'one', label: 'One photo' },
 ]
 
-type Mode = 'scene' | 'object'
+const COLUMNS = 'minmax(0,1fr) var(--side)'
+/** As the shared layout `form`, but the dock grows when an error in it needs the room. */
+const FORM = `"bar side" var(--tool) "main side" minmax(0,1fr) "low end" minmax(108px,auto) / ${COLUMNS}`
+const WAITING = `"main side" minmax(0,1fr) "main end" 108px / ${COLUMNS}`
 
-const MODES: { id: Mode; name: string; description: string }[] = [
-  { id: 'scene', name: 'From many photos', description: 'A true-to-life 3D scene of a place or an object' },
-  { id: 'object', name: 'From one photo', description: 'A 3D model of one object. The AI guesses the hidden sides' },
-]
-
-const ANGLES = [
-  { id: 'level', name: 'Level', description: 'You see the side, hardly any of the top. Gives the best shape.' },
-  { id: 'above', name: 'A little above', description: 'You see the side and some of the top.' },
-  { id: 'high', name: 'High above', description: 'You look into a cup or down onto a plate.' },
-]
-
-interface Photo {
-  id: number
-  file: File
-  preview: string
+/** A message above the photos. `undo` brings back what was just removed. */
+interface Message {
+  lines: string[]
+  undo?: File[]
 }
 
-function usable(engines: EngineOption[] | undefined) {
-  return engines?.filter((engine) => engine.available) ?? []
-}
-
-function rejectionText(rejections: FileRejection[], limits: UploadLimits): string {
-  const [first] = rejections
-  const reason =
-    first.errors[0].code === 'file-too-large'
-      ? `is larger than ${formatBytes(limits.max_image_bytes)}`
-      : 'is not a JPG, PNG or WebP photo'
-  const more = rejections.length - 1
-  return `${first.file.name} ${reason}.${more ? ` ${more} more ${more === 1 ? 'file was' : 'files were'} skipped.` : ''}`
-}
-
-function EngineChoices({
-  legend,
-  name,
-  engines,
-  value,
-  onChange,
-  disabled,
+function TrayNote({
+  icon,
+  children,
+  action,
+  onClose,
 }: {
-  legend: string
-  name: string
-  engines: EngineOption[]
-  value: string | undefined
-  onChange: (id: string) => void
-  disabled: boolean
+  icon?: typeof InfoIcon
+  children: ReactNode
+  action?: ReactNode
+  onClose: () => void
 }) {
-  const chosen = engines.find(({ id }) => id === value)
-  const licence = chosen?.license && (
-    <p className="mt-3 text-center text-sm text-ink-soft">
-      <a href={chosen.homepage} target="_blank" rel="noreferrer" className="font-medium text-jade underline underline-offset-4">
-        {chosen.name}
-      </a>
-      {`, licence: ${chosen.license}.`}
-      {chosen.non_commercial && <strong className="font-medium text-ink"> For non-commercial use only.</strong>}
-    </p>
-  )
-  if (engines.length < 2) return licence ? <div>{licence}</div> : null
   return (
-    <fieldset>
-      <legend className="mx-auto mb-3 font-medium">{legend}</legend>
-      <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
-        {engines.map((engine) => (
-          <Choice
-            key={engine.id}
-            name={name}
-            title={engineText(engine.id, engine).name}
-            description={engineText(engine.id, engine).description}
-            checked={value === engine.id}
-            disabled={disabled}
-            onSelect={() => onChange(engine.id)}
-          />
-        ))}
-      </div>
-      {licence}
-    </fieldset>
+    <div className="px-pad pt-pad">
+      <Notice tone={icon ? 'plain' : 'warn'} icon={icon}>
+        <div className="-my-1 flex items-start gap-2 text-ink">
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2">
+            <div role="alert" className="min-w-0 flex-1 basis-56 space-y-1 py-1">
+              {children}
+            </div>
+            {action}
+          </div>
+          <IconButton label="Close this message" icon={CloseIcon} edge="end" onClick={onClose} className="-my-2 lg:-my-1" />
+        </div>
+      </Notice>
+    </div>
   )
 }
 
-function UploadForm() {
+function CreateForm() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const { health } = useBackend()
+  const { active } = useJobs()
+  const draft = useDraft()
   const limits = health?.limits ?? DEFAULT_LIMITS
-  const trainers = useMemo(() => usable(health?.engines?.trainers), [health])
-  const cameraMethods = useMemo(() => usable(health?.engines?.camera_methods), [health])
-  const objectEngines = useMemo(() => usable(health?.engines?.object_engines), [health])
-  // Backends from before `engines` existed only train scenes.
-  const canScene = !health?.engines || trainers.length > 0
-  const canObject = objectEngines.length > 0
+  const guarded = Boolean(health?.photo_guard)
 
-  const [mode, setMode] = useState<Mode>(canScene ? 'scene' : 'object')
-  const [photos, setPhotos] = useState<Photo[]>([])
-  const [iterations, setIterations] = useState(30000)
-  const [trainer, setTrainer] = useState<string>()
-  const [cameraMethod, setCameraMethod] = useState<string>()
-  const [objectEngine, setObjectEngine] = useState<string>()
-  const [cutout, setCutout] = useState(false)
-  const [photoAngle, setPhotoAngle] = useState('level')
-  const [detail, setDetail] = useState<Detail>('balanced')
-  const [progress, setProgress] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const nextId = useRef(0)
+  const [request] = useState(() => readRequest(params, health))
+  const [picked, setPicked] = useState(request.mode)
+  const [refused, setRefused] = useState(request.refused)
+  const [message, setMessage] = useState<Message | null>(null)
+  const [emptied, setEmptied] = useState(false)
+  const sending = draft.sending !== null
+  const mode = draft.sending ?? picked
+  const choices = useChoices(mode, health, request)
+  const { canBuild, facts } = choices
 
-  const uploading = progress !== null
-  const maxPhotos = mode === 'object' ? 1 : limits.max_images
-  const minPhotos = mode === 'object' ? 1 : limits.min_images
+  const photos = draft.photos[mode]
   const totalBytes = photos.reduce((sum, { file }) => sum + file.size, 0)
-  const missing = minPhotos - photos.length
+  const most = mode === 'one' ? 1 : limits.max_images
+  const missing = (mode === 'one' ? 1 : limits.min_images) - photos.length
+  const words = mode === 'one' ? 'one photo' : 'many photos'
+  const rules = `JPG, PNG or WebP, up to ${formatBytes(limits.max_image_bytes)}${mode === 'one' ? '' : ' each'}`
 
-  const photosRef = useRef(photos)
-  photosRef.current = photos
-  useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.preview)), [])
-
-  function replacePhotos(next: Photo[]) {
-    const kept = new Set(next)
-    photos.filter((p) => !kept.has(p)).forEach((p) => URL.revokeObjectURL(p.preview))
-    setPhotos(next)
-  }
-
-  function addPhotos(accepted: File[], rejected: FileRejection[]) {
-    const added = accepted.map((file) => ({ id: nextId.current++, file, preview: URL.createObjectURL(file) }))
-    // One photo: a new choice replaces the old one.
-    const all = mode === 'object' ? added : [...photos, ...added]
-    const next = all.slice(0, maxPhotos)
-    all.slice(maxPhotos).forEach((p) => URL.revokeObjectURL(p.preview))
-    replacePhotos(accepted.length ? next : photos)
-    if (rejected.length) setError(rejectionText(rejected, limits))
-    else if (all.length > maxPhotos) {
-      setError(mode === 'object' ? 'Only the first photo was kept.' : `Only the first ${maxPhotos} photos were kept.`)
-    } else setError(null)
-  }
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop: addPhotos,
-    accept: { 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/webp': ['.webp'] },
-    maxSize: limits.max_image_bytes,
-    multiple: mode === 'scene',
-    disabled: uploading,
+  usePage({
+    title: 'Create',
+    hint: canBuild ? 'You can also drop photos anywhere on this page, or paste them.' : undefined,
   })
 
-  const engine = objectEngine ?? objectEngines[0]?.id
-
-  async function submit() {
-    if (totalBytes > limits.max_upload_bytes) {
-      setError(`These photos are ${formatBytes(totalBytes)} together. The limit is ${formatBytes(limits.max_upload_bytes)}.`)
-      return
-    }
-    setError(null)
-    setProgress(0)
-    try {
-      const job = await uploadImages(
-        photos.map((p) => p.file),
-        mode === 'object'
-          ? { iterations, detail, photoAngle, trainer: engine }
-          : { iterations, detail, cutout, trainer, cameraMethod },
-        setProgress,
-      )
-      navigate(`/processing/${job.job_id}`)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The upload failed.')
-      setProgress(null)
-    }
+  function onDrop(files: File[], rejections: FileRejection[]) {
+    const lines = describeProblems(rejections, addPhotos(mode, files, most), mode, limits)
+    setMessage(lines.length ? { lines } : null)
   }
 
-  const percent = Math.round((progress ?? 0) * 100)
+  const zone = useDropzone({
+    onDrop,
+    accept: ACCEPT,
+    minSize: 1,
+    maxSize: limits.max_image_bytes,
+    noClick: true,
+    noKeyboard: true,
+    disabled: sending || !canBuild,
+  })
+
+  // A screenshot, or photos that were copied in a folder.
+  const { onPaste } = zone.getRootProps()
+  useEffect(() => {
+    const paste = (event: ClipboardEvent) => onPaste?.(event as unknown as ReactClipboardEvent<HTMLElement>)
+    document.addEventListener('paste', paste)
+    return () => document.removeEventListener('paste', paste)
+  }, [onPaste])
+
+  const { started } = draft
+  useEffect(() => {
+    if (!started) return
+    navigate(`/processing/${started}`)
+    // Not before the page is gone, so that the photos do not vanish first.
+    return forgetDraft
+  }, [started, navigate])
+
+  function choose(next: Mode) {
+    setPicked(next)
+    setMessage(null)
+    setRefused(undefined)
+    carryOver(next)
+  }
+
+  function clear() {
+    const undo = removeAll(mode)
+    setEmptied(true)
+    setMessage({ lines: [undo.length === 1 ? 'The photo was removed.' : `${undo.length} photos were removed.`], undo })
+  }
+
+  function start() {
+    choices.remember()
+    setMessage(null)
+    void sendPhotos(mode, choices.upload)
+  }
+
+  const tooMuch = totalBytes > limits.max_upload_bytes
+  const problem = !canBuild
+    ? 'It needs an engine first'
+    : missing > 0
+      ? mode === 'one'
+        ? 'Add one photo'
+        : `Add at least ${photos.length ? countOf(missing, 'more photo') : countOf(missing, 'photo')}`
+      : tooMuch
+        ? `Remove some photos. Together they have ${formatBytes(totalBytes)}, and the limit is ${formatBytes(limits.max_upload_bytes)}.`
+        : null
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <fieldset>
-        <legend className="sr-only">What to build</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {MODES.map(({ id, name, description }) => {
-            const available = id === 'scene' ? canScene : canObject
-            return (
-              <Choice
-                key={id}
-                name="mode"
-                title={name}
-                description={available ? description : 'Not installed on this server. See the setup guide'}
-                checked={mode === id}
-                disabled={!available || uploading}
-                onSelect={() => {
-                  setMode(id)
-                  setError(null)
-                  if (id === 'object') replacePhotos(photos.slice(0, 1))
-                }}
-              />
+    <Work template={FORM} rows="auto minmax(min-content,1fr)">
+      <Toolbar className="justify-between sm:flex-nowrap">
+        <Segmented
+          label="What to build from"
+          options={MODES}
+          value={mode}
+          onChange={choose}
+          disabled={sending}
+          className="w-full shrink-0 sm:w-64"
+        />
+        {photos.length > 0 && (
+          <div className="flex min-w-0 items-center gap-3 max-sm:w-full lg:gap-5">
+            {mode === 'many' && (
+              <ScaleMeter value={photos.length} min={limits.min_images} max={limits.max_images} className="!w-52 max-xl:hidden" />
+            )}
+            {mode === 'one' ? (
+              <p title={photos[0].file.name} className="flex min-w-0 gap-2 max-sm:flex-1">
+                <b className="min-w-0 truncate font-semibold">{photos[0].file.name}</b>
+                <span className="shrink-0 text-ink-2">{formatBytes(totalBytes)}</span>
+              </p>
+            ) : (
+              <p aria-live="polite" className="min-w-0 truncate max-sm:flex-1">
+                <b className="font-semibold">{photos.length}</b> of {limits.max_images} photos, {formatBytes(totalBytes)}
+              </p>
+            )}
+            <div className="flex shrink-0">
+              {mode === 'one' && !sending && (
+                <Button variant="word" onClick={zone.open}>
+                  Change
+                  <span className="sr-only"> the photo</span>
+                </Button>
+              )}
+              {!sending ? (
+                <Button key="remove" variant="word" edge="end" onClick={clear}>
+                  {mode === 'one' ? 'Remove' : 'Remove all'}
+                </Button>
+              ) : (
+                // Once everything was sent, the computer makes a build of it. That can be cancelled on its page.
+                <Button key="stop" variant="word" edge="end" disabled={draft.progress >= 1} onClick={stopUpload}>
+                  Stop
+                  <span className="sr-only"> the upload</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </Toolbar>
+
+      <Panel area="main" label={mode === 'one' ? 'Your photo' : 'Your photos'}>
+        <input {...zone.getInputProps({ 'aria-label': 'Photos', multiple: mode === 'many', className: 'hidden' })} />
+        <DropArea zone={zone} mode={mode} rules={rules} />
+        {/* What is inside a button is not read out by itself, so the upload is said here too. */}
+        {sending && (
+          <progress aria-label="Upload" value={Math.round(draft.progress * 100)} max={100} className="sr-only" />
+        )}
+        <p role="status" className="sr-only">
+          {sending && (draft.progress < 1 ? 'Uploading the photos' : 'Checking the photos')}
+        </p>
+        {refused && (
+          <TrayNote
+            icon={EnginesIcon}
+            onClose={() => setRefused(undefined)}
+            action={
+              <ButtonLink to="/engines" size="sm">
+                See the engines
+              </ButtonLink>
+            }
+          >
+            {refused.known
+              ? `${refused.name} cannot be used now. ${refused.reason ?? ''}`
+              : `There is no engine “${refused.name}” on this computer.`}{' '}
+            {facts.length > 0 && choices.engine && `${facts[facts.length - 1]} is chosen instead.`}
+          </TrayNote>
+        )}
+        {message && (
+          <TrayNote
+            icon={message.undo && InfoIcon}
+            onClose={() => setMessage(null)}
+            action={
+              message.undo && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    addPhotos(mode, message.undo!, most)
+                    setMessage(null)
+                  }}
+                >
+                  Bring back
+                </Button>
+              )
+            }
+          >
+            {message.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </TrayNote>
+        )}
+        {!canBuild ? (
+          <NoticeFrame
+            icon={EnginesIcon}
+            title={`No engine for ${words} is ready`}
+            text="Install one, or add your own. The Engines page says what each of them needs."
+          >
+            <ButtonLink to="/engines" variant="dark" size="lg">
+              See the engines
+            </ButtonLink>
+            <ButtonLink href={SETUP_URL} target="_blank" rel="noreferrer">
+              Read the setup guide
+            </ButtonLink>
+          </NoticeFrame>
+        ) : photos.length === 0 ? (
+          <EmptyTray
+            title={mode === 'one' ? 'Add one photo' : 'Add photos'}
+            rules={[
+              rules,
+              mode === 'one'
+                ? 'The sides that it does not show are guessed.'
+                : `${limits.min_images} to ${limits.max_images} photos become one scene.`,
+            ]}
+            picture={<Prints mode={mode} />}
+            onAdd={zone.open}
+            takeFocus={emptied}
+          />
+        ) : mode === 'one' ? (
+          <OnePhoto key={photos[0].id} photo={photos[0]} />
+        ) : (
+          <PhotoSheet
+            photos={photos}
+            rules={rules}
+            onAdd={photos.length < most ? () => zone.open() : undefined}
+            onRemove={(id) => {
+              removePhoto(mode, id)
+              setEmptied(true)
+            }}
+            disabled={sending}
+          />
+        )}
+      </Panel>
+
+      <Panel title={canBuild ? 'Settings' : `Engines for ${words}`} area="side" scroll>
+        {canBuild ? <Settings mode={mode} choices={choices} disabled={sending} /> : <MissingEngines engines={choices.engines} />}
+      </Panel>
+
+      <TipsDock mode={mode} guarded={guarded} />
+
+      {sending ? (
+        <Sending progress={draft.progress} total={totalBytes} />
+      ) : (
+        <DockedAction
+          place="cell"
+          area="end"
+          disabled={problem !== null}
+          error={draft.error}
+          facts={
+            problem ?? (
+              <>
+                {[mode === 'one' ? '1 photo' : countOf(photos.length, 'photo'), ...facts].join(', ')}
+                {active.length > 0 && <span className="block max-sm:hidden">Your computer is busy, so it waits its turn.</span>}
+              </>
             )
-          })}
-        </div>
-      </fieldset>
-
-      <div
-        {...getRootProps({
-          role: 'button',
-          'aria-label': 'Choose photos',
-          className: `flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center transition-colors ${
-            isDragActive ? 'border-jade bg-jade-tint' : 'border-line hover:border-jade'
-          }`,
-        })}
-      >
-        <input {...getInputProps({ 'aria-label': 'Photos' })} />
-        <PhotosIcon className="h-10 w-10 text-jade" />
-        <p className="mt-4 font-medium">
-          {isDragActive ? 'Drop to add' : mode === 'object' ? 'Drop one photo here, or tap to choose' : 'Drop photos here, or tap to choose'}
-        </p>
-        <p className="mt-1 text-sm text-ink-soft">
-          JPG, PNG or WebP, up to {formatBytes(limits.max_image_bytes)} each
-          {mode === 'scene' && `, ${limits.min_images} to ${limits.max_images} photos`}
-        </p>
-        {health?.photo_guard && <p className="mt-1 text-sm text-ink-soft">Photos with nudity or sexual content are refused.</p>}
-      </div>
-
-      {error && <ErrorNote>{error}</ErrorNote>}
-
-      {photos.length > 0 && (
-        <Card className="space-y-8">
-          <div>
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <p className="text-sm text-ink-soft">
-                {photos.length} {photos.length === 1 ? 'photo' : 'photos'}, {formatBytes(totalBytes)}
-              </p>
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => replacePhotos([])}
-                className="min-h-11 rounded-lg px-2 text-sm font-medium text-jade disabled:opacity-50"
-              >
-                Remove all
-              </button>
-            </div>
-            <ul className={mode === 'object' ? 'mx-auto max-w-xs' : 'grid grid-cols-3 gap-3 sm:grid-cols-5'}>
-              {photos.map(({ id, file, preview }) => (
-                <li key={id} className="relative aspect-square overflow-hidden rounded-lg bg-mist">
-                  <img src={preview} alt={file.name} className="h-full w-full object-cover" />
-                  <button
-                    type="button"
-                    aria-label={`Remove ${file.name}`}
-                    disabled={uploading}
-                    onClick={() => replacePhotos(photos.filter((p) => p.id !== id))}
-                    className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-white text-ink disabled:opacity-50"
-                  >
-                    <CloseIcon className="h-4 w-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {mode === 'scene' ? (
-            <>
-              <fieldset>
-                <legend className="mx-auto mb-3 font-medium">Quality</legend>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {PRESETS.map((preset) => (
-                    <Choice
-                      key={preset.iterations}
-                      name="quality"
-                      title={preset.name}
-                      description={preset.description}
-                      checked={iterations === preset.iterations}
-                      disabled={uploading}
-                      onSelect={() => setIterations(preset.iterations)}
-                    />
-                  ))}
-                </div>
-              </fieldset>
-              {health?.cutout && (
-                <fieldset>
-                  <legend className="mx-auto mb-3 font-medium">What to keep</legend>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Choice
-                      name="cutout"
-                      title="The whole scene"
-                      description="Rooms, buildings and places."
-                      checked={!cutout}
-                      disabled={uploading}
-                      onSelect={() => setCutout(false)}
-                    />
-                    <Choice
-                      name="cutout"
-                      title="Only the object"
-                      description="Removes the background, for example around a guitar."
-                      checked={cutout}
-                      disabled={uploading}
-                      onSelect={() => setCutout(true)}
-                    />
-                  </div>
-                </fieldset>
-              )}
-              <EngineChoices
-                legend="Photo matching"
-                name="camera-method"
-                engines={cameraMethods}
-                value={cameraMethod ?? cameraMethods[0]?.id}
-                onChange={setCameraMethod}
-                disabled={uploading}
-              />
-              <EngineChoices
-                legend="Training method"
-                name="trainer"
-                engines={trainers}
-                value={trainer ?? trainers[0]?.id}
-                onChange={setTrainer}
-                disabled={uploading}
-              />
-            </>
-          ) : (
-            <>
-              <EngineChoices
-                legend="Model"
-                name="object-engine"
-                engines={objectEngines}
-                value={engine}
-                onChange={setObjectEngine}
-                disabled={uploading}
-              />
-              {engine === 'triposr' && (
-                <fieldset>
-                  <legend className="mx-auto mb-3 font-medium">Where was the camera?</legend>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {ANGLES.map(({ id, name, description }) => (
-                      <Choice
-                        key={id}
-                        name="photo-angle"
-                        title={name}
-                        description={description}
-                        checked={photoAngle === id}
-                        disabled={uploading}
-                        onSelect={() => setPhotoAngle(id)}
-                      />
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-            </>
-          )}
-
-          <fieldset>
-            <legend className="mx-auto mb-3 font-medium">GLB model</legend>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {DETAILS.map(({ id, name, description }) => (
-                <Choice
-                  key={id}
-                  name="detail"
-                  title={name}
-                  description={description}
-                  checked={detail === id}
-                  disabled={uploading}
-                  onSelect={() => setDetail(id)}
-                />
-              ))}
-            </div>
-          </fieldset>
-
-          <div className="flex flex-col items-center gap-3">
-            <Button
-              variant="primary"
-              className="w-full max-w-xs"
-              disabled={uploading || missing > 0}
-              onClick={() => void submit()}
-            >
-              {!uploading
-                ? mode === 'object'
-                  ? 'Build the model'
-                  : 'Start training'
-                : percent < 100
-                  ? `Uploading, ${percent}%`
-                  : 'Checking the photos'}
-            </Button>
-            {uploading && (
-              <progress aria-label="Upload" value={percent} max={100} className="h-1.5 w-full max-w-xs accent-jade" />
-            )}
-            {missing > 0 && (
-              <p className="text-sm text-ink-soft">
-                Add at least {missing} more {missing === 1 ? 'photo' : 'photos'} to start.
-              </p>
-            )}
-          </div>
-        </Card>
+          }
+          onClick={start}
+        >
+          {draft.error ? 'Try again' : 'Start building'}
+        </DockedAction>
       )}
+    </Work>
+  )
+}
 
-      <section aria-labelledby="tips" className="px-2 pt-2 text-center">
-        <h2 id="tips" className="font-semibold">
-          Photos that work well
-        </h2>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
-          {mode === 'object'
-            ? 'Use one object, fully inside the photo, in even light and in front of a plain background. Hold the camera level with the object: a photo from above gives a leaning, distorted shape.'
-            : 'Take 20 to 60 sharp photos while walking around the subject, each overlapping the last by more than half. Keep the light the same, and avoid glass, mirrors and anything that moves.'}
-        </p>
-      </section>
-    </div>
+/** How much was sent. Then the computer checks the photos, and nobody knows how long that takes. */
+function Sending({ progress, total }: { progress: number; total: number }) {
+  const percent = Math.round(progress * 100)
+  const sent = percent < 100
+  return (
+    <DockedAction
+      place="cell"
+      area="end"
+      busy
+      progress={sent ? progress : undefined}
+      facts={sent ? `${formatBytes(progress * total)} of ${formatBytes(total)}` : 'All of them are on your computer.'}
+    >
+      {sent ? `Uploading, ${percent}%` : 'Checking the photos'}
+    </DockedAction>
+  )
+}
+
+/** No computer to build on. The photos can wait, so the page says how to take good ones. */
+function NotReady({ state }: { state: Exclude<BackendState, 'ready'> }) {
+  const { health } = useBackend()
+  const soon = state === 'checking' || state === 'starting'
+  usePage({ title: 'Create', hint: 'The demo and your own 3D files work without a computer.' })
+  return (
+    <Work template={WAITING} rows="minmax(min-content,1fr)">
+      <Panel area="main" label="Your computer">
+        <ServerNotice state={state} demo={false} />
+      </Panel>
+      <Column>
+        <TipsPanel mode="many" title="Many photos for a scene" guarded={health?.photo_guard ?? true} />
+        <TipsPanel mode="one" title="One photo for a model" guarded={health?.photo_guard ?? true} />
+      </Column>
+      {soon ? (
+        <DockedAction place="cell" area="end" disabled facts={state === 'starting' ? 'When your computer is ready' : 'In a moment'}>
+          Start building
+        </DockedAction>
+      ) : (
+        <DockedAction place="cell" area="end" to="/demo" facts="It needs no computer">
+          Explore the demo scene
+        </DockedAction>
+      )}
+    </Work>
   )
 }
 
 export default function UploadPage() {
   const { state } = useBackend()
-  return (
-    <>
-      <PageHeader title="Upload photos">Photos become a 3D scene or a 3D model on your own server.</PageHeader>
-      {state === 'ready' ? <UploadForm /> : <ServerNotice state={state} />}
-    </>
-  )
+  const [params] = useSearchParams()
+  // Another address asks for another engine, so the form starts again. The photos stay.
+  return state === 'ready' ? <CreateForm key={params.toString()} /> : <NotReady state={state} />
 }

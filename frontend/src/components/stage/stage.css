@@ -177,6 +177,10 @@
   left: 0;
   top: 0;
   opacity: 0;
+  /* Readable also in front of a scene that keeps its background. */
+  text-shadow:
+    0 0 3px var(--halo, var(--stage)),
+    0 0 3px var(--halo, var(--stage));
   transition: opacity 0.15s;
 }
 
@@ -208,6 +212,7 @@
   --shade: rgb(12 36 31 / 0.28);
   --now: #f0603a;
   --now-edge: #c2411c;
+  --halo: #fff;
   background: #fff;
 }
 
@@ -218,6 +223,7 @@
   --rim: #55635f;
   --now: #6e1d06;
   --now-edge: #6e1d06;
+  --halo: #8c8c8c;
   background: #8c8c8c;
 }
 
@@ -229,6 +235,7 @@
   --shade: rgb(0 0 0 / 0.45);
   --now: #ff8a66;
   --now-edge: #ff8a66;
+  --halo: #1c1c1c;
   background: #1c1c1c;
 }
 

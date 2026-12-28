@@ -1,0 +1,194 @@
+/* Home fits its panels into the window from 1024 px, so what they show follows their own size. */
+
+/* Under 1024 px the stage takes about half of the window, and a scene a little less, so that a running
+   build begins on the first screen of a phone. */
+.home {
+  --stage-rows: clamp(320px, 45svh, 560px);
+  /* The panel under Start shares the height that is left, but in a low window Start takes it. */
+  --side-row: minmax(min-content, 2fr);
+}
+
+@media (max-height: 839px) {
+  .home {
+    --side-row: min-content;
+  }
+}
+
+.home:has(.has-headline) {
+  --stage-rows: clamp(345px, 52svh, 600px);
+}
+
+/* Space around what stands on the stage: words above it, and on phones the action under it. */
+.home-stage {
+  --room: 82px 40px 46px;
+}
+
+.home-stage.has-headline {
+  --room: 106px 40px 46px;
+}
+
+/* The ring stays clear of the action in the corner. */
+@media (max-width: 1279px) {
+  .home-stage {
+    --room: 82px 40px 84px;
+  }
+}
+
+@media (max-width: 1679px) {
+  .home-stage.has-headline {
+    --room: 106px 40px 68px;
+  }
+}
+
+@media (max-width: 799px) {
+  .home-stage.has-headline {
+    --room: 106px 40px 116px;
+  }
+}
+
+@media (max-width: 639px) {
+  .home-stage {
+    --room: 66px 38px 104px;
+  }
+
+  .home-stage.has-headline {
+    --room: 98px 30px 104px;
+  }
+}
+
+/* A narrow picture reaches up beside the name, which then keeps to its third of the stage. */
+@media (min-width: 1024px) {
+  .home-stage.is-tall {
+    --room: 28px 40px 46px;
+  }
+
+  .is-tall .home-name {
+    max-width: 30%;
+  }
+}
+
+/* A page at 400% zoom: the headline takes two lines. */
+@media (max-width: 359px) {
+  .home:has(.has-headline) {
+    --stage-rows: 410px;
+  }
+
+  .home-stage.has-headline {
+    --room: 136px 30px 104px;
+  }
+}
+
+/* How a scene is built: rows on phones, three pictures with words under them on tablets. */
+.how {
+  display: grid;
+  gap: 16px;
+}
+
+.how > li {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.how-picture {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
+.how-picture > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.how-side,
+.how-photo {
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.how-side {
+  fill: var(--ink-2);
+  fill-opacity: 0.28;
+  stroke-width: 0.8;
+}
+
+.how-photo {
+  fill: var(--raise);
+  fill-opacity: 0.5;
+  stroke-width: 1.3;
+}
+
+@media (min-width: 640px) {
+  .how {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .how > li {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 10px;
+  }
+}
+
+/* Beside its words, a picture is as high as the dock. */
+@media (min-width: 1024px) {
+  .how {
+    min-height: 112px;
+    container-type: size;
+  }
+
+  .how > li {
+    grid-template-columns: minmax(0, min(100cqh, 100% - 118px)) minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: 14px;
+  }
+}
+
+/* No room for words beside the pictures: only the names, under them. */
+@media (min-width: 1024px) and (max-width: 1179px) {
+  .how > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .how-picture {
+    width: min(100%, 100cqh - 26px);
+  }
+}
+
+/* As many facts as there is height for, so that the panel never pushes the others. */
+.home-facts > :nth-child(n + 3) {
+  display: none;
+}
+
+@media (min-height: 760px) {
+  .home-facts > :nth-child(3) {
+    display: flex;
+  }
+}
+
+@media (min-height: 840px) {
+  .home-facts > :nth-child(4) {
+    display: flex;
+  }
+}
+
+@media (min-height: 1000px) {
+  .home-facts > :nth-child(5) {
+    display: flex;
+  }
+}
+
+/* When connecting fails, the reason takes the place of what only explains. */
+@media (min-width: 1024px) {
+  .home:has(.home-note [role='alert']) .is-extra {
+    display: none;
+  }
+}

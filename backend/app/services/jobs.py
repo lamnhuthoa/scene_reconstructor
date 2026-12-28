@@ -60,6 +60,8 @@ class JobService:
         # One graphics card: jobs wait here for their turn.
         self._turns = asyncio.Semaphore(settings.max_running_jobs)
         self._tasks: set[asyncio.Task] = set()
+        # Jobs that have their turn. A cancelled one stays here until its programs ended.
+        self._running: set[str] = set()
         self._mesh_lock = threading.Lock()
         # Rebuilds for which nobody chose how to find the cameras.
         self._any_method: set[str] = set()
@@ -245,6 +247,7 @@ class JobService:
         token = current_job_id.set(job_id)
         try:
             async with self._turns:
+                self._running.add(job_id)
                 await self._run(job_id)
         except JobCancelledError:
             logger.info("Job %s was cancelled", job_id)
@@ -260,13 +263,17 @@ class JobService:
                 message=f"{exc}\nFiles so far: {self._repository.get_job_dir(job_id)}",
             )
         finally:
+            self._running.discard(job_id)
             self._any_method.discard(job_id)
             self._toolbox.runner.forget(job_id)
             current_job_id.reset(token)
 
     async def _run(self, job_id: str) -> None:
         job = self._repository.get_job(job_id)
-        if job is None or job.options is None:
+        if job is None:
+            logger.info("Job %s was deleted before its turn", job_id)
+            return
+        if job.options is None:
             logger.error("Job %s has nothing to run", job_id)
             return
         if job.status == JobStatus.CANCELLED:
@@ -367,8 +374,10 @@ class JobService:
 
     def delete(self, job_id: str) -> None:
         job = self.get(job_id)
-        if job.status != JobStatus.FAILED:
-            raise JobConflictError("Only failed jobs can be deleted.")
+        if job.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
+            raise JobConflictError("Only failed and cancelled jobs can be deleted.")
+        if job_id in self._running:
+            raise JobConflictError("This job is still stopping. Try again in a moment.")
         folder = resolve_inside(self._settings.outputs_dir, job_id)
         if folder is None:
             raise JobNotFoundError("Job not found")
@@ -393,6 +402,9 @@ class JobService:
         finally:
             self._mesh_lock.release()
         self._repository.refresh_files(job_id)
+        if job.options:
+            job.options.detail = detail
+            self._repository.save(job)
         return self.get(job_id)
 
     def list_summaries(self) -> list[dict]:

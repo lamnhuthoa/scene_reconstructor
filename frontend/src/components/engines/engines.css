@@ -1,0 +1,168 @@
+.engines {
+  --engines: 'main side' minmax(0, 1fr) 'main end' var(--dock) / minmax(0, 1fr) var(--side);
+  --dock: 108px;
+}
+
+/* In a low window the panels above it need the room. */
+@media (max-height: 839px) {
+  .engines {
+    --dock: 80px;
+  }
+}
+
+/*
+ * All rows share the spare height of the region evenly, across the groups, up to a limit. When
+ * there are many, each is as high as its text and the region scrolls.
+ */
+@media (min-width: 1024px) {
+  .engine-groups {
+    display: grid;
+    flex: 1 1 0;
+    min-height: 0;
+    align-content: start;
+    grid-template-rows: var(--rows);
+  }
+
+  .engine-groups > section,
+  .engine-groups ul {
+    display: grid;
+    grid-row: span var(--span);
+    grid-template-rows: subgrid;
+  }
+}
+
+/*
+ * One engine in the list. Its parts stand in columns that are the same for every row, so names,
+ * licences, states and buttons line up through all groups. `engine-wide`: its state is a sentence
+ * and not one word, because something is missing or because it runs somewhere else.
+ */
+.engine {
+  display: grid;
+  align-content: center;
+  column-gap: 24px;
+}
+
+.engine-name {
+  grid-area: name;
+}
+.engine-text {
+  grid-area: text;
+}
+.engine-licence {
+  grid-area: licence;
+}
+.engine-state {
+  grid-area: state;
+}
+.engine-actions {
+  grid-area: actions;
+}
+
+@media (max-width: 639px) {
+  .engine {
+    grid-template: 'name state' 'text text' 'licence licence' 'actions actions' / minmax(0, 1fr) auto;
+  }
+
+  /* One button fits beside the text. */
+  .engine:has(.engine-actions > :only-child) {
+    grid-template: 'name state' auto 'text actions' auto 'licence actions' minmax(0, 1fr) / minmax(0, 1fr) auto;
+  }
+
+  .engine.engine-wide {
+    grid-template: 'name' 'text' 'licence' 'state' 'actions' / minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1279px) {
+  .engine {
+    grid-template: 'name state' auto 'text actions' auto 'licence actions' minmax(0, 1fr) / minmax(0, 1fr) 240px;
+  }
+
+  .engine.engine-wide {
+    grid-template: 'name state' auto 'text state' auto 'licence state' minmax(0, 1fr) '. actions' auto / minmax(0, 1fr) 240px;
+  }
+}
+
+/* The rows of 1fr keep name and text together in the middle when another part is higher. */
+@media (min-width: 1280px) {
+  .engine {
+    --columns: minmax(0, 1fr) minmax(0, 176px) 64px 192px;
+    grid-template:
+      '. licence state actions' 1fr
+      'name licence state actions' auto
+      'text licence state actions' auto
+      '. licence state actions' 1fr / var(--columns);
+  }
+
+  .engine-wide {
+    --columns: minmax(0, 1fr) minmax(0, 176px) 150px 106px;
+  }
+
+  .engine-wide:not(:has(.engine-actions)) > .engine-state {
+    grid-column-end: -1;
+  }
+
+  .engine > :not(.engine-name, .engine-text) {
+    align-self: center;
+  }
+
+  .engine-away > .engine-state {
+    justify-self: end;
+  }
+}
+
+@media (min-width: 1400px) {
+  .engine {
+    --columns: minmax(0, 1fr) 232px 72px 188px;
+  }
+
+  .engine-wide {
+    --columns: minmax(0, 1fr) 232px 154px 106px;
+  }
+}
+
+/* Only where the window is high enough to leave room for it. */
+.engine-drawing {
+  container-type: size;
+}
+
+.engine-drawing > * {
+  display: none;
+}
+
+@container (min-height: 110px) {
+  .engine-drawing > * {
+    display: grid;
+  }
+}
+
+/*
+ * Describe an engine. From 1280 px the form, the file and what belongs to it stand in the columns
+ * of the Computer page. Between 1024 and 1279 px everything beside the form is one column.
+ */
+.builder {
+  --builder: 'form result' minmax(0, 1fr) 'form action' auto / minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (min-width: 1280px) {
+  .builder {
+    --builder: 'form file where' minmax(0, 1fr) 'form gets writes' auto 'form gets action' 108px /
+      minmax(0, 1fr) minmax(0, 1fr) var(--side);
+  }
+
+  .builder > .column {
+    display: contents;
+  }
+
+  .builder > .column > * {
+    grid-area: var(--area);
+    min-height: 0;
+  }
+}
+
+/* The strong surface of the dark theme is nearly white, which is too much for a field of this size. */
+[data-theme='dark'] .builder-action {
+  --dark: var(--tint-2);
+  --dark-hi: var(--lit);
+  --on-dark: var(--ink);
+}
