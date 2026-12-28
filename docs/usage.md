@@ -1,6 +1,6 @@
 # Usage
 
-![The upload page](images/upload.webp)
+![The Create page](images/create.webp)
 
 ## Photos that work well
 
@@ -8,7 +8,7 @@
 
 **An object such as a guitar.** Put it on a stand in soft light, with things around it that have texture. Walk around it at two or three heights, then choose **Only the object**. The room helps COLMAP find the cameras, and the app removes it afterwards. Expect trouble with strings, chrome and high-gloss wood: they are thin or reflect the room.
 
-**One photo.** Use one object, fully inside the photo, in front of a plain background. Hold the camera level with the object: the model assumes that, so a photo from above gives a leaning, distorted shape. **Where was the camera?** on the upload page corrects the lean, but not the distortion.
+**One photo.** Use one object, fully inside the photo, in front of a plain background. Hold the camera level with the object: the model assumes that, so a photo from above gives a leaning, distorted shape. **Camera angle** on the Create page corrects the lean of TripoSR models, but not the distortion.
 
 **Photos that are refused.** The server checks every photo before it is stored, and refuses nudity and sexual content. The check runs on the server itself and is strict, so very revealing clothing or a nude statue can be refused too. The owner of the server can switch it off with `PHOTO_GUARD=false`.
 
@@ -19,11 +19,30 @@
 | Quality | 7,000, 15,000, 30,000 or 50,000 training steps |
 | What to keep | The whole scene, or only the object |
 | Photo matching | Standard or difficult photos |
-| Training method | 3DGUT or Brush |
-| Camera position (one photo, TripoSR) | Level, a little above, or high above. Stands the model upright again |
+| Engine | 3DGUT, Brush, TripoSR and the others, or your own |
+| Camera angle (one photo, TripoSR) | Level, a little above, or high above. Stands the model upright again |
 | GLB model | 20,000, 50,000 or 120,000 triangles |
 
-The page shows only what your server supports. After training, the scene page can make the GLB again with another triangle count, without training again.
+The page shows only what your computer supports, and remembers what you chose. After training, **Make the GLB again** on the page of a scene changes the number of triangles without training again.
+
+## Build the same photos again
+
+**Build again** makes a new scene from the photos of an old one, with another engine or other options, without sending the photos again. This also works for failed and cancelled builds, as long as their photos are on your computer.
+
+- Options that you do not change stay as they were.
+- If the photo matching stays the same, the cameras of the first build are used. That saves time, and both scenes lie in the same place, so they can be compared directly.
+- With another photo matching, the cameras are found again, and the scenes do not line up.
+- An engine for one photo needs a job with one photo. An engine for many photos needs at least three.
+- The photos are stored once, however many builds use them. An engine that needs its own copy gets one, which is removed after the training.
+- On Windows, a failed or cancelled job can be deleted only while no running build uses its photos.
+
+## Compare two scenes
+
+**Compare** puts two scenes side by side, and turning one turns the other. A table below shows what differs: time, steps, size, photos placed and the licence of each engine.
+
+- Two builds that share their cameras show exactly the same view. Otherwise both start from their own first view and turn by the same angle.
+- The training error is only comparable between builds of the same engine, because each engine measures it in its own way.
+- The address of the page contains both ids, so it can be sent to somebody who may see the scenes.
 
 ## Splats or GLB?
 
@@ -36,7 +55,7 @@ The page shows only what your server supports. After training, the scene page ca
 <a id="three-js"></a>
 ## Three.js
 
-The model stands on y = 0, centred on the origin, with Y up. Models from many photos are lined up with the X and Z axes, and the side of the first photo faces +Z. Models from one photo show that photo from +Z. Sizes have no unit, because photos do not tell how large something is. Models from TripoSR and from many photos have one mesh and one texture. Its material is unlit, because the photos already contain the light. To light it yourself:
+The model stands on y = 0, centred on the origin, with Y up. Models from many photos are lined up with the X and Z axes, and the side of the first photo faces +Z. Models from one photo show that photo from +Z. Models from TripoSR and from many photos have one mesh and one texture. Its material is unlit, because the photos already contain the light. To light it yourself:
 
 ```js
 model.traverse((part) => {
@@ -54,19 +73,21 @@ Interactive documentation: <http://localhost:8002/docs>. With `API_TOKEN` set, s
 
 | Route | Who | What |
 | --- | --- | --- |
-| `GET /health` | anyone | What the server can do, and limits |
+| `GET /health` | anyone | What the server can do, and limits. The operator also gets `engine_folder` and `engine_problems` |
+| `POST /api/engines/refresh` | operator | Look for engines again. Answers like `/health` |
 | `POST /api/upload` | operator | Send photos and start a job |
 | `POST /api/drafts` | operator | Open an upload that arrives in batches |
 | `POST /api/drafts/{id}/photos` | operator | Add a batch |
 | `POST /api/drafts/{id}/submit` | operator | Start the job |
 | `GET /api/status/{id}` | id | Status and message |
-| `GET /api/result/{id}` | id | File links, metrics |
+| `GET /api/result/{id}` | id | File links, metrics, chosen options |
 | `GET /api/download/{id}?format=ply\|glb\|manifest` | id | Download a file |
 | `GET /outputs/{id}/…` | id | Scene, model, renders and preview. Other files: operator |
 | `GET /api/jobs` | operator | Every job |
+| `POST /api/jobs/{id}/rebuild` | operator | Build the same photos again as a new job: `{"engine": "brush"}` |
 | `POST /api/jobs/{id}/model` | operator | Make the GLB again: `{"detail": "light"}` |
 | `POST /api/cancel/{id}` | operator | Cancel a job |
-| `DELETE /api/jobs/{id}` | operator | Delete a failed job |
+| `DELETE /api/jobs/{id}` | operator | Delete a failed or cancelled job |
 | `GET /api/logs` | operator | Recent log lines |
 | `/api/viser/…` | operator | NVIDIA's viewer, on the server |
 
@@ -78,4 +99,22 @@ curl -X POST http://localhost:8002/api/upload \
   -F "training_iterations=7000" -F "cutout=true" -F "detail=light"
 ```
 
-`training_iterations`, `trainer`, `camera_method`, `cutout` and `detail` are optional.
+`training_iterations`, `trainer`, `camera_method`, `cutout`, `detail` and `photo_angle` are optional.
+
+To run the same photos through several engines, build the first job again. Every value can be left out, and is then taken from the old job:
+
+```bash
+curl -X POST http://localhost:8002/api/jobs/JOB_ID/rebuild \
+  -H "Content-Type: application/json" \
+  -d '{"engine": "brush", "camera_method": "sift", "iterations": 7000, "cutout": false, "detail": "light", "photo_angle": "level"}'
+```
+
+It answers like the upload. An empty text counts as left out. A 409 means that the photos are gone. The new job may wait in the queue while the first one still runs, and takes its cameras when its turn comes.
+
+For the operator, each job in `GET /api/jobs` and `GET /api/result/{id}` tells where it comes from. Visitors get `null` instead of these ids.
+
+| Field | Meaning |
+| --- | --- |
+| `options` | What was chosen, or `null` for old jobs |
+| `source_id` | The first job with these photos, or its own id. That job may have been deleted since |
+| `cameras_from` | The job that found the cameras, or `null` if this one did. Two jobs share one coordinate frame when `cameras_from`, or else their own id, is the same |

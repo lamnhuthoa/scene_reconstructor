@@ -91,15 +91,24 @@ def jobs_run_at_once(container):
 
 
 @pytest.fixture
-def ready(container, jobs_run_at_once):
+def offer(container):
+    """Change what the computer can do, as a check of it would."""
+
+    def apply(**found):
+        container.toolbox.detecting = False
+        container.toolbox.current = replace(container.toolbox.current, **found)
+
+    return apply
+
+
+@pytest.fixture
+def ready(container, jobs_run_at_once, offer):
     """Pretend that some engines work, and record the jobs they get."""
-    tools = container.toolbox
-    tools.detecting = False
-    tools.trainers = [Engine("3dgut"), Engine("brush", "missing")]
-    tools.camera_methods = [
-        Engine("sift"), Engine("aliked_lightglue"),
-    ]
-    tools.photo_models = [Engine("triposr"), Engine("triposg", "missing")]
+    offer(
+        trainers=[Engine("3dgut"), Engine("brush", "missing")],
+        camera_methods=[Engine("sift"), Engine("aliked_lightglue")],
+        photo_models=[Engine("triposr"), Engine("triposg", "missing")],
+    )
     container.jobs._builder = RecordingBuilder()
     return container.jobs._builder.jobs
 

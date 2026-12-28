@@ -20,7 +20,7 @@ The engines are **not** part of this repository. You download them yourself, fro
 
 rembg chooses another model by default, BRIA RMBG 2.0, which is for non-commercial use. This app always asks for IS-Net instead, also when it runs TripoSR.
 
-Engines that you add yourself have their own terms. Their `engine.toml` must name the licence, and the upload page shows it.
+Engines that you add yourself have their own terms. Their `engine.toml` must name the licence, and the app shows it on the Create and Engines pages.
 
 Your photos have owners too. Photograph your own things, or ask. A 3D model of a protected character, artwork or product can infringe rights even if the software is free.
 
@@ -30,7 +30,7 @@ Your photos have owners too. Photograph your own things, or ask. A 3D model of a
 | --- | --- | --- |
 | Web app | React, React Router, react-dropzone | MIT |
 | | Three.js, GaussianSplats3D | MIT |
-| | Be Vietnam Pro (typeface) | OFL-1.1 |
+| | Archivo (typeface) | OFL-1.1 |
 | Backend | FastAPI, Pydantic, trimesh, fast-simplification, xatlas, ONNX Runtime | MIT |
 | | Uvicorn, NumPy, SciPy, scikit-image | BSD-3-Clause, with parts under other permissive licences |
 | | python-multipart | Apache-2.0 |

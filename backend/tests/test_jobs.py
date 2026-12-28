@@ -1,15 +1,19 @@
 import asyncio
+import os
+import shutil
+import signal
 import sys
 import threading
 import time
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.container import Container
 from app.domain.engine import Engine, JobOptions
 from app.domain.job import JobStatus
-from app.main import create_app
+from app.main import _close_on_signal, create_app
 
 
 def restarted(container) -> TestClient:
@@ -58,6 +62,60 @@ def test_damaged_record_does_not_break_the_list(local, finished_job):
     assert local.get("/api/jobs").json()["jobs"][0]["status"] == "ready"
 
 
+@pytest.mark.parametrize(
+    "manifest", ['{"training": {"iterations": "30k"}}', '{"training": [1]}', '{"viewer": [1]}']
+)
+def test_an_odd_folder_does_not_break_the_list(local, finished_job, manifest):
+    """People may put any folder in there."""
+    finished_job("good")
+    (finished_job("odd") / "artifacts" / "scene_manifest.json").write_text(manifest)
+    assert "good" in [job["job_id"] for job in local.get("/api/jobs").json()["jobs"]]
+    assert local.get("/api/result/odd").status_code in (200, 404)
+
+
+def test_a_folder_that_vanishes_is_skipped(local, finished_job, monkeypatch):
+    """Another request deletes it between two looks at it."""
+    finished_job("good")
+    finished_job("leftover")
+    look, looks = Path.is_dir, []
+
+    def then_gone(path, **options):
+        there = look(path, **options)
+        if path.name == "leftover":
+            looks.append(there)
+            if len(looks) == 2:
+                shutil.rmtree(path)
+        return there
+
+    monkeypatch.setattr(Path, "is_dir", then_gone)
+    assert [job["job_id"] for job in local.get("/api/jobs").json()["jobs"]] == ["good"]
+
+
+def test_a_job_with_files_in_use_stays_until_they_are_free(local, container, outputs, monkeypatch):
+    """Windows deletes no file that is open, also not under the name of another job."""
+    job = container.repository.create_job("a.jpg", options=JobOptions(iterations=7000))
+    container.repository.update_status(job.id, JobStatus.FAILED, error="out of memory")
+    photos = outputs / job.id / "uploads"
+    photos.mkdir()
+    (photos / "view_000.jpg").write_bytes(b"photo")
+    unlink = os.unlink
+
+    def in_use(path, **options):
+        if Path(path).name == "view_000.jpg":
+            raise PermissionError("in use")
+        unlink(path, **options)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "unlink", in_use)
+        reply = local.delete(f"/api/jobs/{job.id}")
+    assert (reply.status_code, "in use" in reply.json()["detail"]) == (400, True)
+    listed = restarted(container).get("/api/jobs").json()["jobs"][0]
+    assert (listed["original_filename"], listed["options"]["iterations"]) == ("a.jpg", 7000)
+    assert listed["error"] == "out of memory"
+    assert local.delete(f"/api/jobs/{job.id}").status_code == 200
+    assert not (outputs / job.id).exists()
+
+
 def test_cancel_before_start_is_kept(local, container, ready):
     job = container.repository.create_job("a.jpg", options=JobOptions())
     assert local.post(f"/api/cancel/{job.id}").json()["status"] == "cancelled"
@@ -98,17 +156,57 @@ def test_a_broken_scene_cannot_become_a_model(local, finished_job):
     assert local.post("/api/jobs/nope/model", json={}).status_code == 404
 
 
+def test_making_a_model_ends_with_the_server(local, container, finished_job):
+    """It takes minutes, and the server waits for the answer before it stops."""
+    finished_job()
+    runner, replies = container.toolbox.runner, []
+    request = threading.Thread(
+        target=lambda: replies.append(local.post("/api/jobs/scene-1/model", json={}))
+    )
+    before = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
+    asked = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: asked.set())
+    try:
+        _close_on_signal(runner)
+        request.start()
+        while not runner._running and request.is_alive():
+            time.sleep(0.01)
+        signal.raise_signal(signal.SIGTERM)
+        request.join(10)
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+    assert asked.is_set()  # the server itself still learns of it
+    assert (replies[0].status_code, replies[0].json()["detail"]) == (
+        422, "GLB export failed: The server was stopped."
+    )
+
+
+def test_a_new_model_replaces_the_one_a_browser_kept(local, finished_job):
+    model = finished_job() / "artifacts" / "model.glb"
+    for path in ("/outputs/scene-1/artifacts/model.glb", "/api/download/scene-1?format=glb"):
+        model.write_bytes(b"old")
+        os.utime(model, (1, 1))
+        first = local.get(path)
+        assert (first.content, first.headers["cache-control"]) == (b"old", "no-cache")
+        ask = {"If-None-Match": f'"other", W/{first.headers["etag"]}'}
+        again = local.get(path, headers=ask)
+        assert (again.status_code, again.content) == (304, b"")
+        assert again.headers["etag"] == first.headers["etag"]
+        model.write_bytes(b"new")
+        assert local.get(path, headers=ask).content == b"new"
+
+
 def test_both_requirements_files_match():
     backend = Path(__file__).resolve().parents[1]
     root = backend.parent / "requirements.txt"
     assert root.read_text().split() == (backend / "requirements.txt").read_text().split()
 
 
-def test_stopping_the_server_stops_the_job(container, photo, monkeypatch):
+def test_stopping_the_server_stops_the_job(container, photo, monkeypatch, offer):
     """The server used to wait for the end of the training, or leave it running."""
     tools = container.toolbox
-    tools.detecting = False
-    tools.trainers, tools.camera_methods = [Engine("3dgut")], [Engine("sift")]
+    offer(trainers=[Engine("3dgut")], camera_methods=[Engine("sift")])
     monkeypatch.setattr(tools, "detect", lambda _: None)
     running = threading.Event()
 
@@ -130,3 +228,37 @@ def test_stopping_the_server_stops_the_job(container, photo, monkeypatch):
     assert time.monotonic() - started < 20
     job = container.jobs.get(job_id)
     assert (job.status, "server was stopped" in job.error) == (JobStatus.FAILED, True)
+
+
+def test_a_cancelled_job_can_be_deleted_once_it_stopped(local, container, ready, outputs):
+    job = container.repository.create_job("a.jpg", options=JobOptions())
+    local.post(f"/api/cancel/{job.id}")
+    container.jobs._running.add(job.id)
+    reply = local.delete(f"/api/jobs/{job.id}")
+    assert (reply.status_code, "still stopping" in reply.json()["detail"]) == (400, True)
+    assert (outputs / job.id).is_dir()
+    container.jobs._running.discard(job.id)
+    assert local.delete(f"/api/jobs/{job.id}").status_code == 200
+    assert not (outputs / job.id).exists()
+    # It was still in the queue. Its turn comes to nothing, and brings nothing back.
+    asyncio.run(container.jobs.run(job.id))
+    assert local.get("/api/jobs").json()["jobs"] == []
+    assert not (outputs / job.id).exists()
+
+
+def test_a_new_model_changes_the_triangles_of_the_job(local, container, finished_job, monkeypatch):
+    finished_job()
+    job = container.repository.create_job("a.jpg", options=JobOptions())
+    container.repository.update_status(job.id, JobStatus.READY)
+    artifacts = container.repository.get_job_dir(job.id) / "artifacts"
+    artifacts.mkdir()
+    (artifacts / "scene.ply").write_bytes(b"ply")
+    container.repository.refresh_files(job.id)
+
+    async def made(*_):
+        pass
+
+    monkeypatch.setattr("app.services.jobs.export_model", made)
+    assert local.post(f"/api/jobs/{job.id}/model", json={"detail": "light"}).status_code == 200
+    for client in (local, restarted(container)):
+        assert client.get(f"/api/result/{job.id}").json()["options"]["detail"] == "light"

@@ -1,13 +1,185 @@
-@import '@fontsource/be-vietnam-pro/400.css';
-@import '@fontsource/be-vietnam-pro/500.css';
-@import '@fontsource/be-vietnam-pro/600.css';
+@import '@fontsource-variable/archivo/wdth.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Jade is for actions and for "ready". Coral means "happening now" and nothing else. */
+:root {
+  color-scheme: light;
+  --desk: #dde7e4;
+  --panel: #f6f9f8;
+  --raise: #ffffff;
+  --well: #e6eeeb;
+  --wall: #d3e1dd;
+  --stage: #e6efec;
+  --lit: #ffffff;
+  --ink: #10211e;
+  --ink-2: #3e524e;
+  --ink-3: #50645f;
+  --line: #c5d3cf;
+  --strong: #6f8580;
+  --tint: #dfeae6;
+  --tint-2: #cfe0da;
+  --key: #0b6b5d;
+  --key-hi: #0d7e6e;
+  --on-key: #ffffff;
+  --now: #f0603a;
+  --now-edge: #c2411c;
+  --live: #a83a16;
+  --warn: #7a4b00;
+  --good: #0b6b5d;
+  --bad: #b0183c;
+  --bad-tint: #f6dfe4;
+  --bad-hover: #f0cfd7;
+  --dark: #173a34;
+  --dark-hi: #235048;
+  --on-dark: #ffffff;
+  --tick: #57706a;
+  --rim: #93a8a2;
+  --shade: rgb(12 36 31 / 0.28);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --desk: #12231f;
+  --panel: #1b302c;
+  --raise: #2b453f;
+  --well: #142722;
+  --wall: #203934;
+  --stage: #2c4a44;
+  --lit: #42655d;
+  --ink: #eef5f3;
+  --ink-2: #c2d3ce;
+  --ink-3: #a3b8b2;
+  --line: #304a44;
+  --strong: #7f9a93;
+  --tint: #2b453f;
+  --tint-2: #36544d;
+  --key: #4fc9b0;
+  --key-hi: #6fdac4;
+  --on-key: #06211c;
+  --now: #ff8a66;
+  --now-edge: #ff8a66;
+  --live: #ffab90;
+  --warn: #f0c48a;
+  --good: #7fdcc7;
+  --bad: #ff9fb2;
+  --bad-tint: #4a2b34;
+  --bad-hover: #58343e;
+  --dark: #e6f1ee;
+  --dark-hi: #ffffff;
+  --on-dark: #10211e;
+  --tick: #b5cac4;
+  --rim: #7d9891;
+  --shade: rgb(0 0 0 / 0.45);
+}
+
+/* Sizes that several regions share. Bars hold words, so they grow with the size of the text. */
+:root {
+  --bar: 3.25rem;
+  --foot: 2rem;
+  --rail: 4.75rem;
+  --tabs: 0px;
+  --strip: 0px;
+  /* What the bars at the bottom cover, for what sticks above them. */
+  --bottom: calc(var(--tabs) + var(--strip));
+  --tool: 3.5rem;
+  /* The cell of the main action: with a dock beside it, and where the column above it needs the height. */
+  --action: 108px;
+  --action-low: 72px;
+  --side: 380px;
+  --base: 232px;
+  --pad: 20px;
+  --text: 0.875rem;
+  --text-line: 1.25rem;
+  --display: 2.125rem;
+  --display-line: 2.5rem;
+}
+
+@media (max-width: 1279px) {
+  :root {
+    --side: 340px;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --tabs: calc(60px + env(safe-area-inset-bottom));
+    --pad: 16px;
+    --text: 0.9375rem;
+    --text-line: 1.375rem;
+    --display: 1.625rem;
+    --display-line: 2rem;
+  }
+}
+
+@media (min-width: 1680px) {
+  :root {
+    --side: 440px;
+    --base: 280px;
+    --pad: 24px;
+  }
+}
+
+/* The strip with the running build. */
+:root:has(.live-strip) {
+  --strip: calc(3.5rem + 1px);
+}
+
+/* In a low window, as on a phone on its side, the bars do not stay, so they cover nothing. The limit is
+   500 px, but in lines of text, because with larger text the bars are higher. */
+@media (max-height: 31.2em) {
+  :root,
+  :root:has(.live-strip) {
+    --bottom: 0px;
+  }
+}
+
+/* A laptop browser: shorter docks, so that the stage keeps its share. */
+@media (min-width: 1024px) and (max-height: 839px) {
+  :root {
+    --base: 216px;
+  }
+}
+
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--strong) transparent;
+  }
+
+  /* What has the focus never hides behind the bars, or behind the main action above them. */
+  @media (max-width: 1023px) and (min-height: 31.25em) {
+    html {
+      scroll-padding: calc(var(--bar) + 8px) 0 calc(var(--bottom) + 8px);
+    }
+
+    html:has(.dock-cell, .builder-action) {
+      scroll-padding-bottom: calc(var(--bottom) + 5.25rem);
+    }
+
+    html:has(.dock-cell [role='alert']) {
+      scroll-padding-bottom: calc(var(--bottom) + 11rem);
+    }
+  }
+
+  /* Safari on a phone enlarges the page when a field with smaller text gets the focus. */
+  @media (max-width: 1023px) {
+    input,
+    select,
+    textarea {
+      font-size: max(1rem, 16px);
+    }
+  }
+
+  /* The page behind a dialog stays where it is. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
   body {
-    @apply bg-mist font-sans text-ink antialiased;
+    @apply bg-desk font-sans text-base font-normal text-ink antialiased;
+    font-variant-numeric: tabular-nums;
   }
 
   h1,
@@ -21,20 +193,267 @@
   }
 
   :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-jade;
+    @apply outline outline-2 outline-offset-2 outline-ink;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-ink-3 opacity-100;
+  }
+
+  input[type='search']::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+@layer components {
+  /* Docked regions, divided by lines of 1 px that every region draws around itself. */
+  .work {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--rows, none);
+    align-content: start;
+    gap: 1px;
+    min-width: 0;
+    background: var(--panel);
+  }
+
+  .work > *,
+  .column > * {
+    min-width: 0;
+    min-height: 0;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  @media (max-width: 1023px) {
+    .work > .column {
+      display: contents;
+    }
+  }
+
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .work {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .work > :not(.half),
+    .column > :not(.half) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .work {
+      min-height: 0;
+      grid-template: var(--work);
+      align-content: stretch;
+    }
+
+    .work > * {
+      grid-area: var(--area, auto);
+    }
+
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      overflow-y: auto;
+    }
+
+    /* Its panels grow, but never get smaller than what they hold. */
+    .column > * {
+      min-height: auto;
+    }
+
+    .shell-main:has(> .work) {
+      overflow: hidden;
+    }
+  }
+
+  /* A page without docked regions is padded, and scrolls as a whole. */
+  .shell-main:not(:has(> .work)) {
+    padding: 24px var(--pad);
+  }
+
+  /*
+   * Inked in: what is chosen. The colours in it are those of the other theme, so that names,
+   * signs and links on it stay readable without classes of their own.
+   */
+  .inked {
+    background: var(--dark);
+    color: var(--ink);
+    --ink: #ffffff;
+    --ink-2: #c2d3ce;
+    --ink-3: #a3b8b2;
+    --strong: #7f9a93;
+    --tint: #235048;
+    --key: #4fc9b0;
+    --now: #ff8a66;
+    --live: #ffab90;
+    --warn: #f0c48a;
+    --good: #7fdcc7;
+    --bad: #ff9fb2;
+  }
+
+  [data-theme='dark'] .inked {
+    --ink: #10211e;
+    --ink-2: #3e524e;
+    --ink-3: #50645f;
+    --strong: #6f8580;
+    --tint: #cfe0da;
+    --key: #0b6b5d;
+    --now: #c2411c;
+    --live: #a83a16;
+    --warn: #7a4b00;
+    --good: #0b6b5d;
+    --bad: #b0183c;
+  }
+
+  /* The strong surface of the dark theme is nearly white, which is too much for a field of this size. */
+  [data-theme='dark'] :is(.dock-cell, .dock-slab, .builder-action) {
+    --dark: var(--tint-2);
+    --dark-hi: var(--lit);
+    --on-dark: var(--ink);
+  }
+
+  /* A tiny turntable. Long and short marks make the turning visible. */
+  .turning {
+    animation: turn 6s linear infinite;
+    transform-origin: 12px 12px;
+  }
+
+  .dialog {
+    @apply corner-xl flex-col overflow-hidden bg-panel text-ink shadow-dialog;
+    /* Stronger than the space that a parent puts between its children, or inside them. */
+    margin: auto !important;
+    padding: 0 !important;
+    width: min(var(--dialog, 480px), calc(100vw - 32px));
+    max-width: none;
+    max-height: min(720px, calc(100dvh - 48px));
+  }
+
+  .dialog[open] {
+    display: flex;
+    animation: rise 0.18s ease-out;
+  }
+
+  .dialog::backdrop {
+    background: rgb(8 24 20 / 0.5);
+    animation: appear 0.18s ease-out;
+  }
+
+  /* A shadow says nothing on a dark page, so there a dialog is brighter than the panels, and what is in it too. */
+  [data-theme='dark'] .dialog {
+    --panel: #2b453f;
+    --line: #42605a;
+    --tint: #36544d;
+    --tint-2: #42655d;
+    --key: #6fdac4;
+    --key-hi: #8ce6d4;
+  }
+
+  [data-theme='dark'] .dialog::backdrop {
+    background: rgb(4 14 12 / 0.68);
+  }
+
+  @media (max-width: 639px) {
+    .dialog {
+      width: 100%;
+      max-height: min(88dvh, 720px);
+      margin: auto 0 0 !important;
+      border-radius: 0 24px 0 0;
+      padding-bottom: env(safe-area-inset-bottom) !important;
+    }
+
+    .dialog[open] {
+      animation-name: slide-up;
+    }
+  }
+
+  /* A low window, or a page at 400% zoom: all of it scrolls, with the title and the buttons. */
+  @media (max-height: 479px) {
+    .dialog {
+      max-height: calc(100dvh - 16px);
+      overflow-y: auto;
+    }
+
+    .dialog > * {
+      flex: none !important;
+    }
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
-  ::after {
+  ::after,
+  ::backdrop {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 
-  /* A frozen spinner looks broken, so slow it down instead. */
-  .animate-spin {
-    animation-duration: 4s !important;
+  .turning {
+    animation: none;
+  }
+}
+
+/* Without surfaces only lines can say what a field is, and only the colours of the system what is chosen. */
+@media (forced-colors: active) {
+  input,
+  select,
+  textarea,
+  button,
+  .dialog {
+    border: 1px solid;
+  }
+
+  input[type='checkbox'] {
+    appearance: auto;
+  }
+
+  input[type='checkbox'] + svg {
+    display: none;
+  }
+
+  :root :is(.inked, input[type='radio']:checked + span, nav [aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    --ink: HighlightText;
+    --ink-2: HighlightText;
+    --ink-3: HighlightText;
+    --key: HighlightText;
+    --good: HighlightText;
+    --live: HighlightText;
+    --now: HighlightText;
+    --warn: HighlightText;
+    --bad: HighlightText;
+    --tint: Highlight;
   }
 }

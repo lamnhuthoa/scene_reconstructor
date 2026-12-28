@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { checkHealth, setAccessKey } from '../services/api'
-import { checkLocal, LocalCheck, setLocalPort } from '../services/backend'
+import { ApiError, checkHealth, setAccessKey } from '../services/api'
+import { canUseOwnComputer, checkLocal, getLocalPort, LocalCheck, setLocalPort } from '../services/backend'
 import { HealthResponse } from '../types'
 
 export type BackendState =
@@ -47,16 +47,21 @@ const POLL_MS: Record<BackendState, number> = {
 export function BackendProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BackendState>('checking')
   const [health, setHealth] = useState<HealthResponse | null>(null)
+  // The published website answers for itself, and no port was chosen. Asking it again changes nothing.
+  const [onlyWebsite, setOnlyWebsite] = useState(false)
 
   const refresh = useCallback(async () => {
     let next: BackendState = 'offline'
     let data: HealthResponse | null = null
+    let website = false
     try {
       data = await checkHealth()
       next = describeHealth(data)
-    } catch {
+    } catch (cause) {
       // Unreachable, or something else answered: offline either way.
+      website = cause instanceof ApiError && cause.page && canUseOwnComputer() && getLocalPort() === null
     }
+    setOnlyWebsite(website)
     setHealth(data)
     setState(next)
     return next
@@ -98,11 +103,16 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   useEffect(() => {
-    const timer = setInterval(() => {
+    const look = () => {
       if (!document.hidden) void refresh()
-    }, POLL_MS[state])
-    return () => clearInterval(timer)
-  }, [state, refresh])
+    }
+    const timer = onlyWebsite ? undefined : setInterval(look, POLL_MS[state])
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [state, onlyWebsite, refresh])
 
   const value = useMemo(
     () => ({

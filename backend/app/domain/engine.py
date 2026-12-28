@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
+from typing import Optional, Sequence
 
 from pydantic import BaseModel
 
@@ -111,6 +111,15 @@ class Engine:
     @property
     def info(self) -> EngineInfo:
         return self.custom or INFO.get(self.id) or EngineInfo(self.id, "", "")
+
+
+def refusal(engine: str, choices: Sequence[Engine], kind: str = "engine") -> Optional[str]:
+    """Why no usable choice has this id, or ``None`` when one has."""
+    choice = next((c for c in choices if c.id == engine), None)
+    if choice is None:
+        ready = ", ".join(c.id for c in choices if c.available) or "none"
+        return f'There is no {kind} "{engine}" on this server. Ready: {ready}.'
+    return None if choice.available else f"{choice.info.name} cannot be used here. {choice.reason}"
 
 
 class JobOptions(BaseModel):

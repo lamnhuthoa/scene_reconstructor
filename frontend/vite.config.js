@@ -10,8 +10,8 @@ export default defineConfig({
                 server.middlewares.use((_req, res, next) => {
                     // `credentialless` still provides cross-origin isolation
                     // (so the Gaussian-splat viewer keeps its SharedArrayBuffer)
-                    // but lets us iframe third-party pages such as the
-                    // NVIDIA viser GUI on :8080, which doesn't ship CORP headers.
+                    // but blocks frames of other servers, except those with the
+                    // attribute `credentialless`, as ViserStage has.
                     res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
                     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
                     next();
@@ -22,6 +22,8 @@ export default defineConfig({
     test: {
         environment: 'jsdom',
         setupFiles: './src/test/setup.ts',
+        // Longer than several waits in one test, so that a wait ends with its own message.
+        testTimeout: 15_000,
     },
     assetsInclude: ['**/*.obj', '**/*.mtl', '**/*.glb', '**/*.ply', '**/*.splat'],
     server: {

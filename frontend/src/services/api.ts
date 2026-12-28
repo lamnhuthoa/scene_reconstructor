@@ -6,8 +6,10 @@ import {
   JobResponse,
   JobResult,
   LogResponse,
+  RebuildOptions,
   ViserStatus,
 } from '../types'
+import { session } from '../lib/storage'
 import { backendUrl } from './backend'
 
 const KEY_STORAGE = 'scene-reconstructor.access-key'
@@ -17,6 +19,8 @@ export class ApiError extends Error {
     message: string,
     /** HTTP status, or 0 when the server could not be reached. */
     readonly status: number,
+    /** A web page answered, so this address has no server at all. */
+    readonly page = false,
   ) {
     super(message)
   }
@@ -24,12 +28,12 @@ export class ApiError extends Error {
 
 /** The access key lives until the tab is closed and goes only to our server. */
 export function getAccessKey(): string {
-  return sessionStorage.getItem(KEY_STORAGE) ?? ''
+  return session.read(KEY_STORAGE) ?? ''
 }
 
 export function setAccessKey(key: string) {
-  if (key) sessionStorage.setItem(KEY_STORAGE, key)
-  else sessionStorage.removeItem(KEY_STORAGE)
+  if (key) session.write(KEY_STORAGE, key)
+  else session.remove(KEY_STORAGE)
 }
 
 function authHeaders(): Record<string, string> {
@@ -37,6 +41,7 @@ function authHeaders(): Record<string, string> {
   return key ? { Authorization: `Bearer ${key}` } : {}
 }
 
+const STOPPED = 'The upload was stopped.'
 const UNREACHABLE = 'The server did not answer. Check that it is running.'
 
 function errorDetail(body: unknown, fallback: string): string {
@@ -57,7 +62,7 @@ async function request<T>(path: string, fallback: string, init: RequestInit = {}
   const body = await response.json().catch(() => null)
   if (!response.ok) throw new ApiError(errorDetail(body, fallback), response.status)
   // A static host answers unknown paths with its own HTML page.
-  if (body === null) throw new ApiError(UNREACHABLE, 0)
+  if (body === null) throw new ApiError(UNREACHABLE, 0, true)
   return body as T
 }
 
@@ -90,9 +95,13 @@ export function batchFiles(files: File[], limit = MAX_REQUEST_BYTES): File[][] {
 }
 
 /** XMLHttpRequest, because fetch cannot report upload progress. */
-function sendForm<T>(path: string, form: FormData, onSent?: (bytes: number) => void): Promise<T> {
+function sendForm<T>(path: string, form: FormData, onSent?: (bytes: number) => void, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    const stopped = () => reject(new ApiError(STOPPED, 0))
+    if (signal?.aborted) return stopped()
     const xhr = new XMLHttpRequest()
+    signal?.addEventListener('abort', () => xhr.abort())
+    xhr.onabort = stopped
     xhr.open('POST', `${backendUrl()}/api${path}`)
     for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value)
     xhr.responseType = 'json'
@@ -121,6 +130,8 @@ export async function uploadImages(
   files: File[],
   options: UploadOptions,
   onProgress?: (fraction: number) => void,
+  /** Stops the upload. The promise then ends with an error. */
+  signal?: AbortSignal,
 ): Promise<JobResponse> {
   const total = files.reduce((sum, file) => sum + file.size, 0)
   const report = (bytes: number) => onProgress?.(Math.min(1, bytes / Math.max(1, total)))
@@ -129,7 +140,7 @@ export async function uploadImages(
   if (batches.length === 1) {
     const form = optionsForm(options)
     for (const file of files) form.append('files', file)
-    return sendForm('/upload', form, report)
+    return sendForm('/upload', form, report, signal)
   }
 
   const { draft_id } = await request<{ draft_id: string }>('/api/drafts', 'The upload failed.', {
@@ -139,10 +150,10 @@ export async function uploadImages(
   for (const batch of batches) {
     const form = new FormData()
     for (const file of batch) form.append('files', file)
-    await sendForm(`/drafts/${draft_id}/photos`, form, (bytes) => report(done + bytes))
+    await sendForm(`/drafts/${draft_id}/photos`, form, (bytes) => report(done + bytes), signal)
     done += batch.reduce((sum, file) => sum + file.size, 0)
   }
-  return sendForm(`/drafts/${draft_id}/submit`, optionsForm(options))
+  return sendForm(`/drafts/${draft_id}/submit`, optionsForm(options), undefined, signal)
 }
 
 /** Make the GLB of a finished scene with this many triangles. Takes a minute or two. */
@@ -150,6 +161,14 @@ export function makeModel(jobId: string, detail: Detail): Promise<unknown> {
   return request(`/api/jobs/${encodeURIComponent(jobId)}/model`, 'Could not make the GLB model.', {
     method: 'POST',
     body: JSON.stringify({ detail }),
+  })
+}
+
+/** Build the same photos again as a new job. */
+export function rebuildJob(jobId: string, options: RebuildOptions = {}): Promise<JobResponse> {
+  return request(`/api/jobs/${encodeURIComponent(jobId)}/rebuild`, 'Could not build it again.', {
+    method: 'POST',
+    body: JSON.stringify(options),
   })
 }
 
@@ -173,6 +192,11 @@ export function getDownloadUrl(jobId: string, format: ExportFormat): string {
 
 export function checkHealth(): Promise<HealthResponse> {
   return request('/health', 'The server reported a problem.', { cache: 'no-store' })
+}
+
+/** Look for engines again without a restart. Answers like the health check. */
+export function refreshEngines(): Promise<HealthResponse> {
+  return request('/api/engines/refresh', 'Could not check the engines again.', { method: 'POST' })
 }
 
 /** Absolute or server-relative file path to a URL the browser can load. */

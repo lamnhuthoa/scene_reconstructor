@@ -139,11 +139,11 @@ def test_too_many_open_drafts(local, ready):
     assert codes == [200] * 8 + [429] * 2
 
 
-def test_background_removal_needs_its_tool(local, ready, photo, container):
+def test_background_removal_needs_its_tool(local, ready, photo, offer):
     files, wanted = as_files(*[photo()] * 3), {"cutout": "true", "detail": "light"}
-    container.toolbox.segmenter = None
+    offer(segmenter=None)
     assert local.post("/api/upload", files=files, data=wanted).status_code == 400
-    container.toolbox.segmenter = object()
+    offer(segmenter=object())
     assert local.post("/api/upload", files=files, data=wanted).status_code == 200
     assert (ready[0][1].cutout, ready[0][1].detail) == (True, "light")
     assert local.post("/api/upload", files=files, data={"detail": "huge"}).status_code == 400

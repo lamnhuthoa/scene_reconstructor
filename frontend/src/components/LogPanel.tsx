@@ -1,41 +1,68 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDesktop } from '../hooks/useMedia'
 import { getLogs } from '../services/api'
 import { LogRecord } from '../types'
+import { Button, Check, CopyButton, ErrorNote, Panel } from './ui'
 
 interface LogPanelProps {
   jobId?: string
   pollInterval?: number
   maxLines?: number
   title?: string
+  /** Under 1024 px only the heading shows until it is opened. */
+  folded?: boolean
+  /**
+   * `ended`: the job is over, so its lines are read once and can be copied. `lost`: the server does
+   * not answer. The page around says so, and the lines that are here stay.
+   */
+  state?: 'live' | 'ended' | 'lost'
+  area?: string
+  half?: boolean
   className?: string
 }
 
-const LEVEL_COLORS: Record<string, string> = {
-  DEBUG: 'text-gray-400',
-  INFO: 'text-gray-200',
-  WARNING: 'text-amber-300',
-  ERROR: 'text-red-400',
-  CRITICAL: 'text-red-500',
+const LEVELS: Record<string, { word: string; look: string }> = {
+  WARNING: { word: 'Warning', look: 'text-warn' },
+  ERROR: { word: 'Error', look: 'text-bad' },
+  CRITICAL: { word: 'Error', look: 'text-bad' },
 }
 
-function formatTimestamp(epochSeconds: number): string {
-  const date = new Date(epochSeconds * 1000)
-  return date.toLocaleTimeString(undefined, { hour12: false })
+function timeOf(epochSeconds: number): string {
+  return new Date(epochSeconds * 1000).toLocaleTimeString('en-GB')
 }
 
+/** "pipeline.COLMAP" says no more than "COLMAP". */
+function sourceOf(logger: string): string {
+  return logger.split('.').pop() || logger
+}
+
+function asText(records: LogRecord[]): string {
+  return records.map(({ timestamp, logger, level, message }) => `${timeOf(timestamp)} ${sourceOf(logger)} ${level} ${message}`).join('\n')
+}
+
+/** Lines of the server log as they come, for the whole server or one job. */
 export default function LogPanel({
   jobId,
   pollInterval = 1500,
   maxLines = 300,
-  title = 'Backend logs',
+  title = 'Server log',
+  folded = false,
+  state = 'live',
+  area,
+  half,
   className = '',
 }: LogPanelProps) {
   const [records, setRecords] = useState<LogRecord[]>([])
   const [error, setError] = useState<string | null>(null)
   const [paused, setPaused] = useState(false)
-  const [autoScroll, setAutoScroll] = useState(true)
+  const [follow, setFollow] = useState(true)
+  const [open, setOpen] = useState(!folded)
+  const desktop = useDesktop()
   const cursorRef = useRef<number>(-1)
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const lines = useRef<HTMLDivElement>(null)
+  const shown = open || desktop
+  const live = state === 'live'
+  const hides = folded && !desktop
 
   useEffect(() => {
     // Reset when the job context changes.
@@ -44,11 +71,15 @@ export default function LogPanel({
   }, [jobId])
 
   useEffect(() => {
-    if (paused) return
+    if (state === 'lost' || (paused && state === 'live') || !shown) return
 
     let active = true
+    let asking = false
 
     async function fetchOnce() {
+      // Asked twice from the same place, every line would come twice.
+      if (document.hidden || asking) return
+      asking = true
       try {
         const response = await getLogs(cursorRef.current, jobId)
         if (!active) return
@@ -63,98 +94,119 @@ export default function LogPanel({
           cursorRef.current = -1
         }
         setError(null)
+        if (state === 'ended') clearInterval(interval)
       } catch (err) {
         if (!active) return
-        setError(err instanceof Error ? err.message : 'Failed to fetch logs')
+        setError(err instanceof Error ? err.message : 'Could not load the logs.')
+      } finally {
+        asking = false
       }
     }
 
-    fetchOnce()
-    const interval = setInterval(fetchOnce, pollInterval)
+    const interval = setInterval(() => void fetchOnce(), pollInterval)
+    void fetchOnce()
     return () => {
       active = false
       clearInterval(interval)
     }
-  }, [jobId, pollInterval, maxLines, paused])
+  }, [jobId, pollInterval, maxLines, paused, shown, state])
 
   useEffect(() => {
-    if (!autoScroll || !containerRef.current) return
-    containerRef.current.scrollTop = containerRef.current.scrollHeight
-  }, [records, autoScroll])
+    if (!follow || !lines.current) return
+    lines.current.scrollTop = lines.current.scrollHeight
+  }, [records, follow, shown])
 
   return (
-    <div
-      className={`flex flex-col overflow-hidden rounded-xl bg-ink ${className}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-ink-soft px-4 py-1">
-        <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${error ? 'bg-red-400' : paused ? 'bg-gray-400' : 'bg-emerald-400'}`} />
-          <h2 className="text-sm font-medium text-gray-100">{title}</h2>
-        </div>
-        <div className="flex items-center gap-3 text-xs text-gray-300">
-          <label className="flex min-h-11 cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={autoScroll}
-              onChange={(e) => setAutoScroll(e.target.checked)}
-              className="accent-gray-300"
-            />
-            Follow
-          </label>
-          <button
-            onClick={() => setPaused((p) => !p)}
-            type="button"
-            className="min-h-11 px-1 font-medium underline-offset-4 hover:underline"
-          >
-            {paused ? 'Resume' : 'Pause'}
-          </button>
-          <button
-            onClick={() => {
-              setRecords([])
-            }}
-            type="button"
-            className="min-h-11 px-1 font-medium underline-offset-4 hover:underline"
-          >
-            Clear
-          </button>
-        </div>
-      </div>
-      <div
-        ref={containerRef}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          const atBottom =
-            el.scrollHeight - el.scrollTop - el.clientHeight < 20
-          if (!atBottom && autoScroll) setAutoScroll(false)
-        }}
-        tabIndex={0}
-        role="log"
-        aria-label={title}
-        className="flex-1 overflow-y-auto px-4 py-2 font-mono text-xs leading-relaxed"
-        style={{ minHeight: 240, maxHeight: 480 }}
-      >
-        {error && (
-          <div className="text-red-400 mb-2">{error}</div>
-        )}
-        {records.length === 0 && !error ? (
-          <div className="text-gray-400">
-            {jobId
-              ? 'Waiting for the first lines from this job.'
-              : 'Nothing logged yet.'}
-          </div>
+    <Panel
+      title={title}
+      area={area}
+      half={half}
+      className={className}
+      action={
+        shown ? (
+          <>
+            {live ? (
+              <>
+                <Check checked={follow} onChange={(event) => setFollow(event.target.checked)} className="mr-2 text-meta text-ink-2">
+                  Follow
+                </Check>
+                <Button variant="word" size="sm" onClick={() => setPaused((value) => !value)}>
+                  {paused ? 'Resume' : 'Pause'}
+                </Button>
+                <Button variant="word" size="sm" edge={hides ? undefined : 'end'} onClick={() => setRecords([])}>
+                  Clear
+                </Button>
+              </>
+            ) : (
+              records.length > 0 && (
+                <CopyButton text={asText(records)} variant="word" edge={hides ? undefined : 'end'} />
+              )
+            )}
+            {hides && (
+              <Button variant="word" size="sm" edge="end" aria-expanded onClick={() => setOpen(false)}>
+                Hide
+              </Button>
+            )}
+          </>
         ) : (
-          records.map((r) => (
-            <div key={r.id} className="whitespace-pre-wrap break-words">
-              <span className="text-gray-400">{formatTimestamp(r.timestamp)}</span>
-              <span className={`ml-2 ${LEVEL_COLORS[r.level] || 'text-gray-200'}`}>
-                {r.level.padEnd(7)}
-              </span>
-              <span className="text-gray-400">{r.logger}</span>
-              <span className="ml-2 text-gray-100">{r.message}</span>
+          <Button variant="word" size="sm" edge="end" aria-expanded={false} onClick={() => setOpen(true)}>
+            Show
+          </Button>
+        )
+      }
+    >
+      {shown && (
+        <div
+          ref={lines}
+          onScroll={(event) => {
+            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
+            if (follow && scrollHeight - scrollTop - clientHeight >= 20) setFollow(false)
+          }}
+          tabIndex={0}
+          role="log"
+          // Read on demand: spoken as they come, the lines would never end.
+          aria-live="off"
+          aria-label={title}
+          className="mb-3 min-h-0 flex-[1_0_16rem] overflow-y-auto [container-type:inline-size] px-pad text-meta leading-5 focus-visible:-outline-offset-2 lg:flex-[1_1_0px]"
+        >
+          {error && state !== 'lost' && (
+            <div className="pb-2">
+              <ErrorNote>{error}</ErrorNote>
             </div>
-          ))
-        )}
-      </div>
-    </div>
+          )}
+          {records.length === 0 && (!error || state === 'lost') ? (
+            <p className="text-ink-2">
+              {!jobId
+                ? 'Nothing logged yet.'
+                : live
+                  ? 'Waiting for the first lines from this job.'
+                  : state === 'lost'
+                    ? 'The lines come when your computer answers again.'
+                    : 'The server has no lines of this job. It keeps the latest ones until it is restarted.'}
+            </p>
+          ) : (
+            records.map((record) => {
+              const level = LEVELS[record.level]
+              return (
+                <p
+                  // After a restart the server counts from zero again.
+                  key={`${record.id} ${record.timestamp}`}
+                  className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-3 [text-wrap:wrap] [@container(min-width:480px)]:grid-cols-[3.75rem_5rem_minmax(0,1fr)]"
+                >
+                  <span className="text-ink-3">{timeOf(record.timestamp)}</span>
+                  <span className="hidden truncate text-ink-3 [@container(min-width:480px)]:block" title={record.logger}>
+                    {sourceOf(record.logger)}
+                  </span>
+                  <span className={`whitespace-pre-wrap break-words ${level?.look ?? ''}`}>
+                    {level && <strong className="font-semibold">{level.word} </strong>}
+                    {record.message}
+                  </span>
+                </p>
+              )
+            })
+          )}
+        </div>
+      )}
+    </Panel>
   )
 }

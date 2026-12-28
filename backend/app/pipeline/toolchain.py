@@ -31,7 +31,8 @@ def venv_python(folder: Path) -> Path:
     return folder / ".venv" / "bin" / "python"
 
 
-def help_text(command: list[str]) -> str:
+def help_text(command: list[str]) -> Optional[str]:
+    """The options a program lists, or ``None`` when it did not answer."""
     try:
         result = subprocess.run(
             command,
@@ -43,8 +44,12 @@ def help_text(command: list[str]) -> str:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         logger.warning("Could not run %s: %s", command[0], exc)
-        return ""
-    return result.stdout + result.stderr
+        return None
+    text = result.stdout + result.stderr
+    if "--" not in text:  # an error message, for example that memory ran out
+        logger.warning("%s listed no options: %s", command[0], text.strip()[-300:])
+        return None
+    return text
 
 
 def find_brush() -> Optional[str]:
@@ -55,9 +60,8 @@ def find_brush() -> Optional[str]:
     return shutil.which("brush_app") or shutil.which("brush")
 
 
-def brush_steps_flag(brush: str) -> Optional[str]:
-    """The option that sets the training length was renamed after 0.3."""
-    text = help_text([brush, "--help"])
+def brush_steps_flag(text: str) -> Optional[str]:
+    """The option for the training length, which was renamed after 0.3."""
     for flag in ("--total-train-iters", "--total-steps"):
         if flag in text:
             return flag
@@ -106,7 +110,8 @@ def find_colmap(pipeline_dir: Path) -> Optional[str]:
     return None
 
 
-def detect_device(python: Path) -> str:
+def detect_device(python: Path, known: Optional[str] = None) -> str:
+    """``cuda:0`` or ``cpu``. ``known`` is the answer of an earlier check."""
     # Prefer probing the dedicated 3DGRUT runtime venv, because training
     # runs there. The backend's own Python env can be CPU-only while the
     # 3DGRUT venv has CUDA-enabled torch.
@@ -127,13 +132,13 @@ def detect_device(python: Path) -> str:
                 timeout=20,
             )
             if result.returncode == 0 and result.stdout:
-                line = result.stdout.strip().splitlines()[-1]
-                flag, _, gpu_name = line.partition("|")
+                flag, _, gpu_name = result.stdout.strip().rpartition("\n")[2].partition("|")
                 if flag == "1":
                     logger.info("CUDA available in 3DGRUT runtime, using GPU (%s)", gpu_name)
                     return "cuda:0"
-                logger.warning("CUDA not available in 3DGRUT runtime; training will fall back to CPU")
-                return "cpu"
+                if flag == "0":
+                    logger.warning("CUDA not available in 3DGRUT runtime; training will fall back to CPU")
+                    return "cpu"
             logger.warning(
                 "Failed to probe CUDA in 3DGRUT runtime (exit %s): %s",
                 result.returncode,
@@ -141,6 +146,10 @@ def detect_device(python: Path) -> str:
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning("CUDA probe in 3DGRUT runtime failed: %s", exc)
+        # No answer is not "no card": a training can leave too little time or
+        # memory for the probe.
+        if known:
+            return known
 
     # Fallback: probe current backend environment.
     try:

@@ -7,8 +7,11 @@ would. They show that the steps connect; they say nothing about quality.
 import asyncio
 import json
 import os
+import re
+import sqlite3
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -21,7 +24,7 @@ from app.domain.engine import JobOptions, PhotoModel
 from app.domain.errors import JobCancelledError, PipelineError
 from app.pipeline import toolchain
 from app.pipeline.builder import Builder
-from app.pipeline.cameras import extraction_command, matching_command
+from app.pipeline.cameras import explain_mapping_failure, extraction_command, matching_command
 from app.pipeline.glb import copy_glb
 from app.pipeline.mesh import finish_triposr
 from app.pipeline.photo_models import build_command
@@ -33,7 +36,7 @@ from app.pipeline.trainers import GrutTrainer, TrainingProgress, training_overri
 HERE = Path(__file__).parent
 
 FAKE_COLMAP = f'''
-import pathlib, sys
+import json, pathlib, sys
 sys.path.insert(0, {str(HERE)!r})
 args = sys.argv[1:]
 here = pathlib.Path(__file__).parent
@@ -42,6 +45,9 @@ options = dict(zip(args[1::2], args[2::2]))
 if args[-1] == "-h": print("--AlikedExtraction.max_num_features"); sys.exit()
 if (here / "break").exists() and "ALIKED_LIGHTGLUE" in args: sys.exit(1)
 if args[0] == "mapper":
+    if (here / "fail.json").exists():
+        code = json.loads((here / "fail.json").read_text()).get(options["--Mapper.init_num_trials"])
+        if code: sys.exit(code)
     folder = pathlib.Path(options["--output_path"]) / "0"
     folder.mkdir(parents=True)
     for name in ("cameras.bin", "images.bin", "points3D.bin"): (folder / name).write_bytes(b"x")
@@ -74,10 +80,10 @@ def tools(tmp_path, monkeypatch, program):
     colmap = program(folder, "colmap", FAKE_COLMAP)
     monkeypatch.setenv("BRUSH_PATH", program(folder, "brush", FAKE_BRUSH))
     monkeypatch.setattr(toolchain, "find_colmap", lambda _: colmap)
-    monkeypatch.setattr(toolchain, "detect_device", lambda _: "cpu")
+    monkeypatch.setattr(toolchain, "detect_device", lambda *_: "cpu")
     toolbox = Toolbox(ProcessRunner(), tmp_path / "ai")
     toolbox.detect()
-    toolbox.segmenter = synthetic.RedSegmenter()
+    toolbox.current = replace(toolbox.current, segmenter=synthetic.RedSegmenter())
     return toolbox
 
 
@@ -92,9 +98,7 @@ def photos(tmp_path):
 @pytest.fixture
 def quick_glb(monkeypatch):
     """Skip the GLB export, which takes seconds and has its own tests."""
-    monkeypatch.setattr(
-        "app.pipeline.builder.splat_to_glb", lambda ply, target, *_: target.write_bytes(b"glTF")
-    )
+    monkeypatch.setattr("app.pipeline.builder.export_model", synthetic.quick_glb)
 
 
 def build(tools, photos, out, **options):
@@ -107,7 +111,7 @@ def build(tools, photos, out, **options):
 
 
 def test_scene_without_cuda(tools, photos, tmp_path):
-    assert [e.available for e in tools.trainers] == [False, True]
+    assert [e.available for e in tools.current.trainers] == [False, True]
     result, steps = build(tools, photos, tmp_path / "job", cutout=True)
     artifacts = tmp_path / "job" / "artifacts"
     assert (result.camera_method, result.registered_views) == ("sift", 12)
@@ -117,6 +121,8 @@ def test_scene_without_cuda(tools, photos, tmp_path):
     assert manifest["viewer"]["cameraUp"] == [0, -1, 0]
     assert manifest["viewer"]["up"] == pytest.approx([0, -1, 0])
     assert manifest["viewer"]["sceneBounds"]["radius"] < 1  # the room is gone
+    # The first of the cameras around the ball stands at -Z.
+    assert manifest["viewer"]["front"] == pytest.approx([0, 0, -1], abs=1e-4)
     model = trimesh.load(artifacts / "model.glb", force="mesh")
     assert model.extents.max() < 1.2 and abs(model.bounds[0][1]) < 1e-5
 
@@ -133,8 +139,48 @@ def test_failed_camera_method_falls_back_to_sift(tools, quick_glb, photos, tmp_p
     assert result.camera_method == "sift"
 
 
+@pytest.mark.parametrize(
+    ("codes", "tries", "problem"),
+    [
+        ({"500": 1}, 2, None),  # the looser settings find a model
+        ({"500": 1, "1000": 1}, 2, "could not place the photos"),
+        ({"500": 3}, 1, "failed with exit code 3"),  # a crash is no matter of the photos
+    ],
+)
+def test_the_mapper_gets_a_second_try(tools, quick_glb, photos, tmp_path, codes, tries, problem):
+    """COLMAP ends with an error code when it finds no model, and writes nothing."""
+    (tmp_path / "bin" / "fail.json").write_text(json.dumps(codes))
+    if problem:
+        with pytest.raises(PipelineError, match=problem):
+            build(tools, photos, tmp_path / "job")
+    else:
+        build(tools, photos, tmp_path / "job")
+        assert (tmp_path / "job" / "artifacts" / "scene.ply").exists()
+    assert (tmp_path / "bin" / "calls.txt").read_text().count("mapper ") == tries
+
+
+@pytest.mark.parametrize(
+    ("matches", "words"),
+    [
+        ([], "8 photos, and no two of them .* more overlap"),
+        ([0, 30, 0, 21, 57], r"3 image pairs .*median 30, best 57.* no partner"),
+        (range(20, 60), "40 image pairs .* moved too little"),
+    ],
+)
+def test_photos_that_do_not_fit_together_are_explained(tmp_path, matches, words):
+    with sqlite3.connect(tmp_path / "database.db") as database:
+        database.execute("CREATE TABLE images (name TEXT)")
+        database.execute("CREATE TABLE two_view_geometries (rows INTEGER)")
+        database.executemany("INSERT INTO images VALUES (?)", [("a.jpg",)] * 8)
+        database.executemany("INSERT INTO two_view_geometries VALUES (?)", [(m,) for m in matches])
+    database.close()
+    said = explain_mapping_failure(tmp_path / "database.db")
+    assert re.search(words, said, re.DOTALL), said
+    assert "could not place the photos" in explain_mapping_failure(tmp_path)
+
+
 def test_failed_extras_do_not_lose_the_scene(tools, quick_glb, photos, tmp_path):
-    tools.segmenter = None
+    tools.current = replace(tools.current, segmenter=None)
     build(tools, photos, tmp_path / "job", cutout=True)
     assert (tmp_path / "job" / "artifacts" / "scene.ply").exists()
 
@@ -262,7 +308,7 @@ def test_one_photo_becomes_a_model(
     program(folder / ".venv" / "bin", "python", FAKE_MODEL)
     (folder / "run.py").touch()
     monkeypatch.setattr(toolchain, "find_colmap", lambda _: None)
-    monkeypatch.setattr(toolchain, "detect_device", lambda _: "cpu")
+    monkeypatch.setattr(toolchain, "detect_device", lambda *_: "cpu")
     container.toolbox.pipeline_dir = tmp_path / "ai"
     container.toolbox.detect()
     health = local.get("/health").json()

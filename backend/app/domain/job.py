@@ -50,6 +50,10 @@ class Job(BaseModel):
     original_filename: Optional[str] = None
     input_filenames: list[str] = []
     options: Optional[JobOptions] = None
+    # The first job with these photos; its own id when it is the first.
+    source_id: Optional[str] = None
+    # The job that found the cameras, when they were not found again.
+    cameras_from: Optional[str] = None
 
 
 class JobResponse(BaseModel):
@@ -68,3 +72,6 @@ class JobResult(BaseModel):
     error: Optional[str] = None
     created_at: datetime
     original_filename: Optional[str] = None
+    options: Optional[JobOptions] = None
+    source_id: Optional[str] = None
+    cameras_from: Optional[str] = None

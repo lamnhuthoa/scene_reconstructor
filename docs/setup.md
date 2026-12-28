@@ -1,6 +1,6 @@
 # Setup
 
-The app runs without any engine: the demo and the viewer work, and the upload page says what is missing. Install the engines you want, then restart the backend. It looks for them when it starts.
+The app runs without any engine: the demo and the viewer work, and the Engines page says what is missing. Install the engines you want, then choose **Check again** on the Engines page. The backend also looks for them when it starts. Restart it only after a change of `PATH` or of a setting such as `BRUSH_PATH`.
 
 ## 1. The app
 
@@ -18,7 +18,7 @@ You can skip Node.js and `npm run dev`, and use <https://scene-reconstructor.hoa
 ALLOWED_ORIGINS=http://localhost:5173,https://scene-reconstructor.hoalamnhut.workers.dev
 ```
 
-Then open **Upload** on the website and choose **Connect**. Chrome asks once whether the site may reach your local network. Photos go straight from the browser to your computer.
+Then open **Computer** on the website and choose **Connect**. The Computer page also shows these lines for you to copy. Chrome asks once whether the site may reach your local network. Photos go straight from the browser to your computer.
 
 A website in this list can upload, read and delete jobs while you have it open. It is not allowed by default, so add only sites you trust.
 
@@ -26,7 +26,7 @@ A website in this list can upload, read and delete jobs while you have it open. 
 
 Install [COLMAP](https://colmap.github.io/install.html) and make sure `colmap` runs in a terminal. On Windows, unpacking it to `C:\Program Files\COLMAP` also works.
 
-COLMAP 4 or newer, built with ONNX, adds **Difficult photos** (ALIKED and LightGlue) to the upload page.
+COLMAP 4 or newer, built with ONNX, adds **Difficult photos** (ALIKED and LightGlue) to the Create page.
 
 ## 3. A trainer
 
@@ -59,7 +59,7 @@ cd backend
 pip install -r requirements-cutout.txt
 ```
 
-The upload page then offers **Only the object**. The first use downloads a model of about 170 MB.
+The Create page then offers **Only the object**. The first use downloads a model of about 170 MB.
 
 ## 5. Models from one photo (optional)
 
@@ -91,7 +91,8 @@ Memory figures come from each project's own page.
 
 | What you see | What to do |
 | --- | --- |
-| "The server cannot train right now" | The message names the missing tool. Install it and restart the backend |
+| "Your computer cannot build now" | The message names the missing tool. Install it and choose **Check again** on the Engines page |
+| Your own engine is not offered | The Engines page says what is wrong with its `engine.toml` or what is missing. See [Add your own engine](../engines/README.md) |
 | "Nothing answered on port 8002" | Start the backend. Allow the browser to reach the local network. Safari may block this, so use another browser or the local web app |
 | 3DGRUT is not offered | Run the CUDA check above. The backend log lists the engines it found |
 | "This server only accepts its own computer" | Set `API_TOKEN`, as described in [Deployment](deployment.md) |

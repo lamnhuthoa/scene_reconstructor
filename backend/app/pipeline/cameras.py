@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import shutil
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Optional
 
 from ..domain.engine import CameraMethod
-from ..domain.errors import JobCancelledError, PipelineError
+from ..domain.errors import JobCancelledError, PipelineError, ProgramFailedError
 from .process import ProcessRunner
 
 logger = logging.getLogger(__name__)
@@ -133,10 +135,11 @@ class ColmapSolver:
             await self._map(dataset, "COLMAP mapping (desperate)", DESPERATE)
             model = find_sparse_model(sparse)
         if model is None:
-            raise PipelineError(explain_mapping_failure(dataset, dataset / "database.db"))
+            raise PipelineError(explain_mapping_failure(dataset / "database.db"))
         return model
 
     async def _map(self, dataset: Path, label: str, options: dict[str, str]) -> None:
+        """Run the mapper once. It may end without a model."""
         command = [
             self._colmap, "mapper",
             "--database_path", str(dataset / "database.db"),
@@ -145,7 +148,12 @@ class ColmapSolver:
         ]
         for name, value in options.items():
             command += [f"--Mapper.{name}", value]
-        await self._runner.run(command, label)
+        try:
+            await self._runner.run(command, label)
+        except ProgramFailedError as exc:
+            if exc.code != 1:  # 1 says that it found no model, others that it crashed
+                raise
+            logger.warning("%s", exc)
 
 
 # Phone captures with decent overlap. The low init_min_tri_angle (default 16)
@@ -242,119 +250,49 @@ def find_sparse_model(sparse_dir: Path) -> Optional[Path]:
     return candidates[0] if candidates else None
 
 
-def explain_mapping_failure(dataset_dir: Path, db_path: Path) -> str:
-    """Produce a human-useful error message with real numbers from the DB.
+def explain_mapping_failure(database: Path) -> str:
+    """Say what was wrong with the photos, with the numbers from COLMAP's database.
 
-    We read the COLMAP SQLite database to report how many images were
-    registered in the feature extractor, how many image pairs actually
-    have verified matches, and the min/median/max matches per matched
-    pair. This makes it obvious whether the failure was "no overlap at
-    all" (very few matched pairs) vs. "matches exist but narrow
-    baseline" (many matched pairs but mapping still fails -- the
-    specific failure we hit in the incremental_pipeline logs).
+    No pairs that match means no overlap. Many pairs without a model mean that
+    the camera hardly moved between the photos.
     """
-    import sqlite3
-
-    num_images = 0
     try:
-        num_images = len(list((dataset_dir / "input").iterdir()))
-    except OSError:
-        pass
-
-    stats_line = ""
-    suggestion = ""
-    try:
-        with sqlite3.connect(str(db_path)) as conn:
-            cur = conn.cursor()
-            cur.execute("SELECT COUNT(*) FROM images")
-            db_images = cur.fetchone()[0]
-            # ``two_view_geometries`` rows only exist for pairs that
-            # survived geometric verification -- i.e. pairs COLMAP
-            # actually considers matched.
-            cur.execute(
-                "SELECT rows FROM two_view_geometries WHERE rows > 0"
+        with closing(sqlite3.connect(database)) as connection:
+            photos = connection.execute("SELECT COUNT(*) FROM images").fetchone()[0]
+            # Only pairs whose matches agree with each other have rows here.
+            matches = sorted(
+                rows for (rows,) in connection.execute(
+                    "SELECT rows FROM two_view_geometries WHERE rows > 0"
+                )
             )
-            pair_match_counts = [row[0] for row in cur.fetchall()]
-    except sqlite3.DatabaseError as exc:
-        logger.warning("Could not read COLMAP database stats: %s", exc)
-        db_images = num_images
-        pair_match_counts = []
+    except sqlite3.Error as exc:
+        logger.warning("Could not read the COLMAP database: %s", exc)
+        return "COLMAP could not place the photos. The job log says more."
 
-    num_matched_pairs = len(pair_match_counts)
-    if pair_match_counts:
-        pair_match_counts.sort()
-        max_matches = pair_match_counts[-1]
-        median_matches = pair_match_counts[len(pair_match_counts) // 2]
-        stats_line = (
-            f"COLMAP registered {db_images} images and found "
-            f"{num_matched_pairs} verified image pairs "
-            f"(median {median_matches}, max {max_matches} matches per pair)."
+    if not matches:
+        found = f"It read {photos} photos, and no two of them show enough of the same things."
+        advice = (
+            "Take more photos with more overlap: 20 to 60, and each one shares more than half "
+            "with the last."
         )
     else:
-        stats_line = (
-            f"COLMAP registered {db_images} images but NO image pairs "
-            "survived geometric verification."
+        count = f"{len(matches)} image {'pair' if len(matches) == 1 else 'pairs'}"
+        found = (
+            f"It read {photos} photos and found {count} that show the same things "
+            f"(median {matches[len(matches) // 2]}, best {matches[-1]} matches)."
         )
-
-    # Pick an explanation based on what the DB tells us.
-    if num_matched_pairs == 0:
-        suggestion = (
-            "  - No pair of your images shared enough features to match.\n"
-            "    This means there is effectively no visual overlap "
-            "between them.\n"
-            "  - Capture a denser orbit: adjacent views should share "
-            "~70% of\n"
-            "    the frame. 30-100 overlapping images is a reasonable "
-            "target."
-        )
-    elif num_matched_pairs < 5:
-        suggestion = (
-            f"  - Only {num_matched_pairs} pairs matched -- most of "
-            "your images\n"
-            "    don't see the same content as anything else in the "
-            "batch.\n"
-            "  - Shoot a continuous sweep instead of taking isolated "
-            "snapshots."
-        )
-    else:
-        # Matches exist but mapper still failed -- this is the
-        # narrow-baseline / low-parallax case, exactly what the log
-        # shows with repeated \"bad initial pair\" on the same few
-        # image pairs.
-        suggestion = (
-            f"  - {num_matched_pairs} pairs matched and COLMAP did find "
-            "candidate\n"
-            "    initial pairs, but the triangulated 3D points were "
-            "rejected as\n"
-            "    unstable. This is the classic **insufficient parallax** "
-            "pattern:\n"
-            "    the cameras moved too little between shots relative to "
-            "the scene\n"
-            "    depth. Triangulation rays are nearly parallel, so 3D "
-            "points\n"
-            "    can't be recovered reliably.\n"
-            "  - Fix: don't just rotate in place -- walk AROUND the "
-            "subject in a\n"
-            "    wide arc (at least 10-20 cm between consecutive "
-            "phone positions\n"
-            "    for a tabletop object; much more for a room). Avoid "
-            "pure pans.\n"
-            "  - Also avoid zooming in/out between shots -- that "
-            "changes focal\n"
-            "    length without adding baseline."
-        )
-
+        if len(matches) < photos - 1:  # too few to link all of them
+            advice = (
+                "Most photos have no partner. Walk around the subject and take one photo after "
+                "the other, instead of single ones from far apart."
+            )
+        else:
+            advice = (
+                "The camera probably moved too little between them to see depth. Walk around the "
+                "subject, 10 to 20 cm from one photo to the next and more in a room. Do not turn "
+                "on the spot, and do not zoom."
+            )
     return (
-        "COLMAP could not produce a sparse reconstruction from the "
-        "uploaded views.\n"
-        f"{stats_line}\n"
-        "\n"
-        f"You uploaded {num_images} images. Likely cause(s):\n"
-        f"{suggestion}\n"
-        "\n"
-        "Common additional factors: motion blur, aggressive JPEG "
-        "compression,\n"
-        "textureless surfaces (walls, mirrors, glass), moving "
-        "subjects, or\n"
-        "changing lighting / auto-exposure between frames."
+        f"COLMAP could not place the photos. {found}\n\n{advice}\n\n"
+        "Blur, bare walls, glass, mirrors, changing light and things that move also make it harder."
     )

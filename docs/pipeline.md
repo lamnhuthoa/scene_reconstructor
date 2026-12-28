@@ -11,11 +11,13 @@
 | Render (3DGRUT only) | 3DGRUT | Pictures from the camera positions |
 | Export | scikit-image, xatlas | `model.glb` |
 
-**Cameras.** COLMAP runs with relaxed settings for phone photos, and once more with looser ones if that fails. The optional methods fall back to the original one if they fail.
+**Cameras.** COLMAP runs with relaxed settings for phone photos, and once more with looser ones if that fails. The optional methods fall back to the original one if they fail. When the same photos are built again with the same method, the cameras of the earlier build are used, so different engines train on the same data. If the learned method failed the first time, a rebuild uses the cameras that SIFT found, unless you ask for the learned method again. This also holds for builds that were queued before the first one had its cameras.
 
 **Background removal.** The scene is trained with its background, because COLMAP needs that texture. Then each splat is projected into up to 48 photos, and stays only if it lies on the object in at least 75% of the photos that show it. If fewer than three photos have a clear object, the scene is left as it is.
 
 **GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. Splats only make a shell, so a place that no camera looked through, with surface on most sides, also counts as solid. This needs at least 8 photos. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from up to 40 of the photos: the sharpest and most direct ones count most. Places that no photo shows get the colour of the splats. Only the area that the cameras look at together is used, because the far background is too vague for a mesh. The sideways axes of the cameras tell which way is up, and the model is set down on y = 0 along the axes. It works too when some photos were stored sideways. On four CPU cores, the Buddha head below took three and a half minutes with 50,000 triangles.
+
+**First view.** `viewer.front` in `scene_manifest.json` is the direction from the scene to the place of the first photo, at right angles to `viewer.up`. That side of the GLB faces +Z. The entry is missing in older scenes, and when the first photo was taken from straight above.
 
 ## One photo to a model
 

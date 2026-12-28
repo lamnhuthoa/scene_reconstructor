@@ -1,0 +1,47 @@
+/* The contact sheet: whole rows only, also while it scrolls. */
+.photo-sheet {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  /* On a tablet the rows share what is left of the window. */
+  grid-auto-rows: minmax(auto, 1fr);
+  align-items: stretch;
+  height: 100%;
+}
+
+.photo-sheet > li {
+  position: relative;
+  min-width: 0;
+}
+
+/* The least height of a row, by its width. An aspect ratio would make the higher rows wider too. */
+.photo-sheet > li::before {
+  display: block;
+  padding-top: calc(100% / (var(--shape)));
+  content: '';
+}
+
+@media (min-width: 1024px) {
+  .photo-room {
+    container-type: size;
+  }
+
+  .photo-sheet {
+    --gap: 12px;
+    gap: var(--gap);
+    grid-auto-rows: calc((100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows));
+    padding: 0 calc(var(--pad) - var(--scrollbar, 0px)) 0 var(--pad);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: thin;
+  }
+
+  .photo-sheet > li {
+    scroll-snap-align: start;
+  }
+
+  .photo-sheet > li::before {
+    content: none;
+  }
+}

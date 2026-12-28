@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -120,7 +121,7 @@ class BrushTrainer:
     async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None:
         export_dir = model_dir / "scene"
         export_dir.mkdir(parents=True, exist_ok=True)
-        staged = stage_dataset(dataset, dataset.parent / "brush_dataset")
+        staged = await asyncio.to_thread(stage_dataset, dataset, dataset.parent / "brush_dataset")
         await self._runner.run(
             [
                 self._program, str(staged),

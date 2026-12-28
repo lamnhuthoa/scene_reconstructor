@@ -1,20 +1,14 @@
 import { FormEvent, useState } from 'react'
 import { BackendState, useBackend } from '../hooks/useBackend'
-import { canUseOwnComputer } from '../services/backend'
-import { AlertIcon, KeyIcon, UnpluggedIcon } from './icons'
-import { SETUP_URL } from './Layout'
+import { SETUP_URL } from '../lib/links'
+import { getLocalPort } from '../services/backend'
+import NoticeFrame from './create/NoticeFrame'
+import { AlertIcon, KeyIcon } from './icons'
 import OwnComputer from './OwnComputer'
-import { Button, buttonClass, ButtonLink, Loading, Message } from './ui'
+import { Button, ButtonLink, Field, Input } from './ui'
 
-function DemoLink() {
-  return (
-    <ButtonLink to="/demo" variant="primary">
-      Explore the demo scene
-    </ButtonLink>
-  )
-}
-
-function KeyForm() {
+/** Asks for the access key of a private server. */
+export function KeyForm({ className = '' }: { className?: string }) {
   const { unlock } = useBackend()
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,98 +26,97 @@ function KeyForm() {
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto flex w-full max-w-sm flex-col gap-3">
-      <label htmlFor="access-key" className="text-sm font-medium">
-        Access key
-      </label>
-      <input
-        id="access-key"
-        type="password"
-        autoComplete="off"
-        value={key}
-        onChange={(event) => {
-          setKey(event.target.value)
-          setRejected(false)
-        }}
-        aria-invalid={rejected}
-        aria-describedby={rejected ? 'access-key-error' : undefined}
-        className="min-h-11 w-full rounded-lg border border-line px-3 text-center"
-      />
-      {rejected && (
-        <p id="access-key-error" role="alert" className="text-sm text-red-700">
-          The server did not accept this key.
-        </p>
-      )}
-      <Button type="submit" variant="primary" disabled={busy || !key.trim()}>
+    <form onSubmit={submit} className={`flex flex-col gap-3 text-left ${className}`}>
+      <Field label="Access key" error={rejected && 'The server did not accept this key.'}>
+        {(props) => (
+          <Input
+            type="password"
+            autoComplete="off"
+            value={key}
+            onChange={(event) => {
+              setKey(event.target.value)
+              setRejected(false)
+            }}
+            {...props}
+            className="!h-11"
+          />
+        )}
+      </Field>
+      <Button type="submit" variant="dark" size="lg" busy={busy} disabled={!key.trim()}>
         {busy ? 'Checking' : 'Unlock'}
       </Button>
     </form>
   )
 }
 
-/** Says why the server cannot be used right now, and what to do instead. */
-export default function ServerNotice({ state }: { state: Exclude<BackendState, 'ready'> }) {
-  const { health, refresh } = useBackend()
+/** Says why the computer cannot be used right now, and what to do instead. Fills the region around it. */
+export default function ServerNotice({
+  state,
+  demo = true,
+}: {
+  state: Exclude<BackendState, 'ready'>
+  /** Leave the way to the demo out when the page has one of its own. */
+  demo?: boolean
+}) {
+  const { health, disconnectLocal } = useBackend()
+  const explore = demo && <ButtonLink to="/demo">Explore the demo scene</ButtonLink>
+  // A computer that does not let this browser in can be left again.
+  const leave = getLocalPort() !== null && <Button onClick={disconnectLocal}>Disconnect</Button>
 
-  if (state === 'checking') return <Loading label="Looking for the reconstruction server" />
+  switch (state) {
+    case 'checking':
+      return <NoticeFrame status title="Looking for your computer" text="This takes a moment." />
 
-  if (state === 'locked') {
-    return (
-      <Message icon={KeyIcon} title="This server is private" actions={<KeyForm />}>
-        <p>Enter its access key to upload photos and see its scenes. The demo needs no key.</p>
-      </Message>
-    )
+    case 'starting':
+      return (
+        <NoticeFrame
+          status
+          title="Your computer is starting"
+          text="It looks for its graphics card and engines. This page changes by itself."
+        />
+      )
+
+    case 'locked':
+      return (
+        <NoticeFrame
+          icon={KeyIcon}
+          title="This server is private"
+          text="Enter its access key to upload photos and see its scenes. The demo needs no key."
+        >
+          <KeyForm />
+          {leave}
+          {explore}
+        </NoticeFrame>
+      )
+
+    case 'local_only':
+      return (
+        <NoticeFrame
+          icon={KeyIcon}
+          title="This server only accepts its own computer"
+          text="To use it from here, its owner has to set an access key on the server."
+        >
+          {leave}
+          {explore}
+        </NoticeFrame>
+      )
+
+    case 'cannot_train':
+      return (
+        <NoticeFrame
+          icon={AlertIcon}
+          title="Your computer cannot build now"
+          text={health?.runtime_error ?? 'The setup guide says what it needs.'}
+        >
+          <ButtonLink href={SETUP_URL} target="_blank" rel="noreferrer" variant="dark" size="lg">
+            Read the setup guide
+          </ButtonLink>
+          <ButtonLink to="/engines">See what each engine needs</ButtonLink>
+          {explore}
+        </NoticeFrame>
+      )
+
+    case 'offline':
+      return <OwnComputer demo={demo} />
   }
-
-  if (state === 'local_only') {
-    return (
-      <Message icon={KeyIcon} title="This server only accepts its own computer" actions={<DemoLink />}>
-        <p>To use it from here, its owner has to set an access key on the server.</p>
-      </Message>
-    )
-  }
-
-  if (state === 'starting') return <Loading label="The server is starting. This page will update by itself." />
-
-  if (state === 'cannot_train') {
-    return (
-      <Message
-        icon={AlertIcon}
-        title="The server cannot train right now"
-        actions={
-          <>
-            <DemoLink />
-            <a href={SETUP_URL} className={buttonClass()}>
-              Read the setup guide
-            </a>
-          </>
-        }
-      >
-        <p>{health?.runtime_error}</p>
-      </Message>
-    )
-  }
-
-  if (canUseOwnComputer()) return <OwnComputer />
-
-  return (
-    <Message
-      icon={UnpluggedIcon}
-      title="No reconstruction server is connected"
-      actions={
-        <>
-          <DemoLink />
-          <Button onClick={() => void refresh()}>Check again</Button>
-        </>
-      }
-    >
-      <p>
-        Start the backend to build from your own photos. The{' '}
-        <a href={SETUP_URL} className="font-medium text-jade underline underline-offset-4">
-          setup guide
-        </a>{' '}
-        explains how. The demo works without it.
-      </p>
-    </Message>
-  )
 }

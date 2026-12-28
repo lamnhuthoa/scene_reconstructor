@@ -1,22 +1,43 @@
 import asyncio
 import logging
+import signal
+import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import errors, files, health, jobs, logs, uploads, viser
+from .api import engines, errors, files, health, jobs, logs, uploads, viser
 from .container import Container
 from .core.config import Settings
 from .core.logs import install as install_log_buffer
 from .pipeline.photo_guard import GuardUnavailableError
+from .pipeline.process import ProcessRunner
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 install_log_buffer()
 logger = logging.getLogger(__name__)
+
+
+def _close_on_signal(runner: ProcessRunner) -> None:
+    """End the running programs as soon as the server is told to stop.
+
+    It waits for open requests first, and one that makes a GLB takes minutes.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return  # signals only arrive there
+    for number in (signal.SIGINT, signal.SIGTERM):
+        before = signal.getsignal(number)
+
+        def close(*args, before=before) -> None:
+            threading.Thread(target=runner.close).start()
+            if callable(before):
+                before(*args)
+
+        signal.signal(number, close)
 
 
 @asynccontextmanager
@@ -30,11 +51,13 @@ async def lifespan(app: FastAPI):
             "or manage jobs."
         )
 
+    _close_on_signal(container.toolbox.runner)
+
     async def detect() -> None:
         # The first start may clone large repositories, so answer meanwhile.
         await asyncio.to_thread(container.toolbox.detect, settings.auto_clone_pipeline)
-        if container.toolbox.problem:
-            logger.warning("Nothing can be trained yet: %s", container.toolbox.problem)
+        if problem := container.toolbox.current.problem:
+            logger.warning("Nothing can be trained yet: %s", problem)
 
     async def prepare_guard() -> None:
         if container.guard is None:
@@ -70,7 +93,7 @@ def create_app(container: Optional[Container] = None) -> FastAPI:
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
-    for module in (health, uploads, jobs, files, logs, viser):
+    for module in (health, engines, uploads, jobs, files, logs, viser):
         app.include_router(module.router)
     errors.install(app)
     return app

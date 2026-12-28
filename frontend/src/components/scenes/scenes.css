@@ -1,0 +1,87 @@
+/* The library: whole rows only, also while it scrolls. */
+.library {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+}
+
+.library > li {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Every caption has the height of two lines of facts, so that the pictures of a row end on one line. */
+@media (min-width: 640px) {
+  .library > li > a:not([data-versions]) > span:last-child {
+    min-height: 74px;
+  }
+}
+
+/* On a phone the picture is as high as the words beside it. */
+@media (max-width: 639px) {
+  .library > li > a:not([data-versions]) {
+    align-items: stretch;
+  }
+
+  .library > li > a:not([data-versions]) > span:first-child {
+    min-height: 78px;
+    aspect-ratio: auto;
+  }
+
+  .library > li > a:not([data-versions]) > span:last-child {
+    align-self: center;
+  }
+}
+
+/* From the viewer, without a background. */
+.library .has-view > span:first-child {
+  background: radial-gradient(70% 42% at 50% 78%, var(--lit) 0, transparent 100%), linear-gradient(var(--wall), var(--stage) 58%);
+}
+
+.library .has-view img {
+  object-fit: contain;
+  padding: 5%;
+}
+
+@media (min-width: 640px) {
+  .library:not(.is-filling) > li > a:not([data-versions]) > span:first-child {
+    flex: none;
+    aspect-ratio: 16 / 10;
+  }
+}
+
+@media (min-width: 1024px) {
+  .library {
+    padding: 0 var(--pad);
+  }
+
+  .library-room {
+    container-type: size;
+  }
+
+  .library.is-filling {
+    /* Room for the focus outline, which the edge of a scroll area cuts off. */
+    --edge: 4px;
+    height: calc(100% + 2 * var(--edge));
+    margin: calc(-1 * var(--edge)) 0;
+    grid-auto-rows: calc((100cqh - (var(--rows) - 1) * 12px) / var(--rows));
+    padding: var(--edge) calc(var(--pad) - var(--scrollbar, 0px)) var(--edge) var(--pad);
+    scroll-padding: var(--edge) 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: thin;
+  }
+
+  .library.is-filling > li {
+    scroll-snap-align: start;
+  }
+}
+
+/*
+ * The inspector. The stage gives way first in a low window, then the facts: there are as many rows
+ * as fit. Both lists of buttons at its foot always show in full.
+ */
+.scene-stage {
+  height: min(var(--side) * 0.625, max(96px, 55dvh - 245px));
+}

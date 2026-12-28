@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from conftest import TOKEN
 
@@ -11,6 +13,8 @@ OPERATOR_ROUTES = [
     ("POST", "/api/drafts/abc/submit"),
     ("GET", "/api/jobs"),
     ("POST", "/api/jobs/scene-1/model"),
+    ("POST", "/api/jobs/scene-1/rebuild"),
+    ("POST", "/api/engines/refresh"),
     ("DELETE", "/api/jobs/scene-1"),
     ("POST", "/api/cancel/scene-1"),
     ("GET", "/api/logs"),
@@ -28,6 +32,35 @@ def test_remote_visitor_cannot_operate_the_server(remote, configure, method, pat
     assert remote.request(method, path).status_code == 401
     wrong = {"Authorization": "Bearer nope"}
     assert remote.request(method, path, headers=wrong).status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/jobs/scene-1/rebuild", "/api/jobs/scene-1/model"])
+@pytest.mark.parametrize("declared", [True, False])
+def test_a_large_body_is_refused_before_it_is_read(remote, configure, path, declared):
+    """These routes read their body before they know who sends it."""
+    configure(api_token=TOKEN)
+    taken, sent = 0, []
+    headers = [(b"host", b"api.example.com"), (b"content-type", b"application/json")]
+    if declared:
+        headers.append((b"content-length", b"600000000"))
+
+    async def receive():
+        nonlocal taken
+        taken += 1
+        assert taken < 100
+        return {"type": "http.request", "body": b" " * 10_000, "more_body": True}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {
+        "type": "http", "method": "POST", "path": path, "raw_path": path.encode(),
+        "query_string": b"", "headers": headers, "client": ("203.0.113.9", 5000),
+        "server": ("api.example.com", 443), "scheme": "https", "http_version": "1.1", "root_path": "",
+    }
+    asyncio.run(remote.app(scope, receive, send))
+    assert sent[0]["status"] == 413 and b"too large" in sent[1]["body"]
+    assert taken <= (0 if declared else 7)
 
 
 def test_token_grants_access(remote, configure):
@@ -68,6 +101,7 @@ def test_job_id_cannot_leave_the_outputs_folder(local, outputs, job_id):
     for method, path in [
         ("DELETE", "/api/jobs/{}"),
         ("POST", "/api/viser/{}/start"),
+        ("POST", "/api/jobs/{}/rebuild"),
         ("GET", "/api/result/{}"),
         ("GET", "/outputs/{}/important.txt"),
     ]:
@@ -76,12 +110,13 @@ def test_job_id_cannot_leave_the_outputs_folder(local, outputs, job_id):
     assert outputs.is_dir()
 
 
-def test_symlinked_job_folder_is_not_followed(local, outputs, tmp_path):
+def test_symlinked_job_folder_is_not_followed(local, ready, outputs, tmp_path):
     target = tmp_path / "elsewhere"
     target.mkdir()
     (target / "file.txt").write_text("keep me")
     (outputs / "link").symlink_to(target, target_is_directory=True)
     assert local.delete("/api/jobs/link").status_code == 404
+    assert local.post("/api/jobs/link/rebuild").status_code == 404
     assert (target / "file.txt").exists()
 
 
@@ -105,10 +140,9 @@ def test_operator_can_read_every_file_of_a_job(local, finished_job):
     assert local.get("/outputs/scene-1/%2e%2e/%2e%2e/x").status_code == 404
 
 
-def test_server_paths_are_hidden_from_visitors(local, remote, container):
+def test_server_paths_are_hidden_from_visitors(local, remote, container, offer):
     secret = "/srv/private/3dgrut is missing"
-    container.toolbox.detecting = False
-    container.toolbox.trainers = [Engine("3dgut", secret)]
+    offer(trainers=[Engine("3dgut", secret)], engine_problems={"mine": secret})
     job = container.repository.create_job("a.jpg")
     container.repository.update_status(job.id, JobStatus.FAILED, error=secret, message=secret)
 
