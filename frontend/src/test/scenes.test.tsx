@@ -406,7 +406,8 @@ test('a running build shows its steps and can be cancelled', async () => {
 test('a build that waits says for how many', async () => {
   jobs = [job('w2', 'stairs', 0.05, { status: 'uploaded' }), job('w1', 'garden', 0.1, { status: 'uploaded' }), ...ALL]
   open()
-  await user.click(await tile('w2'))
+  // The newest one is chosen, and another click would open it.
+  expect(await tile('w2')).toHaveAttribute('aria-current', 'true')
   expect(within(inspector()).getByText('It starts when the 2 builds before it are done.')).toBeVisible()
   expect(status('In progress', 3)).toBeInTheDocument()
 })

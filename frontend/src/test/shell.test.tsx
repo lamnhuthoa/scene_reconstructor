@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Link, MemoryRouter } from 'react-router-dom'
+import { lazy, ReactNode, Suspense } from 'react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import App from '../App'
 import PageGuard from '../components/shell/PageGuard'
@@ -387,4 +388,27 @@ test.each([
   broken = false
   await userEvent.click(screen.getByRole('link', { name: 'Another page' }))
   expect(screen.getByText('Works')).toBeVisible()
+})
+
+test('the last page stays until the next one is loaded', async () => {
+  let arrive: () => void = () => undefined
+  const Late = lazy(() => new Promise<{ default: () => ReactNode }>((done) => (arrive = () => done({ default: () => <p>Second</p> }))))
+  render(
+    <MemoryRouter>
+      <Link to="/late">Next</Link>
+      <PageGuard>
+        <Suspense fallback={<p>Opening</p>}>
+          <Routes>
+            <Route path="/" element={<p>First</p>} />
+            <Route path="/late" element={<Late />} />
+          </Routes>
+        </Suspense>
+      </PageGuard>
+    </MemoryRouter>,
+  )
+  await userEvent.click(screen.getByRole('link', { name: 'Next' }))
+  expect(screen.getByText('First')).toBeVisible()
+  expect(screen.queryByText('Opening')).toBeNull()
+  await act(async () => arrive())
+  expect(await screen.findByText('Second')).toBeVisible()
 })

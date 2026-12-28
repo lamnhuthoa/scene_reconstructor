@@ -34,11 +34,21 @@ function Problem({ missing }: { missing: boolean }) {
   )
 }
 
-class Guard extends Component<{ children: ReactNode }, { problem: unknown }> {
-  state = { problem: null }
+interface Props {
+  path: string
+  children: ReactNode
+}
+
+class Guard extends Component<Props, { problem: unknown }> {
+  state: { problem: unknown } = { problem: null }
 
   static getDerivedStateFromError(problem: unknown) {
     return { problem: problem ?? 'unknown' }
+  }
+
+  componentDidUpdate(before: Props, { problem }: { problem: unknown }) {
+    // The problem of the last page says nothing about this one.
+    if (problem !== null && problem === this.state.problem && before.path !== this.props.path) this.setState({ problem: null })
   }
 
   render() {
@@ -49,5 +59,6 @@ class Guard extends Component<{ children: ReactNode }, { problem: unknown }> {
 
 /** Says what to do when a page fails, instead of leaving an empty window. Other pages still open. */
 export default function PageGuard({ children }: { children: ReactNode }) {
-  return <Guard key={useLocation().pathname}>{children}</Guard>
+  // Not as a key: the last page stays on screen until the next one is loaded.
+  return <Guard path={useLocation().pathname}>{children}</Guard>
 }
