@@ -13,7 +13,7 @@
 
 **[Try the demo](https://scene-reconstructor.hoalamnhut.workers.dev/demo)**
 
-[Quick start](#quick-start) | [The app](#the-app) | [Your own engine](#add-your-own-engine) | [Results](#results) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
+[Privacy](#privacy) | [Quick start](#quick-start) | [The app](#the-app) | [Your own engine](#add-your-own-engine) | [Results](#results) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
 
 <img src="docs/images/home.webp" alt="The first page of the app, with the demo scene on its turntable" width="880">
 
@@ -27,6 +27,30 @@ Scene Reconstructor is a web app and a Python backend. Upload photos, let the ba
 | --- | --- | --- |
 | 20 or more overlapping photos of a place or an object | A Gaussian splat scene (`.ply`) and a textured model (`.glb`) | COLMAP finds the cameras, then 3DGUT or Brush trains the scene |
 | One photo of an object | A model (`.glb`) | An AI model builds the shape and guesses the hidden sides |
+
+## Privacy
+
+Your photos, scenes and models stay on the computer that runs the backend. There is no cloud service behind the app.
+
+| Data | Where it is |
+| --- | --- |
+| Photos, camera positions, logs, scenes and models | In the `outputs` folder of the backend, or where `OUTPUTS_DIR` points |
+| 3D files you open in the viewer, and exports to 3MF, STL, OBJ or USDZ | Only in your browser. Nothing is uploaded |
+| Theme, last settings, and a small picture of each scene you viewed | In your browser |
+
+- **The published web app is only a page.** When you connect it, your browser talks directly to the backend on your own computer. The website never receives your photos.
+- **No account and no tracking** in the code of this app.
+- **Only your computer has access.** Without an access key, the backend obeys only the computer it runs on.
+- **The internet is used to download**, not to send your data: the tools you install, the weights of AI models, and the 89 MB photo check on first use. The check then runs locally.
+
+What this cannot promise:
+
+- **Engines are separate programs with your rights**, also those you add. Use only engines you trust, or block their network access.
+- **A backend on a rented or shared server** gets your photos there. Set `API_TOKEN` and read [Deployment](docs/deployment.md) first.
+- **Anyone with the link to a scene** can view it if they can reach your backend.
+- **NVIDIA's viser viewer** can be opened from your local network on port 8080 while it runs. It starts only when you choose it.
+
+To remove a finished scene completely, delete its folder in `outputs`. Failed and cancelled ones can be deleted in the app.
 
 ## Features
 
