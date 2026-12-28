@@ -6,8 +6,10 @@ import {
   JobResponse,
   JobResult,
   LogResponse,
+  RebuildOptions,
   ViserStatus,
 } from '../types'
+import { session } from '../lib/storage'
 import { backendUrl } from './backend'
 
 const KEY_STORAGE = 'scene-reconstructor.access-key'
@@ -24,12 +26,12 @@ export class ApiError extends Error {
 
 /** The access key lives until the tab is closed and goes only to our server. */
 export function getAccessKey(): string {
-  return sessionStorage.getItem(KEY_STORAGE) ?? ''
+  return session.read(KEY_STORAGE) ?? ''
 }
 
 export function setAccessKey(key: string) {
-  if (key) sessionStorage.setItem(KEY_STORAGE, key)
-  else sessionStorage.removeItem(KEY_STORAGE)
+  if (key) session.write(KEY_STORAGE, key)
+  else session.remove(KEY_STORAGE)
 }
 
 function authHeaders(): Record<string, string> {
@@ -153,6 +155,14 @@ export function makeModel(jobId: string, detail: Detail): Promise<unknown> {
   })
 }
 
+/** Build the same photos again as a new job. */
+export function rebuildJob(jobId: string, options: RebuildOptions = {}): Promise<JobResponse> {
+  return request(`/api/jobs/${encodeURIComponent(jobId)}/rebuild`, 'Could not build it again.', {
+    method: 'POST',
+    body: JSON.stringify(options),
+  })
+}
+
 export function getJobStatus(jobId: string): Promise<JobResponse> {
   return request(`/api/status/${encodeURIComponent(jobId)}`, 'Could not read the job status.')
 }
@@ -173,6 +183,11 @@ export function getDownloadUrl(jobId: string, format: ExportFormat): string {
 
 export function checkHealth(): Promise<HealthResponse> {
   return request('/health', 'The server reported a problem.', { cache: 'no-store' })
+}
+
+/** Look for engines again without a restart. Answers like the health check. */
+export function refreshEngines(): Promise<HealthResponse> {
+  return request('/api/engines/refresh', 'Could not check the engines again.', { method: 'POST' })
 }
 
 /** Absolute or server-relative file path to a URL the browser can load. */

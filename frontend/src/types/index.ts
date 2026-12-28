@@ -19,7 +19,28 @@ export interface JobMetrics {
   device: string
 }
 
-export interface JobResult {
+/** What was chosen when the job was started. */
+export interface JobOptions {
+  engine?: string | null
+  camera_method?: string | null
+  iterations?: number | null
+  cutout?: boolean | null
+  detail?: Detail | null
+  photo_angle?: string | null
+  one_photo?: boolean | null
+}
+
+/** Sent by newer backends only. */
+interface JobOrigin {
+  /** Null for jobs from before this was kept. */
+  options?: JobOptions | null
+  /** The first job with these photos, its own id when it is the first. Null when only its owner may know. */
+  source_id?: string | null
+  /** The job whose cameras were used again. Both scenes then share one coordinate frame. */
+  cameras_from?: string | null
+}
+
+export interface JobResult extends JobOrigin {
   job_id: string
   status: JobStatus
   files: Record<string, string | string[]>
@@ -59,6 +80,15 @@ export interface HealthResponse {
   /** Whether photos are checked for sexual content. */
   photo_guard?: boolean
   engines?: { trainers: EngineOption[]; camera_methods: EngineOption[]; object_engines?: EngineOption[] }
+  /** Where own engines go on that computer. Only for its operator. */
+  engine_folder?: string | null
+  /** Engine descriptions that could not be used. Only for its operator. */
+  engine_problems?: EngineProblem[]
+}
+
+export interface EngineProblem {
+  folder: string
+  problem: string
 }
 
 /** What the server lets this browser do beyond opening a shared scene. */
@@ -83,6 +113,18 @@ export interface EngineOption {
   license?: string
   homepage?: string
   non_commercial?: boolean
+  /** Added by the owner of the computer, not built in. */
+  custom?: boolean
+}
+
+/** Build the same photos again. What is left out stays as it was. */
+export interface RebuildOptions {
+  engine?: string
+  camera_method?: string
+  iterations?: number
+  cutout?: boolean
+  detail?: Detail
+  photo_angle?: string
 }
 
 export interface SceneBounds {
@@ -105,6 +147,8 @@ export interface SceneManifest {
   viewer: {
     cameraUp?: [number, number, number]
     up?: [number, number, number]
+    /** From the scene to the place of the first photo, level with the floor. */
+    front?: [number, number, number]
     initialCameraPosition?: [number, number, number]
     initialCameraLookAt?: [number, number, number]
     splatAlphaRemovalThreshold?: number
@@ -130,7 +174,7 @@ export interface LossCurve {
 
 export type ExportFormat = 'ply' | 'glb' | 'manifest'
 
-export interface JobSummary {
+export interface JobSummary extends JobOrigin {
   job_id: string
   status: JobStatus
   created_at: string

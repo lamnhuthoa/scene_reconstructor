@@ -2,6 +2,7 @@ import { ChangeEvent, useEffect, useRef, useState } from 'react'
 import { FileIcon } from '../components/icons'
 import SceneViewer, { SceneFormat } from '../components/SceneViewer'
 import { Button, ButtonLink, ErrorNote, PageHeader } from '../components/ui'
+import { takePickedFile } from '../lib/pickedFile'
 import { plyProblem } from '../lib/ply'
 
 const DEMO = `${import.meta.env.BASE_URL}demo-scene/`
@@ -25,10 +26,19 @@ export default function DemoPage() {
     return () => URL.revokeObjectURL(file.url)
   }, [file])
 
-  async function open(event: ChangeEvent<HTMLInputElement>) {
+  // A file that was chosen on another page.
+  useEffect(() => {
+    const picked = takePickedFile()
+    if (picked) void show(picked)
+  }, [])
+
+  function open(event: ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0]
     event.target.value = ''
-    if (!picked) return
+    if (picked) void show(picked)
+  }
+
+  async function show(picked: File) {
     const format = FORMATS.find((f) => picked.name.toLowerCase().endsWith(`.${f}`))
     if (!format) {
       setError(`${picked.name} is not a PLY, SPLAT, KSPLAT or GLB file.`)
@@ -65,7 +75,7 @@ export default function DemoPage() {
           ref={input}
           type="file"
           accept={FORMATS.map((f) => `.${f}`).join(',')}
-          onChange={(event) => void open(event)}
+          onChange={open}
           aria-label="Choose a 3D file"
           className="hidden"
         />

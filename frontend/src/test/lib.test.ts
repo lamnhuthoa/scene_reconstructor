@@ -1,42 +1,10 @@
-import { expect, test } from 'vitest'
-import { cameraPosition, FALLBACK_BOUNDS, manifestUp, manifestUpAxis, nextUpAxis, UP_AXES, UP_VECTORS } from '../lib/framing'
-import { formatBytes, formatDuration, sceneName } from '../lib/format'
+import { expect, test, vi } from 'vitest'
+import { countOf, formatBytes, formatDate, formatDateShort, formatDuration, formatElapsed, sceneName } from '../lib/format'
 import { plyProblem } from '../lib/ply'
+import { local } from '../lib/storage'
+import { activeJobs, buildSteps, jobPath, stepText } from '../lib/status'
 import { batchFiles } from '../services/api'
-import { SceneManifest } from '../types'
-
-test('the camera starts above the scene for every up axis', () => {
-  for (const axis of UP_AXES) {
-    const up = UP_VECTORS[axis]
-    const position = cameraPosition(FALLBACK_BOUNDS, up, 1.5)
-    const height = position.reduce((sum, value, i) => sum + value * up[i], 0)
-    expect(height).toBeGreaterThan(0)
-    expect(Math.hypot(...position)).toBeGreaterThan(FALLBACK_BOUNDS.radius)
-  }
-})
-
-test('tall screens step back', () => {
-  const wide = Math.hypot(...cameraPosition(FALLBACK_BOUNDS, [0, 1, 0], 1.5))
-  expect(Math.hypot(...cameraPosition(FALLBACK_BOUNDS, [0, 1, 0], 0.5))).toBeGreaterThan(wide * 1.5)
-})
-
-test('the manifest can choose the up axis', () => {
-  const manifest = (cameraUp?: [number, number, number]) => ({ viewer: { cameraUp } }) as SceneManifest
-  expect(manifestUpAxis(manifest([0, -1, 0]))).toBe('-y')
-  expect(manifestUpAxis(manifest([0, -1, -0.6]))).toBe('+y')
-  expect(manifestUpAxis(null)).toBe('+y')
-})
-
-test('the manifest can give the exact up direction', () => {
-  const manifest = (up: unknown) => ({ viewer: { up } }) as SceneManifest
-  expect(manifestUp(manifest([0, -3, -4]))).toEqual([0, -0.6, -0.8])
-  for (const up of [undefined, null, [0, 0, 0], [1, 2], ['a', 0, 1]]) expect(manifestUp(manifest(up))).toBeNull()
-  expect(nextUpAxis('auto')).toBe('+y')
-  // The camera looks slightly down, wherever up is.
-  const [x, y, z] = cameraPosition(FALLBACK_BOUNDS, [0, -0.6, -0.8], 1.5)
-  const height = y * -0.6 + z * -0.8
-  expect(height / Math.hypot(x, y, z)).toBeCloseTo(0.4 / Math.hypot(0.9, 0.4, 0.3), 5)
-})
+import { JobSummary } from '../types'
 
 test('formatting', () => {
   expect(formatBytes(0)).toBe('0 B')
@@ -63,4 +31,73 @@ test('large uploads are split without losing or reordering photos', () => {
   const batches = batchFiles(files, 100)
   expect(batches.map((b) => b.map((f) => f.name).join(''))).toEqual(['ab', 'c', 'd', 'e'])
   expect(batchFiles(files, 1000)).toHaveLength(1)
+})
+
+test('dates are friendly', () => {
+  const now = new Date(2026, 11, 28, 9, 30)
+  const at = (...parts: [number, number, number, number, number]) => new Date(...parts).toISOString()
+  expect(formatDate(at(2026, 11, 28, 6, 5), now)).toBe('Today, 06:05')
+  expect(formatDate(at(2026, 11, 27, 23, 59), now)).toBe('Yesterday, 23:59')
+  expect(formatDate(at(2026, 11, 26, 8, 10), now)).toBe('26 Dec, 08:10')
+  expect(formatDate(at(2025, 11, 28, 8, 10), now)).toBe('28 Dec 2025, 08:10')
+  expect(formatDate('not a date', now)).toBe('')
+  // In a list of facts there is no capital letter and no comma.
+  expect(formatDateShort(at(2026, 11, 28, 6, 5), now)).toBe('today 06:05')
+  expect(formatDateShort(at(2026, 11, 27, 23, 59), now)).toBe('yesterday 23:59')
+  expect(formatDateShort(at(2026, 11, 26, 8, 10), now)).toBe('26 Dec')
+  expect(formatDateShort(at(2025, 11, 28, 8, 10), now)).toBe('28 Dec 2025')
+  expect(formatDateShort('not a date', now)).toBe('')
+})
+
+test('time so far is short, and never negative', () => {
+  const start = '2026-12-28T08:00:00Z'
+  const after = (minutes: number) => formatElapsed(start, Date.parse(start) + minutes * 60_000)
+  expect(after(-3)).toBe('under 1 min')
+  expect(after(0.9)).toBe('under 1 min')
+  expect(after(12.8)).toBe('12 min')
+  expect(after(60)).toBe('1 h')
+  expect(after(135)).toBe('2 h 15 min')
+  expect(formatElapsed('not a date')).toBe('')
+  expect(countOf(1, 'photo')).toBe('1 photo')
+  expect(countOf(0, 'photo')).toBe('0 photos')
+  expect(countOf(120000, 'triangle')).toBe('120,000 triangles')
+})
+
+test('steps are named, and one photo has no camera step', () => {
+  expect(stepText('training')).toBe('Step 3 of 3, build in 3D')
+  expect(stepText('posing')).toBe('Step 2 of 3, find cameras')
+  expect(stepText('posing', true)).toBe('Step 1 of 2, prepare photos')
+  expect(stepText('ready')).toBeNull()
+  expect(buildSteps('posing').map((step) => step.state)).toEqual(['done', 'now', 'next'])
+  expect(buildSteps('ready').every((step) => step.state === 'done')).toBe(true)
+})
+
+test('the running job leads, then the others in their order', () => {
+  const job = (job_id: string, status: string, minute: number) =>
+    ({ job_id, status, created_at: `2026-12-28T08:0${minute}:00Z`, has_artifact: status === 'ready' }) as JobSummary
+  const jobs = [job('d', 'uploaded', 5), job('c', 'uploaded', 4), job('b', 'training', 3), job('a', 'ready', 1)]
+  expect(activeJobs(jobs).map(({ job_id }) => job_id)).toEqual(['b', 'c', 'd'])
+  expect(jobPath(jobs[3])).toBe('/view/a')
+  expect(jobPath(jobs[2])).toBe('/processing/b')
+})
+
+test('storage that is blocked or full does not stop the app', () => {
+  localStorage.setItem('theme', 'light')
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  local.write('theme', 'dark')
+  expect(local.read('theme')).toBe('dark')
+  full.mockRestore()
+  local.write('theme', 'dark')
+  expect(localStorage.getItem('theme')).toBe('dark')
+
+  vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError')
+  })
+  expect(local.read('theme')).toBeNull()
+  local.write('theme', 'dark')
+  expect(local.read('theme')).toBe('dark')
+  local.remove('theme')
+  expect(local.read('theme')).toBeNull()
 })

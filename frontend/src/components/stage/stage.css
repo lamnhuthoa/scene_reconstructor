@@ -1,0 +1,387 @@
+/* A turntable for pictures. Everything in it is placed in shares of one box with a fixed shape, so it
+   needs no script to fit, and the lines keep their width. */
+.turntable {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  min-height: 0;
+  container-type: size;
+}
+
+/* The light falls on the ring, wherever that stands. */
+.turntable,
+.backdrop-stage {
+  background:
+    radial-gradient(70% 42% at 50% var(--light, 78%), var(--lit) 0, transparent 100%),
+    linear-gradient(var(--wall), var(--stage) 58%);
+}
+
+.turntable-room {
+  position: absolute;
+  inset: 0;
+}
+
+/* A little below the middle, where the floor is lit. */
+.turntable-fit {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: minmax(0, 3fr) auto minmax(0, 2fr);
+  justify-items: center;
+  container-type: size;
+}
+
+.turntable-rig {
+  position: relative;
+  grid-row: 2;
+  width: min(100cqw, calc(100cqh * var(--shape)));
+  aspect-ratio: var(--shape);
+}
+
+.turntable-shadow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--shade) var(--core), transparent);
+}
+
+.turntable-shadow.is-flat {
+  scale: 1 0.5;
+}
+
+.turntable-print {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.turntable-print img {
+  max-width: 100%;
+  max-height: 100%;
+  border: clamp(4px, 1.3cqw, 8px) solid #fff;
+  border-radius: 3px clamp(10px, 3cqw, 16px);
+  background: #fff;
+  box-shadow: 0 2px 3px rgb(0 0 0 / 0.25);
+}
+
+.ring-rim,
+.ring-tick,
+.ring-mark {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.ring-rim {
+  stroke: var(--rim);
+}
+
+.ring-tick {
+  stroke: var(--tick);
+}
+
+.ring-tick.is-long {
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+.ring-mark {
+  fill: var(--now);
+  stroke: var(--now-edge);
+  stroke-linejoin: round;
+}
+
+[data-state='still'] .ring-mark,
+[data-state='stopped'] .ring-mark {
+  fill: var(--tick);
+  stroke: var(--tick);
+}
+
+[data-state='running'] .ring-mark,
+.is-swelling {
+  animation: ring-wave linear infinite;
+}
+
+/* One long swell, up as fast as down. */
+@keyframes ring-wave {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  25%,
+  75% {
+    opacity: 0.6;
+  }
+
+  50% {
+    opacity: 0.28;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-state='running'] .ring-mark,
+  .is-swelling {
+    animation: none;
+  }
+}
+
+/* As large as the ring. */
+.turntable-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  container-type: inline-size;
+}
+
+@container (max-width: 279px) {
+  .turntable-label > div {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 12px);
+    width: max-content;
+    translate: -50%;
+  }
+}
+
+.turntable-number,
+.turntable-reading {
+  position: absolute;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 540;
+  translate: -50% -50%;
+}
+
+.turntable-reading {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding-top: 2px;
+  color: var(--ink);
+  font-weight: 640;
+  translate: -50% 0;
+}
+
+@container (max-width: 339px) {
+  .turntable-number.is-extra {
+    display: none;
+  }
+}
+
+/* The numbers of the ring in a scene. */
+.dial-part {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.stage-note {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  padding: 7px 14px;
+  background: var(--dark);
+  color: var(--on-dark);
+  font-weight: 540;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50% 0;
+  transition: opacity 0.15s;
+}
+
+.stage-note[data-shown='false'] {
+  opacity: 0;
+}
+
+/* What stands behind the scene. The neutral ones bring their own colours for the ring. */
+.backdrop-white,
+.backdrop-grey {
+  --ink: #10211e;
+  --ink-2: #3e524e;
+  --tick: #57706a;
+  --rim: #93a8a2;
+  --shade: rgb(12 36 31 / 0.28);
+  --now: #f0603a;
+  --now-edge: #c2411c;
+  background: #fff;
+}
+
+/* Coral is as bright as this grey, so the needle is a dark one. */
+.backdrop-grey {
+  --ink-2: #10211e;
+  --tick: #33433f;
+  --rim: #55635f;
+  --now: #6e1d06;
+  --now-edge: #6e1d06;
+  background: #8c8c8c;
+}
+
+.backdrop-dark {
+  --ink: #eef5f3;
+  --ink-2: #c2d3ce;
+  --tick: #b5cac4;
+  --rim: #7d9891;
+  --shade: rgb(0 0 0 / 0.45);
+  --now: #ff8a66;
+  --now-edge: #ff8a66;
+  background: #1c1c1c;
+}
+
+/* A bar of tools of its own, under a stage. */
+.stage-dock {
+  display: flex;
+  flex-shrink: 0;
+  padding: 7px 8px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.stage-tools-room {
+  container-type: inline-size;
+}
+
+.stage-tools {
+  display: grid;
+  grid-template-columns: repeat(var(--tools), minmax(0, 1fr));
+  width: 100%;
+  max-width: calc(var(--tools) * 84px);
+  gap: 2px;
+}
+
+.stage-tools[data-align='end'] {
+  margin-left: auto;
+}
+
+.stage-tools[data-align='center'] {
+  margin-inline: auto;
+}
+
+.stage-tool {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 48px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 520;
+  white-space: nowrap;
+}
+
+.stage-tool .is-short {
+  display: none;
+}
+
+/* The bold word keeps its room, so that nothing moves when a tool goes on. */
+.stage-tool span::after {
+  content: attr(data-word);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 640;
+}
+
+.stage-tool[aria-pressed='true'] {
+  background: var(--dark);
+  color: var(--on-dark);
+  font-weight: 640;
+}
+
+/* A finger leaves no pointer behind, so a tool must not stay tinted after a tap. */
+@media (hover: hover) {
+  .stage-tool:hover:enabled {
+    background: var(--tint);
+    color: var(--ink);
+  }
+
+  .stage-tool[aria-pressed='true']:hover:enabled {
+    background: var(--dark-hi);
+    color: var(--on-dark);
+  }
+}
+
+.stage-tool:disabled {
+  opacity: 0.5;
+}
+
+/* Shorter words, side by side without a gap. */
+@container (max-width: 531px) {
+  .stage-tools {
+    gap: 0;
+  }
+
+  .stage-tool .is-long {
+    display: none;
+  }
+
+  .stage-tool .is-short {
+    display: block;
+  }
+
+  /* Inside, because the tiles touch each other and the window. */
+  .stage-tool:focus-visible {
+    outline-color: currentcolor;
+    outline-offset: -4px;
+  }
+}
+
+/* A phone: also a narrower cut of the typeface. */
+@container (max-width: 460px) {
+  .stage-tool {
+    font-stretch: 80%;
+  }
+}
+
+/* A page at 400% zoom: two even rows, for seven tools or for six. */
+@container (max-width: 339px) {
+  .stage-tools {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .stage-tool {
+    grid-column: span 3;
+  }
+
+  .stage-tool:nth-child(n + 5),
+  .stage-tool:first-child:nth-last-child(6),
+  .stage-tool:first-child:nth-last-child(6) ~ .stage-tool {
+    grid-column: span 4;
+  }
+}
+
+@container (min-width: 692px) {
+  .stage-tools {
+    display: flex;
+    width: max-content;
+    max-width: none;
+  }
+
+  .stage-tool {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .stage-tools .stage-tool {
+    min-height: 48px;
+  }
+}
+
+/* On a phone the tools reach both edges of the window. */
+@media (max-width: 639px) {
+  .stage-dock {
+    padding: 0;
+  }
+}

@@ -1,3 +1,5 @@
+import { local } from '../lib/storage'
+
 /**
  * Where the backend is.
  *
@@ -21,13 +23,13 @@ export function canUseOwnComputer(): boolean {
 
 export function getLocalPort(): number | null {
   if (!canUseOwnComputer()) return null
-  const port = Number(localStorage.getItem(PORT_STORAGE))
+  const port = Number(local.read(PORT_STORAGE))
   return isPort(port) ? port : null
 }
 
 export function setLocalPort(port: number | null) {
-  if (port === null) localStorage.removeItem(PORT_STORAGE)
-  else localStorage.setItem(PORT_STORAGE, String(port))
+  if (port === null) local.remove(PORT_STORAGE)
+  else local.write(PORT_STORAGE, String(port))
 }
 
 export function localUrl(port: number): string {
