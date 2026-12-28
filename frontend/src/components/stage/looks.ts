@@ -182,7 +182,8 @@ export class ModelLooks {
     })
     this.main = ([...covered].sort((a, b) => b[1] - a[1])[0]?.[0] as Source | undefined) ?? null
     const sum = (read: (mesh: THREE.Mesh) => number) => this.parts.reduce((total, { mesh }) => total + read(mesh), 0)
-    this.look = this.main && !isStandard(this.main) ? 'unlit' : 'lit'
+    // This app says in the file that the colours came from photos.
+    this.look = this.main && (!isStandard(this.main) || this.main.userData.lightInColors) ? 'unlit' : 'lit'
     this.info = {
       triangles: Math.round(sum(trianglesOf)),
       vertices: sum(({ geometry }) => geometry.attributes.position.count),
@@ -191,6 +192,7 @@ export class ModelLooks {
       hasUv: this.parts.some(({ mesh }) => mesh.geometry.attributes.uv !== undefined),
       start: this.look,
     }
+    this.show(this.look)
   }
 
   private layer(id: LayerId): Layer {

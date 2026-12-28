@@ -56,3 +56,16 @@ test('colours from photos start without light, but can be lit', () => {
   looks.show('unlit')
   expect(drawn(group)).toBe(own)
 })
+
+test('a full material whose colours contain light starts without light', () => {
+  const own = new THREE.MeshStandardMaterial({ map: new THREE.Texture(), roughness: 0.6 })
+  own.userData.lightInColors = true
+  const group = model(own)
+  const looks = new ModelLooks(group)
+  expect(looks.info.start).toBe('unlit')
+  // The stage of Compare has no switch, so this must hold from the start.
+  expect(drawn(group)).toBeInstanceOf(THREE.MeshBasicMaterial)
+  expect(looks.originals[0].material).toBe(own)
+  looks.show('lit')
+  expect(drawn(group)).toBe(own)
+})

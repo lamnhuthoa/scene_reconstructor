@@ -15,13 +15,21 @@
 
 **Background removal.** The scene is trained with its background, because COLMAP needs that texture. Then each splat is projected into up to 48 photos, and stays only if it lies on the object in at least 75% of the photos that show it. If fewer than three photos have a clear object, the scene is left as it is.
 
-**GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. Splats only make a shell, so a place that no camera looked through, with surface on most sides, also counts as solid. This needs at least 8 photos. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from up to 40 of the photos: the sharpest and most direct ones count most. Places that no photo shows get the colour of the splats. Only the area that the cameras look at together is used, because the far background is too vague for a mesh. The sideways axes of the cameras tell which way is up, and the model is set down on y = 0 along the axes. It works too when some photos were stored sideways. On four CPU cores, the Buddha head below took three and a half minutes with 50,000 triangles.
+**GLB.** Splats have no surface. They fill a grid of up to 320 voxels per side, hollows inside are closed, and marching cubes traces the outline. Splats only make a shell, so a place that no camera looked through, with surface on most sides, also counts as solid. This needs at least 8 photos. The mesh is reduced to the chosen number of triangles, and a texture of 2048 to 4096 pixels is painted from up to 40 of the photos: the sharpest and most direct ones count most. Places that no photo shows get the colour of the splats. Only the area that the cameras look at together is used, because the far background is too vague for a mesh. The sideways axes of the cameras tell which way is up, and the model is set down on y = 0 along the axes. It works too when some photos were stored sideways. On four CPU cores, the Buddha head below took about four minutes with 50,000 triangles.
+
+**Material.** The GLB has the four layers of a standard material:
+
+- **Normal** (`tangents.py`): the direction of the smooth voxel surface at each pixel, stored relative to the reduced triangles. It is half as large as the colours, which is still finer than the voxels. With 50,000 triangles little is missing, so it changes little; with 20,000 it does more. Nothing is guessed from the colours, because a dark print would become a hole.
+- **Roughness** (`gloss.py`): on a smooth surface, reflections move with the camera, so a point is much brighter in a few photos. On a rough one it stays the same. The app compares up to 40 photos at 500 pixels, evens out their exposure, and counts how much further points go up than down, because errors of cameras and shape go both ways. Each of six main colours gets one value from 25% to 90%. The scale was set with a computed sphere of known roughness. The stone Buddha gets 82 to 90%, and a plastic toy 43 to 72% on most of it. With fewer than 6 photos of a point it is not used, and a model with too few such points gets 80%.
+- **Metallic** is 0. Photos alone do not tell metal from other shiny things.
+
+`extras.lightInColors` in the material tells the viewer to start without light.
 
 **First view.** `viewer.front` in `scene_manifest.json` is the direction from the scene to the place of the first photo, at right angles to `viewer.up`. That side of the GLB faces +Z. The entry is missing in older scenes, and when the first photo was taken from straight above.
 
 ## One photo to a model
 
-The photo is turned upright, its metadata is dropped, and the chosen model runs in its own environment. The app turns TripoSR models to stand on Y and face Z, removes floating specks, reduces the triangles and moves the colours into an unlit texture. The hidden sides are a guess. For a true copy of something you can walk around, use many photos.
+The photo is turned upright, its metadata is dropped, and the chosen model runs in its own environment. The app turns TripoSR models to stand on Y and face Z, removes floating specks, reduces the triangles, moves the colours into a texture, and keeps the shape that is lost as a normal map. Roughness is 80% everywhere, because one photo does not show it. The hidden sides are a guess. For a true copy of something you can walk around, use many photos.
 
 ## Which tools, and why
 
