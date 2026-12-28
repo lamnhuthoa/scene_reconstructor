@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { BackendState, useBackend } from '../../hooks/useBackend'
 import { useDesktop, useWide } from '../../hooks/useMedia'
-import { REPO_URL } from '../../lib/links'
+import { MAKER, MAKER_URL, REPO_URL } from '../../lib/links'
 import { LiveStrip } from './BuildStatus'
 import { COMPUTER_WORDS } from './computer'
 import { Rail, TabBar } from './Navigation'
@@ -40,6 +40,23 @@ function ComputerNews() {
     <p role="status" className="sr-only">
       {news}
     </p>
+  )
+}
+
+/** Who made the app, with what, and where to find it. */
+function Credits() {
+  const link = 'underline decoration-strong underline-offset-[3px] hover:text-key hover:decoration-current'
+  return (
+    <>
+      Designed and built by{' '}
+      <a href={MAKER_URL} target="_blank" rel="noreferrer" className={`${link} font-semibold text-ink`}>
+        {MAKER}
+      </a>{' '}
+      with COLMAP, NVIDIA 3DGRUT and GaussianSplats3D.{' '}
+      <a href={REPO_URL} target="_blank" rel="noreferrer" className={link}>
+        Source code
+      </a>
+    </>
   )
 }
 
@@ -82,6 +99,12 @@ function Frame({ children }: { children: ReactNode }) {
         className="shell-main relative flex min-w-0 flex-1 flex-col outline-none sm:shadow-[-1px_0_0_var(--line)] lg:min-h-0 lg:overflow-y-auto"
       >
         {children}
+        {/* Where there is no foot, the first page ends with it. */}
+        {!desktop && pathname === '/' && (
+          <p className="border-t px-pad py-4 text-center text-meta leading-6 text-ink-2">
+            <Credits />
+          </p>
+        )}
       </main>
       <ComputerNews />
       {!desktop && (
@@ -94,15 +117,7 @@ function Frame({ children }: { children: ReactNode }) {
         <footer className="col-span-2 flex h-[var(--foot)] items-center justify-between gap-6 whitespace-nowrap border-t px-pad text-meta text-ink-2">
           <p className="min-w-0 truncate">{hint}</p>
           <p>
-            Built with COLMAP, NVIDIA 3DGRUT and GaussianSplats3D.{' '}
-            <a
-              href={REPO_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="underline decoration-strong underline-offset-[3px] hover:text-key hover:decoration-current"
-            >
-              Source code
-            </a>
+            <Credits />
           </p>
         </footer>
       )}

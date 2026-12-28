@@ -441,3 +441,8 @@ test('a page that is missing right after opening the app is tried again, but not
   act(() => void vi.advanceTimersByTime(3000))
   expect(sessionStorage.getItem('scene-reconstructor.tries')).toBe('5')
 })
+
+test('the foot of the page names who made the app', async () => {
+  open('/engines')
+  expect(await screen.findByRole('link', { name: 'lamnhuthoa' })).toHaveAttribute('href', 'https://github.com/lamnhuthoa')
+})
