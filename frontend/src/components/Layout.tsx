@@ -1,5 +1,5 @@
 import { ReactNode, useEffect } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useBackend } from '../hooks/useBackend'
 import { getLocalPort } from '../services/backend'
 import { Logo } from './icons'
@@ -24,12 +24,21 @@ const TITLES: Record<string, string> = {
 /** Shown while a published copy of the app uses the visitor's own computer. */
 function LocalConnection() {
   const { state, disconnectLocal } = useBackend()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
   const port = getLocalPort()
+
+  function disconnect() {
+    // Those pages show a job of the computer that is about to be disconnected.
+    if (/^\/(view|processing)\//.test(pathname)) navigate('/jobs')
+    disconnectLocal()
+  }
+
   if (port === null || state === 'checking' || state === 'offline') return null
   return (
     <p className="mb-3">
       Connected to your computer on port {port}.{' '}
-      <button type="button" onClick={disconnectLocal} className="font-medium text-jade underline underline-offset-4">
+      <button type="button" onClick={disconnect} className="font-medium text-jade underline underline-offset-4">
         Disconnect
       </button>
     </p>
