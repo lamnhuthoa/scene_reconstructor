@@ -337,7 +337,7 @@ test('the Computer page names own engines, their folder, and the way to describe
   expect(own).not.toHaveTextContent('Brush')
   expect(screen.getByText('/home/me/engines')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Describe an engine' })).toHaveAttribute('href', '/engines/new')
-  expect(screen.getByText('None, it uses the processor')).toBeVisible()
+  expect(screen.getByText('None found for 3DGUT')).toBeVisible()
 })
 
 test('while the computer starts, nothing is said about it that is not known yet', async () => {

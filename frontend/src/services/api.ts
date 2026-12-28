@@ -73,6 +73,8 @@ export interface UploadOptions {
   cutout?: boolean
   photoAngle?: string
   detail?: Detail
+  /** Left out when the computer chooses. */
+  device?: string
 }
 
 // Cloudflare refuses requests over 100 MB on its free plan, so larger sets are
@@ -123,6 +125,7 @@ function optionsForm(options: UploadOptions): FormData {
   if (options.cutout) form.append('cutout', 'true')
   if (options.photoAngle) form.append('photo_angle', options.photoAngle)
   if (options.detail) form.append('detail', options.detail)
+  if (options.device) form.append('device', options.device)
   return form
 }
 

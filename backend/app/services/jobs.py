@@ -13,6 +13,7 @@ from typing import Any, Callable, Optional
 from ..core.config import Settings
 from ..core.logs import current_job_id
 from ..core.security import resolve_inside
+from ..domain.device import AUTO
 from ..domain.engine import (
     ITERATIONS,
     CameraMethod,
@@ -29,6 +30,7 @@ from ..domain.errors import (
     JobNotFoundError,
     NotReadyError,
     PhotosGoneError,
+    PipelineError,
     ServerBusyError,
     StorageError,
 )
@@ -95,6 +97,7 @@ class JobService:
         cutout: bool = False,
         detail: str = Detail.BALANCED.value,
         photo_angle: str = PhotoAngle.LEVEL.value,
+        device: str = AUTO,
     ) -> JobOptions:
         """Fill in the best available engines; refuse what cannot run.
 
@@ -114,10 +117,14 @@ class JobService:
         if not engine:
             raise BadOptionsError("No engine for many photos is ready on this server.")
         self._require(engine, tools.engines)
+        try:
+            tools.chosen_device(engine, device)
+        except PipelineError as exc:
+            raise BadOptionsError(str(exc)) from exc
         if engine in {e.id for e in tools.photo_models}:
             return JobOptions(
                 engine=engine, detail=Detail(detail), photo_angle=PhotoAngle(photo_angle),
-                one_photo=True,
+                device=device, one_photo=True,
             )
         camera_method = camera_method or CameraMethod.SIFT.value
         self._require(camera_method, tools.camera_methods, "camera method")
@@ -129,6 +136,7 @@ class JobService:
             iterations=iterations,
             cutout=cutout,
             detail=Detail(detail),
+            device=device,
         )
 
     @staticmethod
@@ -169,7 +177,10 @@ class JobService:
                 f"Only {len(photos)} of the {len(old.input_filenames)} photos of this build are "
                 "still on the server. Upload them again."
             )
-        options = self.resolve_options(**{**self._chosen(old), **changes})
+        wanted = {**self._chosen(old), **changes}
+        if "device" not in changes and not self._can_use(wanted):
+            wanted["device"] = AUTO  # the card is gone, or the new engine cannot use it
+        options = self.resolve_options(**wanted)
         self._require_photo_count(options, len(photos))
         names, source_id = old.input_filenames, old.source_id
         if len(names) != len(photos):
@@ -196,6 +207,11 @@ class JobService:
         method = self._cameras_of(job) or job.options.camera_method
         known = {m.value for m in CameraMethod}  # old jobs can name one that was removed
         return {**chosen, "camera_method": method if method in known else ""}
+
+    def _can_use(self, wanted: dict[str, Any]) -> bool:
+        choices = self._toolbox.current.engines
+        engine = next((e for e in choices if e.id == wanted.get("engine")), None)
+        return engine is not None and wanted.get("device") in engine.devices
 
     def _require_photo_count(self, options: JobOptions, count: int) -> None:
         name = self._toolbox.current.engine_name(options.engine)
@@ -302,6 +318,7 @@ class JobService:
 
         job.metrics.processing_time_s = round(time.monotonic() - started, 2)
         job.metrics.device = result.device
+        job.metrics.device_name = result.device_name
         job.metrics.artifact_format = result.artifact_format
         job.metrics.registered_views = result.registered_views
         job.metrics.camera_method = result.camera_method

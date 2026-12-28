@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { ANGLES, hasAngle, KEEPS, MATCHING, QUALITIES } from '../../lib/choices'
 import { DETAILS } from '../../lib/detail'
+import { AUTO, CHOICES_STORAGE, deviceChoices, readSaved, savedDevice, usableDevice } from '../../lib/devices'
 import { engineText } from '../../lib/engines'
 import { local } from '../../lib/storage'
 import { UploadOptions } from '../../services/api'
 import { Detail, EngineOption, HealthResponse } from '../../types'
 import { Mode } from './draft'
 
-/** The settings of the last build, for the next one. */
-export const CHOICES_STORAGE = 'scene-reconstructor.create'
+export { CHOICES_STORAGE }
 
 const option = (value: string, { name, note, description = note }: { name: string; note: string; description?: string }) => ({
   value,
@@ -29,7 +29,7 @@ export interface SettingOption {
 }
 
 export interface Setting {
-  id: 'quality' | 'keep' | 'matching' | 'angle' | 'detail'
+  id: 'quality' | 'keep' | 'matching' | 'angle' | 'detail' | 'device'
   label: string
   value: string
   options: SettingOption[]
@@ -47,9 +47,11 @@ interface Choices {
   keep: string
   angle: string
   detail: string
+  /** Kept when the engine cannot use it, for the next engine that can. */
+  device: string
 }
 
-const USUAL: Choices = { quality: '30000', keep: 'scene', angle: 'level', detail: 'balanced' }
+const USUAL = { quality: '30000', keep: 'scene', angle: 'level', detail: 'balanced' }
 
 const oneOf = (options: { value: string }[], value: unknown, otherwise: string) =>
   options.some((option) => option.value === value) ? (value as string) : otherwise
@@ -57,12 +59,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 const DETAIL_OPTIONS = DETAILS.map(({ id, name, description }) => ({ value: id as string, label: name, description }))
 
 function readChoices(): Choices {
-  let saved: Record<string, unknown> = {}
-  try {
-    saved = Object(JSON.parse(local.read(CHOICES_STORAGE) ?? '{}'))
-  } catch {
-    // Not ours, or cut off. The usual settings are fine.
-  }
+  const saved = readSaved()
   return {
     many: text(saved.many),
     one: text(saved.one),
@@ -71,6 +68,7 @@ function readChoices(): Choices {
     keep: oneOf(KEEP_OPTIONS, saved.keep, USUAL.keep),
     angle: oneOf(ANGLE_OPTIONS, saved.angle, USUAL.angle),
     detail: oneOf(DETAIL_OPTIONS, saved.detail, USUAL.detail),
+    device: savedDevice(),
   }
 }
 
@@ -131,6 +129,16 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
       options: DETAIL_OPTIONS,
       onChange: (value) => choose({ detail: value }),
     }
+    const devices = deviceChoices(engine, health)
+    const device: Setting | null = devices.length
+      ? {
+          id: 'device',
+          label: 'Compute on',
+          value: usableDevice(choices.device, devices),
+          options: devices,
+          onChange: (value) => choose({ device: value }),
+        }
+      : null
     const many: (Setting | null | undefined)[] = [
       {
         id: 'quality',
@@ -154,6 +162,7 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
         engine: matching,
       },
       detail,
+      device,
     ]
     const one = [
       // Only this one takes the angle into account.
@@ -167,6 +176,7 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
           }
         : null,
       detail,
+      device,
     ]
     const settings = (mode === 'one' ? one : many).filter((setting) => setting != null)
 
@@ -174,6 +184,7 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
       iterations: Number(choices.quality),
       detail: choices.detail as Detail,
       trainer: engine?.id,
+      device: device && device.value !== AUTO ? device.value : undefined,
       ...(mode === 'one'
         ? { photoAngle: hasAngle(engine?.id) ? choices.angle : undefined }
         : { cutout: canCut && choices.keep === 'object', cameraMethod: matching?.id }),

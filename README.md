@@ -57,6 +57,7 @@ Some things are outside the app's control:
 
 - Remove the background and keep only the object
 - Get a GLB with 20, 50 or 120 thousand triangles, upright, centred, with base color, normal and estimated roughness
+- See the graphics cards and the processor of your computer, and choose what a build computes on
 - Follow progress and logs live, and stop a build at any time
 
 **Experiment**

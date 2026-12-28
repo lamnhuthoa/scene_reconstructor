@@ -11,6 +11,7 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
+from ..domain.device import CPU, Device
 from ..domain.engine import Trainer
 from ..domain.errors import PipelineError
 from .process import ProcessRunner
@@ -28,6 +29,8 @@ GRUT_CONFIGS = {
 LR_SCALE = 1.0
 
 EXPORT_NAME = "export_last.ply"
+# How the graphics library of Brush says what it uses.
+_ADAPTER_RE = re.compile(r'Using adapter AdapterInfo \{ name: "([^"]*)".*? device_type: (\w+)')
 _STEP_RE = re.compile(r"\bstep:\s*(\d+)\b", re.IGNORECASE)
 _LOSS_RE = re.compile(r"\bloss:\s*([0-9]*\.?[0-9]+)\b", re.IGNORECASE)
 
@@ -65,11 +68,14 @@ class TrainingProgress:
 class GrutTrainer:
     """NVIDIA 3DGRUT, in its rasterised form (3DGUT)."""
 
-    def __init__(self, repo: Path, config: str, runner: ProcessRunner) -> None:
+    def __init__(
+        self, repo: Path, config: str, runner: ProcessRunner, environment: Optional[dict[str, str]] = None
+    ) -> None:
         self._repo = repo
         self._python = venv_python(repo)
         self._config = config
         self._runner = runner
+        self._environment = environment or {}
 
     async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None:
         model_dir.mkdir(parents=True, exist_ok=True)
@@ -82,7 +88,7 @@ class GrutTrainer:
             ),
             "3DGRUT training",
             cwd=self._repo,
-            env=training_env(),
+            env={**training_env(), **self._environment},
             on_line=progress,
         )
         progress.save(model_dir / "loss_curve.json")
@@ -106,19 +112,33 @@ class GrutTrainer:
             ),
             "3DGRUT render views",
             cwd=self._repo,
-            env=training_env(),
+            env={**training_env(), **self._environment},
         )
 
 
 class BrushTrainer:
     """Brush, which also runs on AMD, Intel and Apple graphics."""
 
-    def __init__(self, program: str, steps_flag: str, runner: ProcessRunner) -> None:
+    def __init__(
+        self, program: str, steps_flag: str, runner: ProcessRunner,
+        device: Optional[Device] = None, environment: Optional[dict[str, str]] = None,
+    ) -> None:
         self._program = program
         self._steps_flag = steps_flag
         self._runner = runner
+        self._device = device
+        self._environment = environment or {}
 
-    async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None:
+    async def train(self, dataset: Path, model_dir: Path, iterations: int) -> Optional[Device]:
+        used: list[Device] = []
+
+        def listen(line: str) -> bool:
+            if match := _ADAPTER_RE.search(line):
+                processor = match[2] == "Cpu"
+                chosen = self._device.id if self._device else "gpu:0"
+                used.append(Device(CPU, "") if processor else Device(chosen, match[1][:80]))
+            return False
+
         export_dir = model_dir / "scene"
         export_dir.mkdir(parents=True, exist_ok=True)
         staged = await asyncio.to_thread(stage_dataset, dataset, dataset.parent / "brush_dataset")
@@ -133,8 +153,14 @@ class BrushTrainer:
             "Brush training",
             # Its progress bar needs a terminal, so ask for plain log lines. The
             # two quieter parts print a list of all photos for each one they load.
-            env={**os.environ, "RUST_LOG": "info,brush_dataset=warn,cubecl_runtime=warn"},
+            env={
+                **os.environ,
+                "RUST_LOG": "info,brush_dataset=warn,cubecl_runtime=warn",
+                **self._environment,
+            },
+            on_line=listen,
         )
+        return used[0] if used else None
 
     async def render_views(self, dataset: Path, model_dir: Path) -> None:
         """Brush leaves no checkpoint to render from."""

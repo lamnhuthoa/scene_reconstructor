@@ -134,7 +134,7 @@ def test_a_running_job_keeps_the_engine_it_started_with(toolbox, tmp_path, monke
             synthetic.write_dataset(dataset)
             return method
 
-    toolbox.current = replace(toolbox.current, solver=SolverDuringRefresh)
+    toolbox.current = replace(toolbox.current, solver=lambda _: SolverDuringRefresh())
     Image.new("RGB", (32, 24)).save(tmp_path / "a.jpg")
     build = Builder(toolbox).build
     options = JobOptions(engine="mine", iterations=7000)

@@ -16,7 +16,9 @@ export interface JobMetrics {
   artifact_format: string
   pipeline_mode: string
   camera_method?: string | null
+  /** `cpu`, `cuda:N`, `gpu:N` or `unknown`. */
   device: string
+  device_name?: string | null
 }
 
 /** What was chosen when the job was started. */
@@ -27,6 +29,7 @@ export interface JobOptions {
   cutout?: boolean | null
   detail?: Detail | null
   photo_angle?: string | null
+  device?: string | null
   one_photo?: boolean | null
 }
 
@@ -71,6 +74,8 @@ export interface HealthResponse {
   status: string
   inference_ready: boolean
   device: string | null
+  /** The graphics cards and the processor, the best first. Only for its operator. */
+  devices?: DeviceOption[]
   pipeline: string
   runtime_error?: string | null
   access?: AccessMode
@@ -84,6 +89,14 @@ export interface HealthResponse {
   engine_folder?: string | null
   /** Engine descriptions that could not be used. Only for its operator. */
   engine_problems?: EngineProblem[]
+}
+
+export interface DeviceOption {
+  id: string
+  kind: 'gpu' | 'cpu'
+  name: string
+  memory_bytes?: number | null
+  cores?: number | null
 }
 
 export interface EngineProblem {
@@ -115,6 +128,8 @@ export interface EngineOption {
   non_commercial?: boolean
   /** Added by the owner of the computer, not built in. */
   custom?: boolean
+  /** Ids of the devices that it can be told to use. */
+  devices?: string[]
 }
 
 /** Build the same photos again. What is left out stays as it was. */
@@ -125,6 +140,7 @@ export interface RebuildOptions {
   cutout?: boolean
   detail?: Detail
   photo_angle?: string
+  device?: string
 }
 
 export interface SceneBounds {

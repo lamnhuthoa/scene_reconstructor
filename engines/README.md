@@ -58,7 +58,7 @@ Everything in this folder except the examples is ignored by git, so your engine 
 | `non_commercial` | No | `true` shows a warning beside the licence |
 | `description` | No | One short sentence |
 | `needs_cuda` | No | `true` offers it only on computers with an NVIDIA card |
-| `[env]` | No | Extra environment variables |
+| `[env]` | No | Extra environment variables. The device that a person chose in the app wins over these |
 
 These words in `command` are replaced:
 
@@ -71,6 +71,10 @@ These words in `command` are replaced:
 | `{steps}` | Scene | The number of training steps the user chose |
 | `{photo}` | Photo | A PNG of the photo, turned upright |
 | `{triangles}` | Photo | The number of triangles the user chose |
+
+### The chosen device
+
+People can choose a card or the processor for a build. Your program gets that choice as `CUDA_VISIBLE_DEVICES`, which PyTorch, JAX and other CUDA programs follow by themselves: the chosen card is then their only one, and `-1` hides all cards. With **Automatic** the app sets nothing. If your program cannot work without a card, set `needs_cuda = true`, and the processor is not offered.
 
 ## What your program must write
 

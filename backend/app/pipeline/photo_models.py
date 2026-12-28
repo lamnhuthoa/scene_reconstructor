@@ -28,11 +28,11 @@ SCRIPTS = {
 }
 
 
-def missing_reason(model: PhotoModel, folder: Path, device: str) -> Optional[str]:
+def missing_reason(model: PhotoModel, folder: Path, has_card: bool) -> Optional[str]:
     """Why ``model`` cannot run here, or ``None`` when it can."""
     if not (folder / SCRIPTS[model]).exists() or not venv_python(folder).exists():
         return f"Not installed in {folder}. See docs/setup.md."
-    if model == PhotoModel.TRIPOSG and not device.startswith("cuda"):
+    if model == PhotoModel.TRIPOSG and not has_card:
         return "Needs an NVIDIA GPU with 8 GB of memory."
     return None
 
@@ -64,10 +64,13 @@ def build_command(
 class ScriptModelBuilder:
     """The ModelBuilder that runs a project's own command line script."""
 
-    def __init__(self, model: PhotoModel, folder: Path, runner: ProcessRunner) -> None:
+    def __init__(
+        self, model: PhotoModel, folder: Path, runner: ProcessRunner, environment: dict[str, str]
+    ) -> None:
         self._model = model
         self._folder = folder
         self._runner = runner
+        self._environment = environment
 
     async def build(self, photo: Path, work: Path, triangles: int) -> Path:
         command, output = build_command(self._model, self._folder, photo, work, triangles)
@@ -75,7 +78,7 @@ class ScriptModelBuilder:
             command,
             f"{INFO[self._model.value].name} model",
             cwd=self._folder,
-            env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
+            env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **self._environment},
         )
         if not output.exists():
             raise PipelineError(f"{INFO[self._model.value].name} did not write a model.")

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request
 
 from ..core.security import access_mode
+from ..domain.device import Device
 from ..domain.engine import Engine
 from .deps import ContainerDep
 
@@ -21,9 +22,20 @@ def _describe(choices: list[Engine], access: str) -> list[dict]:
             "homepage": engine.info.homepage,
             "non_commercial": engine.info.non_commercial,
             "custom": engine.custom is not None,
+            "devices": list(engine.devices) if access == "granted" else [],
         }
         for engine in choices
     ]
+
+
+def _describe_device(device: Device) -> dict:
+    return {
+        "id": device.id,
+        "kind": "cpu" if device.is_cpu else "gpu",
+        "name": device.name,
+        "memory_bytes": device.memory_bytes,
+        "cores": device.cores,
+    }
 
 
 @start.get("/")
@@ -50,6 +62,8 @@ def health(request: Request, container: ContainerDep) -> dict:
         "status": "healthy",
         "inference_ready": tools.ready,
         "device": tools.device,
+        # What is in a computer is the business of its operator only.
+        "devices": [_describe_device(device) for device in tools.devices if operator],
         "pipeline": "3dgrut",
         "runtime_error": problem,
         "access": access,

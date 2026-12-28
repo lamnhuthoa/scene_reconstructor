@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.datastructures import FormData
 
 from ..core.security import JobId, OperatorOnly
+from ..domain.device import AUTO
 from ..domain.engine import (
     ITERATIONS,
     CameraMethod,
@@ -32,6 +33,8 @@ _OPTIONS = {
     "cutout": {"type": "boolean", "default": False},
     "detail": {"type": "string", "enum": [d.value for d in Detail], "default": "balanced"},
     "photo_angle": {"type": "string", "enum": [a.value for a in PhotoAngle], "default": "level"},
+    # One that the engine lists in /health.
+    "device": {"type": "string", "default": AUTO, "examples": [AUTO, "cuda:0", "gpu:0", "cpu"]},
 }
 
 
@@ -56,6 +59,7 @@ def _read_options(form: FormData, container: ContainerDep) -> JobOptions:
         cutout=text("cutout").lower() in {"1", "true"},
         detail=text("detail", Detail.BALANCED.value),
         photo_angle=text("photo_angle", PhotoAngle.LEVEL.value),
+        device=text("device") or AUTO,
     )
 
 

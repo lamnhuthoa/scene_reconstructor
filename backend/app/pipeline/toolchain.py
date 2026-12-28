@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -110,60 +111,66 @@ def find_colmap(pipeline_dir: Path) -> Optional[str]:
     return None
 
 
-def detect_device(python: Path, known: Optional[str] = None) -> str:
-    """``cuda:0`` or ``cpu``. ``known`` is the answer of an earlier check."""
-    # Prefer probing the dedicated 3DGRUT runtime venv, because training
-    # runs there. The backend's own Python env can be CPU-only while the
-    # 3DGRUT venv has CUDA-enabled torch.
-    if python.exists():
-        try:
-            probe = (
-                "import torch; "
-                "ok=torch.cuda.is_available(); "
-                "name=torch.cuda.get_device_name(0) if ok else ''; "
-                "print(f'{int(ok)}|{name}')"
-            )
-            result = subprocess.run(
-                [str(python), "-c", probe],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=20,
-            )
-            if result.returncode == 0 and result.stdout:
-                flag, _, gpu_name = result.stdout.strip().rpartition("\n")[2].partition("|")
-                if flag == "1":
-                    logger.info("CUDA available in 3DGRUT runtime, using GPU (%s)", gpu_name)
-                    return "cuda:0"
-                if flag == "0":
-                    logger.warning("CUDA not available in 3DGRUT runtime; training will fall back to CPU")
-                    return "cpu"
-            logger.warning(
-                "Failed to probe CUDA in 3DGRUT runtime (exit %s): %s",
-                result.returncode,
-                result.stderr.strip(),
-            )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("CUDA probe in 3DGRUT runtime failed: %s", exc)
-        # No answer is not "no card": a training can leave too little time or
-        # memory for the probe.
-        if known:
-            return known
+_PROBE = (
+    "import torch; "
+    "ok=torch.cuda.is_available(); "
+    "name=torch.cuda.get_device_name(0) if ok else ''; "
+    "print(f'{int(ok)}|{name}')"
+)
 
-    # Fallback: probe current backend environment.
+
+def ask_torch(python: Path) -> Optional[bool]:
+    """Whether the PyTorch of this Python can use a card; ``None`` when it did not answer."""
+    if not python.exists():
+        return None
     try:
-        import torch
+        result = subprocess.run(
+            [str(python), "-c", _PROBE],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("Asking %s for a graphics card failed: %s", python, exc)
+        return None
+    flag, _, name = result.stdout.strip().rpartition("\n")[2].partition("|")
+    if result.returncode == 0 and flag in ("0", "1"):
+        logger.info("%s can use %s", python, name or "no graphics card")
+        return flag == "1"
+    logger.warning(
+        "%s did not say whether it can use a graphics card (exit %s): %s",
+        python, result.returncode, result.stderr.strip()[-300:],
+    )
+    return None
 
-        if torch.cuda.is_available():
-            name = torch.cuda.get_device_name(0)
-            logger.info("CUDA available, using GPU (%s)", name)
-            return "cuda:0"
-        logger.warning("CUDA not available, 3DGRUT training will fail")
-        return "cpu"
-    except ImportError:
-        logger.warning("PyTorch not installed, assuming CPU-only environment")
-        return "cpu"
+
+def detect_device(python: Path, known: Optional[str] = None) -> str:
+    """``cuda:0`` when 3DGRUT can use a card, or ``cpu``. ``known`` is the answer of an earlier check.
+
+    Asks the environment of 3DGRUT, because the training runs there. The Python
+    of the backend usually has no PyTorch at all.
+    """
+    answer = ask_torch(python)
+    if answer is None and python.exists() and known:
+        # No answer is not "no card": a training can leave too little time or
+        # memory for the check.
+        return known
+    if answer is None:
+        try:
+            import torch
+
+            answer = torch.cuda.is_available()
+        except ImportError:
+            answer = False
+    return "cuda:0" if answer else "cpu"
+
+
+def colmap_uses_gpu(text: str) -> Optional[bool]:
+    """Whether this COLMAP was built for NVIDIA cards, from its first line. ``None`` when it does not say."""
+    found = re.search(r"\bwith(out)? (?:CUDA|GPU)\b", text)
+    return None if found is None else found[1] is None
 
 
 def _detect_cuda_home() -> Optional[str]:

@@ -40,6 +40,7 @@ class BuildResult:
     artifact_format: str
     camera_method: Optional[str] = None
     registered_views: Optional[int] = None
+    device_name: Optional[str] = None
 
 
 class Builder:
@@ -60,14 +61,15 @@ class Builder:
         dataset, model_dir = workspace / "dataset", workspace / "model"
         output.mkdir(parents=True, exist_ok=True)
         # Fails now, not after an hour of finding cameras, when the engine is gone.
-        trainer = tools.trainer(options.engine)
+        chosen = tools.chosen_device(options.engine, options.device)
+        trainer = tools.trainer(options.engine, chosen)
 
         # They are already there when an earlier build of these photos had them.
         method = await asyncio.to_thread(read_camera_method, dataset)
         if method is None:
             await asyncio.to_thread(normalize_photos, photos, dataset)
             report("posing", "Finding where each photo was taken...")
-            method = await tools.camera_solver().solve(dataset, options.camera_method)
+            method = await tools.camera_solver(chosen).solve(dataset, options.camera_method)
             await asyncio.to_thread(save_camera_method, dataset, method)
 
         name = tools.engine_name(options.engine)
@@ -75,7 +77,7 @@ class Builder:
         used = f" on {len(views)} of {len(photos)} photos" if views else ""
         report("training", f"Training with {name} for {options.iterations:,} steps{used}...")
         try:
-            await trainer.train(dataset, model_dir, options.iterations)
+            said = await trainer.train(dataset, model_dir, options.iterations)
         finally:
             await asyncio.to_thread(_remove_copies, workspace)
 
@@ -94,7 +96,7 @@ class Builder:
         await asyncio.to_thread(files.copy_renders, model_dir, output)
 
         up = estimate_up(views)
-        device = tools.device or "cpu"
+        used = tools.used_device(options.engine, said or chosen)
         await asyncio.to_thread(
             files.write_manifest,
             output,
@@ -102,14 +104,16 @@ class Builder:
             engine=options.engine,
             iterations=options.iterations,
             views=len(views) or len(photos),
-            device=device,
+            device=used.id,
         )
         await self._optional("Finding the front", asyncio.to_thread(_add_front, job_dir, views))
         report("training", "Making the GLB model...")
         await self._optional(
             "GLB export", export_model(self._toolbox.runner, job_dir, options.detail)
         )
-        return BuildResult(device, "gaussian_ply", method, len(views) or len(photos))
+        return BuildResult(
+            used.id, "gaussian_ply", method, len(views) or len(photos), tools.name_of(used)
+        )
 
     async def _cut_out(self, tools: Tools, scene: Path, dataset: Path) -> None:
         if tools.segmenter is None:
@@ -143,7 +147,8 @@ class Builder:
         await asyncio.to_thread(prepare_photo, photo, prepared)
         report("training", f"Building the model with {tools.engine_name(options.engine)}...")
         triangles = TRIANGLES[options.detail]
-        built = await tools.model_builder(options.engine).build(prepared, work, triangles)
+        chosen = tools.chosen_device(options.engine, options.device)
+        built = await tools.model_builder(options.engine, chosen).build(prepared, work, triangles)
         if options.engine == PhotoModel.TRIPOSR:
             report("training", "Painting the model...")
             await asyncio.to_thread(
@@ -151,7 +156,8 @@ class Builder:
             )
         else:
             await asyncio.to_thread(copy_glb, built, output / files.MODEL)
-        return BuildResult(tools.device or "cpu", "glb")
+        used = tools.used_device(options.engine, chosen)
+        return BuildResult(used.id, "glb", device_name=tools.name_of(used))
 
 
 def _remove_copies(workspace: Path) -> None:

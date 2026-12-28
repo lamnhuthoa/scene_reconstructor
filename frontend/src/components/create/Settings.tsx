@@ -81,7 +81,7 @@ function PictureCells({ setting, disabled }: { setting: Setting; disabled: boole
   )
 }
 
-function SettingBlock({ setting, pictures, disabled }: { setting: Setting; pictures: boolean; disabled: boolean }) {
+function SettingBlock({ setting, pictures, notes, disabled }: { setting: Setting; pictures: boolean; notes: boolean; disabled: boolean }) {
   const chosen = chosenOption(setting)
   return (
     <div className="flex flex-col border-t px-pad py-3.5 md:max-lg:odd:border-r lg:flex-1 lg:justify-center short:py-1.5">
@@ -104,10 +104,7 @@ function SettingBlock({ setting, pictures, disabled }: { setting: Setting; pictu
           <p className="font-medium">{chosen?.label}</p>
         )}
       </div>
-      {/* A window this low has no room for it. The same words are the tip of each option. */}
-      <p className="text-meta text-ink-2 [@media(min-width:1024px)_and_(max-height:711px)]:hidden">
-        {chosen?.note ?? chosen?.description}
-      </p>
+      {notes && <p className="text-meta text-ink-2">{chosen?.note ?? chosen?.description}</p>}
     </div>
   )
 }
@@ -169,6 +166,9 @@ export default function Settings({ mode, choices, disabled }: { mode: Mode; choi
   // The bars, the start cell, the headings and this block itself need 452 px, and then each setting its share.
   const roomy = useMedia(`(min-height: ${452 + settings.length * (pictures ? 206 : 118)}px)`)
 
+  // A low window has no room for the lines under the settings. The same words are the tip of each option.
+  const notes = !useMedia(`(min-width: 1024px) and (max-height: ${settings.length > 4 ? 811 : 711}px)`)
+
   return (
     <>
       {engine && (
@@ -177,9 +177,9 @@ export default function Settings({ mode, choices, disabled }: { mode: Mode; choi
       <div className="flex flex-col md:max-lg:grid md:max-lg:grid-cols-2 lg:min-h-0 lg:flex-1">
         {settings.map((setting) =>
           wide ? (
-            <SettingBlock key={setting.id} setting={setting} pictures={pictures} disabled={disabled} />
+            <SettingBlock key={setting.id} setting={setting} pictures={pictures && setting.id !== 'device'} notes={notes} disabled={disabled} />
           ) : (
-            <SettingRow key={setting.id} setting={setting} pictures={pictures} disabled={disabled} />
+            <SettingRow key={setting.id} setting={setting} pictures={pictures && setting.id !== 'device'} disabled={disabled} />
           ),
         )}
         {/* On a tablet it takes the place that is free when the number of settings is odd. */}

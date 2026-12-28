@@ -35,7 +35,7 @@ Brush uses Vulkan. Without a card, it computes on the processor. That works, but
 | NVIDIA on Linux, with the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) | `--gpus all` |
 | AMD or Intel on Linux | `--device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)"` |
 
-**Neither has been tried yet.** If it works for you, or does not, please [open an issue](https://github.com/lamnhuthoa/scene_reconstructor/issues). While a scene trains, `nvidia-smi` or `radeontop` shows whether the card is busy.
+**Neither has been tried yet.** If it works for you, or does not, please [open an issue](https://github.com/lamnhuthoa/scene_reconstructor/issues). The **Computer** page lists the cards that the container can see, and the details of a finished scene say what Brush really used.
 
 ## Your own engines
 
