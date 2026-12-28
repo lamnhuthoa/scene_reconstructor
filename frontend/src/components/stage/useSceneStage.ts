@@ -8,6 +8,7 @@ import { placeDial } from './Dial'
 import { Source, StageEngine } from './engine'
 import type { Colour, FloorColours } from './floor'
 import { explain } from './load'
+import type { LayerId, Look, ModelInfo } from './looks'
 
 /** What stands behind the scene. The grey, white and dark ones are neutral, for judging colours.
  * On white, splats that render black are easy to tell from splats that are missing. */
@@ -44,6 +45,13 @@ export interface StageControls {
   toggleFullscreen: () => void
 }
 
+export interface ModelStage {
+  info: ModelInfo
+  look: Look
+  /** The edges of the triangles are shown. */
+  wires: boolean
+}
+
 /** A stage with one scene on it. Give it to `<StageView>`, and to `<StageTools>` wherever the page has room. */
 export interface SceneStage extends StageControls {
   phase: 'loading' | 'ready' | 'error'
@@ -55,6 +63,12 @@ export interface SceneStage extends StageControls {
   note: string
   /** Where the floor is lit, as a share of the height of the stage. */
   light: string | undefined
+  /** Ways to look at a model, and what it is made of. Null for splats. */
+  model: ModelStage | null
+  setLook: (look: Look, wires: boolean) => void
+  /** Pictures of the material laid flat, for a dialog. */
+  picture: (id: LayerId) => HTMLCanvasElement | null
+  uvLines: (size: number, colour: string) => HTMLCanvasElement | null
   onKeyDown: (event: KeyboardEvent) => void
   root: RefObject<HTMLDivElement | null>
   host: RefObject<HTMLDivElement | null>
@@ -103,6 +117,7 @@ export function useSceneStage({
   const [fullscreen, setFullscreen] = useState(false)
   const [note, setNote] = useState('')
   const [light, setLight] = useState<string>()
+  const [model, setModel] = useState<ModelStage | null>(null)
 
   // The scene opens with the ring as it is now. Later changes do not load it again.
   const opening = useRef({ ring, snapshotKey })
@@ -119,6 +134,7 @@ export function useSceneStage({
     setProgress(0)
     setBox(false)
     setTurning(false)
+    setModel(null)
 
     async function start(element: HTMLDivElement) {
       stage = new StageEngine(
@@ -135,6 +151,8 @@ export function useSceneStage({
       if (!active) return
       engine.current = stage
       setUp(stage.up)
+      const { looks } = stage
+      setModel(looks && { info: looks.info, look: looks.look, wires: false })
       setPhase('ready')
     }
 
@@ -223,6 +241,13 @@ export function useSceneStage({
     },
     note,
     light,
+    model,
+    setLook: (look, wires) => {
+      setModel(model && { ...model, look, wires })
+      engine.current?.setLook(look, wires)
+    },
+    picture: (id) => engine.current?.looks?.picture(id) ?? null,
+    uvLines: (size, colour) => engine.current?.looks?.uvLines(size, colour) ?? null,
     onKeyDown,
     root,
     host,

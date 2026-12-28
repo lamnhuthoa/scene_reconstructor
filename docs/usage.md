@@ -52,6 +52,16 @@ The page shows only what your computer supports, and remembers what you chose. A
 | Works in | Splat viewers | Three.js, Blender, game engines, slicers |
 | Size | Often hundreds of megabytes | A few megabytes |
 
+## Look at a model
+
+Under a GLB in the viewer, also one you open from your device:
+
+- **Lit** shows the whole material with light and shadow, **Unlit** only its colours, **Solid** only the shape in grey. **Wireframe** adds the edges of the triangles.
+- **Base color, Roughness, Metallic, Normal** show one layer of the material on the model. A layer without a picture shows the one value that holds everywhere, and is greyed out when the file has none.
+- **UV** opens the textures laid flat, with the lines where the surface is cut open. Up to 60,000 triangles, all edges are drawn.
+
+Models that this app makes from photos have only a base color. The photos contain their light already, so these models start unlit.
+
 <a id="three-js"></a>
 ## Three.js
 

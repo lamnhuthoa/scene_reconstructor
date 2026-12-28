@@ -27,6 +27,7 @@ import { FloorView, floorView, placeFloor } from '../../lib/turntable'
 import { CameraController } from './cameraLink'
 import { Floor, FloorColours } from './floor'
 import { Loaded, loadManifest, loadMesh, loadSplats, SceneFormat } from './load'
+import type { Look } from './looks'
 import { clearHaze, copyCanvas, findSubject } from './picture'
 
 export interface Source {
@@ -234,6 +235,17 @@ export class StageEngine implements CameraController {
       this.guides = [box, axes]
       this.scene.add(box, axes)
     }
+    this.redraw()
+  }
+
+  /** Null for splats. */
+  get looks() {
+    return this.loaded?.looks ?? null
+  }
+
+  setLook(look: Look, wires: boolean) {
+    this.looks?.show(look)
+    this.looks?.setWires(wires, this.guideColour)
     this.redraw()
   }
 

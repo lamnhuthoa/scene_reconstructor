@@ -36,7 +36,7 @@ Scene Reconstructor is a web app and a Python backend. Upload photos, let the ba
 - **Background removal** that keeps only the object, for example a guitar
 - **GLB export** with 20, 50 or 120 thousand triangles and a texture
 - **Ready to place**: models stand on the ground, centred, with Y up
-- **Browser viewer** for PLY, SPLAT, KSPLAT and GLB, on phones too. Files you open stay on your device
+- **Browser viewer** for PLY, SPLAT, KSPLAT and GLB, on phones too. Files you open stay on your device. Models can be seen lit, unlit, solid, as a wireframe, or one material layer and UV map at a time
 - **Your own engines**: add a trainer or a model with one small file. A form in the app writes it for you
 - **Compare**: build the same photos again with another engine, and turn both scenes side by side
 - **Job control**: live progress, logs, stopping and deleting, and a library of everything you built

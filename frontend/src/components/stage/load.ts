@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { Bounds, boundsOfPoints, FALLBACK_BOUNDS, Subject, Table, Vec3 } from '../../lib/framing'
 import { SceneManifest } from '../../types'
+import { ModelLooks } from './looks'
+import { Studio } from './studio'
 
 export type SceneFormat = 'ply' | 'splat' | 'ksplat' | 'glb'
 
@@ -20,6 +22,8 @@ export interface Loaded {
   settle: () => Promise<void>
   /** Turns the light with the scene. */
   light: (table: Table) => void
+  /** Other ways to draw a model. Splats have only one. */
+  looks?: ModelLooks
   dispose: () => void
 }
 
@@ -70,9 +74,9 @@ export async function loadMesh(
       if (event.total) onProgress((event.loaded / event.total) * 100)
     })
   ).scene
-  const sun = new THREE.DirectionalLight(0xffffff, 2)
-  const sky = new THREE.HemisphereLight(0xffffff, 0x9aa8a4, 2)
-  scene.add(model, sun, sun.target, sky)
+  scene.add(model)
+  const studio = new Studio(renderer, scene, model)
+  const looks = new ModelLooks(model)
   const bounds = boundsOf(new THREE.Box3().setFromObject(model)) ?? FALLBACK_BOUNDS
 
   const meshes: THREE.Mesh[] = []
@@ -88,20 +92,19 @@ export async function loadMesh(
     )
   })
   return {
+    looks,
     subject: { bounds, points },
     draw: (changed) => {
       if (changed) renderer.render(scene, camera)
       return false
     },
     settle: () => Promise.resolve(),
-    light: ({ center, up, right, front }) => {
-      const at = new THREE.Vector3(...center)
-      sun.target.position.copy(at)
-      sun.position.copy(at).addScaledVector(new THREE.Vector3(...up), 2)
-      sun.position.addScaledVector(new THREE.Vector3(...right), 1).addScaledVector(new THREE.Vector3(...front), 1.5)
-      sky.position.set(...up)
+    light: (table) => studio.turn(table, new THREE.Vector3(...bounds.center), bounds.radius),
+    dispose: () => {
+      looks.dispose()
+      studio.dispose()
+      disposeModel(model)
     },
-    dispose: () => disposeModel(model),
   }
 }
 
