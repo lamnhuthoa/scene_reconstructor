@@ -1,16 +1,24 @@
 <div align="center">
 
-# Scene Reconstructor
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo.svg" alt="Scene Reconstructor" height="64">
+  </picture>
+</h1>
 
-**Turn photos into 3D scenes and models, on your own computer.**
+**Turn photos into 3D scenes and models, on your own computer, with a built-in engine or your own.**
 
 [![CI](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml/badge.svg)](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml)
 
 **[Try the demo](https://scene-reconstructor.hoalamnhut.workers.dev/demo)**
 
-[Quick start](#quick-start) | [Results](#results) | [Engines](#engines) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
+[Quick start](#quick-start) | [The app](#the-app) | [Your own engine](#add-your-own-engine) | [Results](#results) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
 
-<img src="docs/images/demo.webp" alt="The demo scene in the browser viewer" width="800">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+  <img src="docs/images/home.webp" alt="The first page of the app, with the demo scene on its turntable" width="880">
+</picture>
 
 </div>
 
@@ -29,10 +37,23 @@ Scene Reconstructor is a web app and a Python backend. Upload photos, let the ba
 - **GLB export** with 20, 50 or 120 thousand triangles and a texture
 - **Ready to place**: models stand on the ground, centred, with Y up
 - **Browser viewer** for PLY, SPLAT, KSPLAT and GLB, on phones too. Files you open stay on your device
-- **Your own engines**: add a trainer or model with one small file
-- **Job control**: live progress, logs, cancelling, and a list of everything you built
+- **Your own engines**: add a trainer or a model with one small file. A form in the app writes it for you
+- **Compare**: build the same photos again with another engine, and turn both scenes side by side
+- **Job control**: live progress, logs, stopping and deleting, and a library of everything you built
 - **Photo check**: nudity and sexual content are refused on the server, before anything is stored
 - **Private by default**: without an access key, only the computer running the server can manage it
+
+## The app
+
+| Create: add photos, choose what to build | Follow the build |
+| --- | --- |
+| ![The Create page with 67 photos and the settings](docs/images/create.webp) | ![The photo on a ring with one mark for each photo, the steps and the log](docs/images/build.webp) |
+| **Look around, measure, download** | **Compare two engines** |
+| ![The finished scene on the turntable, with files and details](docs/images/viewer.webp) | ![Two builds of the same photos side by side, with a table of the differences](docs/images/compare.webp) |
+| **Every engine, with its licence** | **Describe your own engine** |
+| ![The Engines page](docs/images/engines.webp) | ![The form that writes engine.toml](docs/images/engine-form.webp) |
+
+It works on phones too, in light and dark, and can be installed as an app.
 
 ## Quick start
 
@@ -85,7 +106,7 @@ license = "MIT"
 homepage = "https://github.com/me/my-engine"
 ```
 
-Choose **Check again** on the Engines page, and it appears on the upload page with its licence. The app still finds the cameras, removes the background and makes the GLB. A small example that works without a graphics card is included:
+The Engines page of the app has a form that writes this file and checks it while you type. Put the file next to your program, choose **Check again**, and the engine is on the Create page with its licence. The app still finds the cameras, removes the background and makes the GLB. Build the photos of an old scene again to see how your engine compares. A small example that works without a graphics card is included:
 
 ```bash
 cp -r engines/examples/relief engines/relief
@@ -111,14 +132,6 @@ Measured on four CPU cores, without a graphics card:
 | Result | Clear from all sides and upright. The GLB has some rough edges and a little of the table under it | Recognisable but soft |
 
 3DGUT is the default because of the 3DGRUT project's own benchmark. It has not been run in this repository yet. The [pipeline page](docs/pipeline.md#which-tools-and-why) has all measurements, and the methods that were tried and removed.
-
-### In the app
-
-| Add photos | Choose what to build |
-| --- | --- |
-| ![The upload page with 67 photos](docs/images/upload.webp) | ![Quality, background removal, photo matching and triangle count](docs/images/options.webp) |
-| **Follow the build** | **Look around and measure** |
-| ![The three steps of a build, with the log](docs/images/progress.webp) | ![The GLB model with its size box and axes](docs/images/glb.webp) |
 
 ### One photo
 
@@ -166,6 +179,7 @@ Found a problem? Please [report it privately](SECURITY.md).
 - [Usage and API](docs/usage.md): photo tips, options, endpoints
 - [Pipeline](docs/pipeline.md): each step, and why these tools were chosen
 - [Architecture](docs/architecture.md): layers, decisions and security model
+- [Design](docs/design.md): the look of the app and its rules
 - [Deployment](docs/deployment.md): Cloudflare and a tunnel to your computer
 - [Third-party licences and credits](THIRD_PARTY.md): what you may use commercially
 - [3D printing](docs/printing.md): design proposal, not built yet
@@ -187,4 +201,4 @@ The code of this repository is under the [Apache License 2.0](LICENSE). You may 
 
 This does not cover the engines you install. Engines, models and libraries belong to their authors and keep their own licences, and some forbid commercial use. [THIRD_PARTY.md](THIRD_PARTY.md) lists each of them, with the papers to cite.
 
-The demo scene is generated by [`scripts/make_demo_scene.py`](scripts/make_demo_scene.py), inspired by the One Pillar Pagoda in Hanoi. The Buddha photos are from [dataset_buddha](https://github.com/alicevision/dataset_buddha) by Simone Gasparini, Fabien Castan and Yann Lanthony ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The 3D results in the picture were made from them with this app.
+The demo scene is generated by [`scripts/make_demo_scene.py`](scripts/make_demo_scene.py), inspired by the One Pillar Pagoda in Hanoi. The Buddha photos are from [dataset_buddha](https://github.com/alicevision/dataset_buddha) by Simone Gasparini, Fabien Castan and Yann Lanthony ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The scenes and models in the pictures were made from them with this app.

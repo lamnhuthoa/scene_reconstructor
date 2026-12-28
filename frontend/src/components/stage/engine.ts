@@ -281,6 +281,11 @@ export class StageEngine implements CameraController {
     return { target, axes: [right, up, front], distance: Math.hypot(...minus(position, target)) }
   }
 
+  setFront = (front: Vec3) => {
+    this.front = front
+    this.frame(this.up)
+  }
+
   /** A picture of the present view without the turntable and without a background. */
   async takePicture(): Promise<Omit<Snapshot, 'key' | 'savedAt'> | null> {
     if (!this.loaded) return null

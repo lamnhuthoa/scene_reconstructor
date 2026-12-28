@@ -487,6 +487,7 @@ function fakeStage(home: HomeFrame) {
   const start = outOfFrame(home, { position: [0, 0, 1], target: [0, 0, 0] })
   let view = start
   const applied = vi.fn()
+  const setFront = vi.fn()
   const controller: CameraController = {
     getCamera: () => view,
     applyCamera: (next) => {
@@ -500,12 +501,13 @@ function fakeStage(home: HomeFrame) {
       return () => listeners.delete(listener)
     },
     getHome: () => home,
+    setFront,
   }
   const move = (next: View) => {
     view = next
     listeners.forEach((listener) => listener(next))
   }
-  return { controller, move, applied, start }
+  return { controller, move, applied, setFront, start }
 }
 
 test('a view survives the way through another frame', () => {
@@ -532,6 +534,20 @@ test('stages in one frame see exactly the same, without an echo', () => {
   leave()
   a.move(a.start)
   expect(b.controller.getCamera()).toEqual(view)
+})
+
+test('the rings of stages in one frame agree on the front', () => {
+  for (const [sameFrame, told] of [
+    [true, [[FRAME.axes[2]]]],
+    [false, []],
+  ] as const) {
+    const link = new CameraLink(sameFrame)
+    const [a, b] = [fakeStage(FRAME), fakeStage({ ...FRAME, axes: [[0, 0, -1], [0, 1, 0], [1, 0, 0]] })]
+    link.join(a.controller)
+    link.join(b.controller)
+    expect(a.setFront).not.toHaveBeenCalled()
+    expect(b.setFront.mock.calls).toEqual(told)
+  }
 })
 
 test('stages with their own frames share the direction and the relative distance', () => {

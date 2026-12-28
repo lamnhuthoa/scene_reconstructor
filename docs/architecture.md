@@ -42,7 +42,7 @@ Photos are hard links (`pipeline/reuse.py`), or copies where the disk has no lin
 
 **A queue of one.** Two trainings on one card slow each other down or run out of memory, so jobs take turns (`MAX_RUNNING_JOBS`). More than `MAX_ACTIVE_JOBS` waiting or running are refused.
 
-**External programs as processes.** Engines need conflicting versions of CUDA and PyTorch, so each has its own environment. A process can be cancelled, and a crash does not take the server down.
+**External programs as processes.** Engines need conflicting versions of CUDA and PyTorch, so each has its own environment. A process can be cancelled, and a crash does not take the server down. The GLB export is a process of its own too, because it takes minutes and can only be stopped from outside. When the server is told to stop, all running programs end at once.
 
 ## Life of a job
 
@@ -89,6 +89,24 @@ What it does not cover: there are no user accounts, so everyone with the token c
 
 ## Web app
 
-React with Vite and Tailwind. `hooks/useBackend.tsx` turns the server's health into one state (offline, locked, starting, ready and so on), and `ServerNotice` explains it. The 3D code loads only on pages that show a scene. `SceneViewer` draws splats with GaussianSplats3D and GLB files with Three.js. It works without cross-origin isolation, which many static hosts cannot provide.
+React with Vite and Tailwind. [Design](design.md) explains how it looks and why.
 
-The access key is kept in the tab's session storage and sent only to the configured backend.
+| Folder in `frontend/src` | Holds |
+| --- | --- |
+| `pages/` | One file for each address. They load when they are opened |
+| `components/<page>/` | The parts of one page |
+| `components/job/` | What several pages do with a build: facts, downloads, build again, cancel, delete |
+| `components/ui/` | Buttons, panels, forms, dialogs |
+| `components/shell/` | The bars around every page |
+| `components/stage/` | The 3D stage and its turntable |
+| `hooks/`, `lib/`, `services/` | State of the backend and the jobs, helpers without a screen, and the API |
+
+**One state for the computer.** `hooks/useBackend.tsx` turns the answer of `/health` into one word: checking, offline, locked, starting, ready and so on. Every page asks for that word, so all of them say the same.
+
+**One list of jobs.** `hooks/useJobs.tsx` asks the server for all pages. It asks often while something is being built, rarely otherwise, and not at all in a hidden tab.
+
+**The stage.** `useSceneStage` opens splats with GaussianSplats3D and GLB files with Three.js. The 3D code loads only where a scene is shown, and a page never keeps more graphics contexts than it shows scenes. It works without cross-origin isolation, which many static hosts cannot provide. On the Compare page a `CameraLink` lets one stage move the other.
+
+**The form for `engine.toml`.** `lib/engineToml.ts` checks the same rules as `read_engine` in `backend/app/pipeline/custom.py`. Change both together.
+
+**What stays in the browser.** The access key is kept in the tab's session storage and sent only to the configured backend. The last settings and the theme are in the local storage. The last view of each scene is a small picture in IndexedDB, for Home and the library. Photos that wait for an upload live in memory and end with the tab.

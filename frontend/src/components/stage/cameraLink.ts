@@ -1,4 +1,4 @@
-import { HomeFrame, intoFrame, outOfFrame, View } from '../../lib/framing'
+import { HomeFrame, intoFrame, outOfFrame, Vec3, View } from '../../lib/framing'
 
 /** What a stage lets others do with its camera. */
 export interface CameraController {
@@ -9,6 +9,8 @@ export interface CameraController {
   onChange: (listener: (view: View) => void) => () => void
   /** The first view of the scene. */
   getHome: () => HomeFrame
+  /** Makes this the front of the scene, where its ring says 0, and goes to its first view. */
+  setFront: (front: Vec3) => void
 }
 
 /**
@@ -18,6 +20,7 @@ export interface CameraController {
 export class CameraLink {
   private readonly members = new Set<CameraController>()
   private last: View | null = null
+  private front: Vec3 | null = null
   private busy = false
 
   /** Scenes with cameras in common share a coordinate frame and see exactly the same view. Others
@@ -26,8 +29,14 @@ export class CameraLink {
 
   /** Lets a stage take part. Returns how to leave. */
   join(member: CameraController): () => void {
-    if (this.last) member.applyCamera(this.read(member, this.last))
-    else this.last = this.write(member, member.getCamera())
+    if (this.last) {
+      // Not every build knows its front, and both rings have to say the same.
+      if (this.sameFrame && this.front) member.setFront(this.front)
+      member.applyCamera(this.read(member, this.last))
+    } else {
+      this.last = this.write(member, member.getCamera())
+      this.front = member.getHome().axes[2]
+    }
     this.members.add(member)
     const stop = member.onChange((view) => this.follow(member, view))
     return () => {
