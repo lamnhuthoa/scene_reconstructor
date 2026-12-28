@@ -1,14 +1,29 @@
-import { Component, ReactNode } from 'react'
+import { Component, ReactNode, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { AlertIcon } from '../icons'
 import { Button, EmptyState, Region, Work } from '../ui'
+import { session } from '../../lib/storage'
 import { usePage } from './page'
 
 /** How browsers say that a part of the app could not be loaded. */
 const MISSING = /module script|dynamically imported module|preload css/i
 
+/** Counts the tries of index.html too. */
+const TRIES = 'scene-reconstructor.tries'
+const JUST_OPENED_MS = 15_000
+
 function Problem({ missing }: { missing: boolean }) {
   usePage({ title: 'Page not loaded' })
+  useEffect(() => {
+    // Opened in the middle of an update. Later there may be photos on the page that a reload would lose.
+    const tries = Number(session.read(TRIES))
+    if (!missing || performance.now() > JUST_OPENED_MS || tries >= 5) return
+    const timer = setTimeout(() => {
+      session.write(TRIES, String(tries + 1))
+      window.location.reload()
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [missing])
   return (
     <Work layout="whole">
       <Region area="main" className="flex">

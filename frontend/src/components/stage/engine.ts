@@ -243,6 +243,11 @@ export class StageEngine implements CameraController {
     return this.loaded?.looks ?? null
   }
 
+  /** Where the scene has its top now. */
+  get upNow(): Vec3 {
+    return this.camera.up.toArray()
+  }
+
   setLook(look: Look, wires: boolean) {
     this.looks?.show(look)
     this.looks?.setWires(wires, this.guideColour)

@@ -1,6 +1,6 @@
 # 3D printing: design proposal
 
-Status: proposal. None of this is built. It extends the app from "photos to a model" to "photos to a printed object", with an AI agent that can prepare a print but not start one.
+Status: proposal. Built so far: the viewer exports a model as 3MF or STL with a size in millimetres, and says whether its shape is closed. It extends the app from "photos to a model" to "photos to a printed object", with an AI agent that can prepare a print but not start one.
 
 ## How print tools work today
 

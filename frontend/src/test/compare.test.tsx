@@ -41,7 +41,7 @@ vi.mock('../components/stage/useSceneStage', async (original) => {
         act?.()
       }
       return {
-        phase, progress: 100, error: 'The file could not be read.', retry: use('retry'), note: '', light: undefined, model: null, setLook: () => undefined, picture: () => null, uvLines: () => null,
+        phase, progress: 100, error: 'The file could not be read.', retry: use('retry'), note: '', light: undefined, model: null, setLook: () => undefined, picture: () => null, uvLines: () => null, exporter: () => Promise.reject(new Error()),
         onKeyDown: () => undefined, root: parts[0], host: parts[1], dial: parts[2],
         ready: phase === 'ready', turning, up: 'auto', box, ring, backdrop: real.BACKDROPS[backdrop % 4], fullscreen: false, canFullscreen: true,
         toggleTurning: use('turn', () => setTurning(!turning)),
