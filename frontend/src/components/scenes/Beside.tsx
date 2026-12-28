@@ -1,7 +1,7 @@
 import { useBackend } from '../../hooks/useBackend'
 import { useMedia } from '../../hooks/useMedia'
 import { TipsPanel } from '../create/Tips'
-import { CompareIcon, IconType, ModelFileIcon, SplatsIcon } from '../icons'
+import { CompareIcon, IconType, ModelFileIcon, ViewerIcon } from '../icons'
 import { PagodaStage } from '../stage/Turntable'
 import { Column, Panel, Region, StartRows } from '../ui'
 
@@ -25,7 +25,7 @@ export function StartColumn() {
 }
 
 const PARTS: { icon: IconType; title: string; text: string }[] = [
-  { icon: SplatsIcon, title: 'Splat scene', text: 'To look around in, here or in other viewers.' },
+  { icon: ViewerIcon, title: 'Splat scene', text: 'To look around in, here or in other viewers.' },
   { icon: ModelFileIcon, title: 'GLB model', text: 'For Blender, Three.js and 3D printing programs.' },
   { icon: CompareIcon, title: 'Compare', text: 'The same photos built by two engines, side by side.' },
 ]

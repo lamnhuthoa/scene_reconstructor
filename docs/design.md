@@ -19,6 +19,21 @@ Each photo in the logo has two round corners, opposite each other. This "photo c
 - **The main action is part of the layout.** `DockedAction` reaches the edges of its place, and only a corner that touches nothing is round. A screen has one.
 - **Options are words.** The chosen one is inked in.
 
+## Icons
+
+The icons are cut from paper and folded at 45 degrees, like the logo. They are drawn on a grid of 24.
+
+- **Two planes.** The lit plane has the full text colour, the shaded one 66% of it. The lit plane alone must carry the meaning.
+- **Thin signs have one plane.** Check, plus, close, arrows and chevrons are never shaded.
+- **Strips are 3 wide on a grid of 1.5**, so straight edges are sharp at 16 and 24 pixels. Fine marks and gaps are 1.5.
+- **Folds and slopes are 45 degrees.** No outlines and no round line ends. Ends follow the pixel grid.
+- **Photos and sheets have the photo corner**, round at the top right and bottom left.
+- **Marks are real holes**, so an icon works on every surface.
+- **The needle** of the turntable is one triangle. It stands under the ring and under the solid of the Viewer.
+- **Where you are, the second plane is jade** (`key`). Create has one plane and becomes a full sheet with the plus cut out.
+- Only things that are round in life are round: sun, moon, clock, lens, backdrop, and the soles of shoes.
+- Sizes are 16, 20, 22 or 24 pixels. A new icon is checked at 16 first, light and dark.
+
 ## Colour
 
 | Token | Used for |

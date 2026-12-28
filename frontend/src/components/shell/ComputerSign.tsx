@@ -4,10 +4,10 @@ import { TickRing } from '../ui/status'
 
 /** Each sign, and where its drawing begins and ends on the grid of 24. */
 const SIGNS: Partial<Record<BackendState, { icon: IconType; look: string; from: number; to: number }>> = {
-  ready: { icon: CheckIcon, look: 'text-good', from: 4.5, to: 19.5 },
-  cannot_train: { icon: AlertIcon, look: 'text-bad', from: 2, to: 22 },
-  locked: { icon: KeyIcon, look: 'text-ink-2', from: 3, to: 20 },
-  local_only: { icon: KeyIcon, look: 'text-ink-2', from: 3, to: 20 },
+  ready: { icon: CheckIcon, look: 'text-good', from: 2.25, to: 21 },
+  cannot_train: { icon: AlertIcon, look: 'text-bad', from: 1.5, to: 22.5 },
+  locked: { icon: KeyIcon, look: 'text-ink-2', from: 1.5, to: 22.5 },
+  local_only: { icon: KeyIcon, look: 'text-ink-2', from: 1.5, to: 22.5 },
   starting: { icon: TickRing, look: 'text-ink-2', from: 1, to: 23 },
   checking: { icon: TickRing, look: 'text-ink-2', from: 1, to: 23 },
 }
@@ -28,7 +28,6 @@ export default function ComputerSign({
   const { icon: Icon, look, from, to } = sign
   return (
     <Icon
-      strokeWidth={2.1}
       className={look}
       style={{
         width: size,

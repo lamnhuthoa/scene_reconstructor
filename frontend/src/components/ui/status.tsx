@@ -69,7 +69,7 @@ export function StateTag({
       {tone === 'live' && !icon ? (
         <BuildSign className="h-4 w-4" />
       ) : (
-        Icon && <Icon strokeWidth={2} className={`h-4 w-4 ${TONES[tone].sign}`} />
+        Icon && <Icon className={`h-4 w-4 ${TONES[tone].sign}`} />
       )}
       {children}
     </span>
@@ -170,7 +170,7 @@ export function Steps({
             )}
             {state === 'done' ? (
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-dark text-on-dark">
-                <CheckIcon strokeWidth={2.2} className="h-4 w-4" />
+                <CheckIcon className="h-4 w-4" />
               </span>
             ) : state === 'now' ? (
               <BuildSign className="h-7 w-7" />

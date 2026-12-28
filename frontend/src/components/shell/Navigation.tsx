@@ -76,7 +76,7 @@ export function Rail() {
         aria-current={current ? 'page' : undefined}
         className={`${KEY} ${word ? 'h-[4.75rem]' : 'h-[4.25rem]'} shrink-0 gap-1.5 text-meta leading-4 ${look(current, place === CREATE && state === 'ready')}`}
       >
-        <Icon className="h-[22px] w-[22px]" />
+        <Icon className="h-6 w-6" />
         <span>
           {place.name}
           {word && <span className="block font-normal text-ink-2">{word}</span>}
@@ -116,7 +116,7 @@ export function TabBar() {
             aria-current={current ? 'page' : undefined}
             className={`${KEY} ${TAB_TEXT} min-w-0 flex-1 basis-0 gap-1 pb-[env(safe-area-inset-bottom)] ${look(current, place === CREATE && state === 'ready')}`}
           >
-            <Icon className="h-[22px] w-[22px]" />
+            <Icon className="h-6 w-6" />
             {place.name}
           </Link>
         )

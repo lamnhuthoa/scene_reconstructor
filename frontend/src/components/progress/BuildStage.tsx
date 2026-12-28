@@ -80,7 +80,7 @@ export default function BuildStage({
 
   let sign: ReactNode = null
   if (lostSince !== null) sign = <AlertIcon className="h-7 w-7 text-warn" />
-  else if (status === 'ready') sign = <CheckIcon strokeWidth={2.2} className="h-7 w-7 text-good" />
+  else if (status === 'ready') sign = <CheckIcon className="h-7 w-7 text-good" />
   else if (status === 'failed') sign = <AlertIcon className="h-7 w-7 text-bad" />
   else if (status === 'cancelled') sign = <StopIcon className="h-7 w-7 text-ink-2" />
 

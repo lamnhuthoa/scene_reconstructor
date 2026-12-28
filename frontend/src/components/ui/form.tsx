@@ -215,7 +215,7 @@ export function OptionList<T extends string>({
                 {option.extra && <div className="mt-1 [&_a]:relative [&_a]:z-10">{option.extra}</div>}
               </div>
             </div>
-            <CheckIcon strokeWidth={2.2} className={`mt-0.5 h-5 w-5 ${chosen ? '' : 'invisible'}`} />
+            <CheckIcon className={`mt-0.5 h-5 w-5 ${chosen ? '' : 'invisible'}`} />
           </div>
         )
       })}
@@ -263,7 +263,7 @@ export function Check({
           className="peer h-5 w-5 appearance-none bg-strong transition-colors [border-radius:2px_7px] checked:bg-dark disabled:opacity-50"
           {...props}
         />
-        <CheckIcon strokeWidth={2.4} className="pointer-events-none absolute h-3.5 w-3.5 text-on-dark opacity-0 peer-checked:opacity-100" />
+        <CheckIcon className="pointer-events-none absolute h-3.5 w-3.5 text-on-dark opacity-0 peer-checked:opacity-100" />
       </span>
       {children}
     </label>
@@ -313,7 +313,7 @@ export function Field({
         role={error ? 'alert' : undefined}
         className={`text-meta empty:hidden ${error ? 'flex items-start gap-1.5 text-bad' : 'text-ink-2'}`}
       >
-        {error && <AlertIcon strokeWidth={2} className="mt-px h-4 w-4" />}
+        {error && <AlertIcon className="mt-px h-4 w-4" />}
         {error ? <span className="min-w-0">{error}</span> : hint}
       </p>
     </div>
