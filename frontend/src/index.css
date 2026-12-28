@@ -41,37 +41,37 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --desk: #12231f;
-  --panel: #1b302c;
-  --raise: #2b453f;
-  --well: #142722;
-  --wall: #203934;
-  --stage: #2c4a44;
-  --lit: #42655d;
-  --ink: #eef5f3;
-  --ink-2: #c2d3ce;
-  --ink-3: #a3b8b2;
-  --line: #304a44;
-  --strong: #7f9a93;
-  --tint: #2b453f;
-  --tint-2: #36544d;
+  --desk: #000000;
+  --panel: #0c0d0d;
+  --raise: #2b2f2f;
+  --well: #171919;
+  --wall: #050606;
+  --stage: #141616;
+  --lit: #3c4240;
+  --ink: #f3f5f4;
+  --ink-2: #b9c0be;
+  --ink-3: #969e9b;
+  --line: #262929;
+  --strong: #767f7c;
+  --tint: #1d2020;
+  --tint-2: #2d3231;
   --key: #4fc9b0;
   --key-hi: #6fdac4;
-  --on-key: #06211c;
+  --on-key: #04201b;
   --now: #ff8a66;
   --now-edge: #ff8a66;
   --live: #ffab90;
   --warn: #f0c48a;
   --good: #7fdcc7;
   --bad: #ff9fb2;
-  --bad-tint: #4a2b34;
-  --bad-hover: #58343e;
-  --dark: #e6f1ee;
+  --bad-tint: #35161f;
+  --bad-hover: #47202b;
+  --dark: #f0f3f2;
   --dark-hi: #ffffff;
-  --on-dark: #10211e;
-  --tick: #b5cac4;
-  --rim: #7d9891;
-  --shade: rgb(0 0 0 / 0.45);
+  --on-dark: #0c0d0d;
+  --tick: #b4bcb9;
+  --rim: #7b8481;
+  --shade: rgb(0 0 0 / 0.62);
 }
 
 /* Sizes that several regions share. Bars hold words, so they grow with the size of the text. */
@@ -297,11 +297,11 @@
   }
 
   [data-theme='dark'] .inked {
-    --ink: #10211e;
-    --ink-2: #3e524e;
-    --ink-3: #50645f;
-    --strong: #6f8580;
-    --tint: #cfe0da;
+    --ink: #0c0d0d;
+    --ink-2: #474d4b;
+    --ink-3: #5a615f;
+    --strong: #767f7c;
+    --tint: #d8dcdb;
     --key: #0b6b5d;
     --now: #c2411c;
     --live: #a83a16;
@@ -345,16 +345,16 @@
 
   /* A shadow says nothing on a dark page, so there a dialog is brighter than the panels, and what is in it too. */
   [data-theme='dark'] .dialog {
-    --panel: #2b453f;
-    --line: #42605a;
-    --tint: #36544d;
-    --tint-2: #42655d;
+    --panel: #1b1e1e;
+    --line: #353a39;
+    --tint: #2b2f2f;
+    --tint-2: #3a4040;
     --key: #6fdac4;
     --key-hi: #8ce6d4;
   }
 
   [data-theme='dark'] .dialog::backdrop {
-    background: rgb(4 14 12 / 0.68);
+    background: rgb(0 0 0 / 0.72);
   }
 
   @media (max-width: 639px) {
