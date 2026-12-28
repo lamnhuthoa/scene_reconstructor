@@ -8,6 +8,8 @@ from typing import Optional, Sequence
 
 from pydantic import BaseModel
 
+from .device import AUTO
+
 
 class CameraMethod(str, Enum):
     """How camera positions are found. The first one is the default."""
@@ -103,6 +105,8 @@ class Engine:
     id: str
     reason: Optional[str] = None
     custom: Optional[EngineInfo] = None
+    # Ids of the devices it can be told to use, the best first.
+    devices: tuple[str, ...] = ()
 
     @property
     def available(self) -> bool:
@@ -132,5 +136,7 @@ class JobOptions(BaseModel):
     cutout: bool = False
     detail: Detail = Detail.BALANCED
     photo_angle: PhotoAngle = PhotoAngle.LEVEL
+    # The id of a device, or "auto".
+    device: str = AUTO
     # The engine builds from a single photo, without finding cameras.
     one_photo: bool = False

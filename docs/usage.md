@@ -25,6 +25,34 @@
 
 The page shows only what your computer supports, and remembers what you chose. After training, **Make the GLB again** on the page of a scene changes the number of triangles without training again.
 
+## Graphics card or processor
+
+The backend looks for graphics cards and the processor when it starts. The **Computer** page lists them, and **Detect again** looks once more, for example after you installed a driver.
+
+**Compute on** decides what a build uses. It is on the Computer page, on the Create page and in **Build again**, and is remembered in your browser.
+
+| Choice | What happens |
+| --- | --- |
+| Automatic | Each step takes the best device it can use. This is the default |
+| A card | Finding cameras, training and the image-to-3D model use this card and no other |
+| Processor | Your graphics card stays free. The build takes many times longer |
+
+The app offers only what the chosen engine can use, and nothing when there is only one way:
+
+| Engine | Can compute on |
+| --- | --- |
+| 3DGUT, TripoSG | NVIDIA cards |
+| Brush | NVIDIA, AMD, Intel and Apple cards. The processor on Linux, when Mesa's software driver (`lvp_icd`) is installed, as in the Docker image |
+| TripoSR, Stable Fast 3D | NVIDIA cards, when their PyTorch was built for CUDA, and the processor |
+| Your own | NVIDIA cards, and the processor unless `needs_cuda` is set |
+
+- COLMAP uses the card only when it was built for CUDA. The background removal and the GLB always use the processor.
+- When a computer has separate cards of different makers, Brush can be told to use only the NVIDIA ones. Automatic can still take the other.
+- To keep a card for other work, start the backend with `CUDA_VISIBLE_DEVICES`, for example `0`. The app then offers no other NVIDIA card.
+- After a build, its details say what it was computed on. For your own engine that is known only when you chose a device.
+
+The choice has been tested on the processor. With graphics cards, only the commands that the app gives to each program have been checked, not a real build.
+
 ## Build the same photos again
 
 **Build again** makes a new scene from the photos of an old one, with another engine or other options, without sending the photos again. This also works for failed and cancelled builds, as long as their photos are on your computer.
@@ -143,14 +171,14 @@ curl -X POST http://localhost:8002/api/upload \
   -F "training_iterations=7000" -F "cutout=true" -F "detail=light"
 ```
 
-`training_iterations`, `trainer`, `camera_method`, `cutout`, `detail` and `photo_angle` are optional.
+`training_iterations`, `trainer`, `camera_method`, `cutout`, `detail`, `photo_angle` and `device` are optional. `device` is `auto` or one that `/health` lists for the engine, such as `cuda:0` or `cpu`.
 
 To run the same photos through several engines, build the first job again. Every value can be left out, and is then taken from the old job:
 
 ```bash
 curl -X POST http://localhost:8002/api/jobs/JOB_ID/rebuild \
   -H "Content-Type: application/json" \
-  -d '{"engine": "brush", "camera_method": "sift", "iterations": 7000, "cutout": false, "detail": "light", "photo_angle": "level"}'
+  -d '{"engine": "brush", "camera_method": "sift", "iterations": 7000, "cutout": false, "detail": "light", "photo_angle": "level", "device": "auto"}'
 ```
 
 It answers like the upload. An empty text counts as left out. A 409 means that the photos are gone. The new job may wait in the queue while the first one still runs, and takes its cameras when its turn comes.

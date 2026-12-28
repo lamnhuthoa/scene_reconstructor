@@ -178,6 +178,33 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
+test('building again keeps the device while the engine can use it', async () => {
+  const on = (devices: string[]) => ({ available: true, devices })
+  const health: HealthResponse = {
+    ...HEALTH,
+    devices: [
+      { id: 'cuda:0', kind: 'gpu', name: 'NVIDIA RTX A3000 Laptop GPU' },
+      { id: 'cpu', kind: 'cpu', name: 'Some CPU' },
+    ],
+    engines: { ...HEALTH.engines!, trainers: [engine('3dgut', on(['cuda:0'])), engine('brush', on(['cuda:0', 'cpu']))] },
+  }
+  const built = job('a', { metrics: metrics({ pipeline_mode: 'brush' }), options: { ...OPTIONS, engine: 'brush', device: 'cpu' } })
+  serve(() => [built], { 'POST /api/jobs/a/rebuild': () => ({ body: { job_id: 'new', status: 'uploaded', message: '' } }) }, health)
+  const user = userEvent.setup()
+  show(<BuildAgain job={built} />)
+  await user.click(await buildAgain())
+  expect(screen.getByRole('radio', { name: 'Processor' })).toBeChecked()
+  await user.click(screen.getByRole('radio', { name: 'RTX A3000' }))
+
+  await user.click(screen.getByRole('button', { name: /^Change\s*engine$/ }))
+  await user.click(screen.getByRole('radio', { name: /3DGUT/ }))
+  await user.click(screen.getByRole('button', { name: /^Use / }))
+  // It only works on the card, so there is nothing to choose.
+  expect(screen.queryByRole('radiogroup', { name: 'Compute on' })).toBeNull()
+  await user.click(start())
+  await waitFor(() => expect(sent('/api/jobs/a/rebuild')).toEqual({ engine: '3dgut', device: 'auto' }))
+})
+
 test('building again starts from the old settings and sends only what was changed', async () => {
   serve(() => [SCENE], { 'POST /api/jobs/a/rebuild': () => ({ body: { job_id: 'new', status: 'uploaded', message: '' } }) })
   const user = userEvent.setup()
@@ -534,7 +561,7 @@ test('the facts of a job use the words of the app and leave out what is not know
     Triangles: 'Up to 50,000',
     'Time taken': '36 min 12 s',
     Size: '5.1 MB',
-    'Computed on': 'cuda:0',
+    'Computed on': 'NVIDIA graphics card',
   })
   expect(facts(SCENE)).not.toHaveProperty('Cameras from')
   expect(facts(result(LAB_SCENE))).toMatchObject({ Photos: '60 of 67 placed', Use: 'Non-commercial only', Size: '5.1 MB' })

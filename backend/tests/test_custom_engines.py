@@ -146,11 +146,11 @@ def test_folders_without_a_description_are_reported(tmp_path):
 def test_an_engine_that_cannot_run_says_why(tmp_path):
     folder = add(tmp_path, "a", BASE + "needs_cuda = true\n", train="")
     cuda = read_engine(folder / "engine.toml")
-    assert "CUDA" in cuda.problem("cpu") and cuda.problem("cuda:0") is None
+    assert "CUDA" in cuda.problem(False) and cuda.problem(True) is None
     (folder / "train.py").unlink()
-    assert "train.py was not found in its folder" in cuda.problem("cuda:0")
+    assert "train.py was not found in its folder" in cuda.problem(True)
     text = BASE.replace("{python}", "no-such-program")
-    assert "no-such-program" in read_engine(add(tmp_path, "b", text) / "engine.toml").problem("cpu")
+    assert "no-such-program" in read_engine(add(tmp_path, "b", text) / "engine.toml").problem(False)
 
 
 def test_results_outside_the_output_folder_are_refused(tmp_path):

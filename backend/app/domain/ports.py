@@ -7,17 +7,24 @@ camera solver is one new class and one line in ``pipeline/toolbox.py``.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable, Optional, Protocol
 
 import numpy as np
+
+from .device import Device
 
 Report = Callable[[str, str], None]
 
 
 class SceneTrainer(Protocol):
-    """Trains splats from a COLMAP dataset and writes ``export_last.ply``."""
+    """Trains splats from a COLMAP dataset and writes ``export_last.ply``.
 
-    async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None: ...
+    Returns what it computed on, when the program tells.
+    """
+
+    async def train(
+        self, dataset: Path, model_dir: Path, iterations: int
+    ) -> Optional[Device]: ...
 
     async def render_views(self, dataset: Path, model_dir: Path) -> None: ...
 

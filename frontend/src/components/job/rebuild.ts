@@ -3,6 +3,7 @@ import { ApiError } from '../../services/api'
 import { Detail, EngineOption, HealthResponse, JobSummary, RebuildOptions } from '../../types'
 import { AnyJob, engineOf, findEngine, isOnePhoto, sameScenes, sharesCameras } from './facts'
 import { hasAngle, QUALITIES } from '../../lib/choices'
+import { AUTO } from '../../lib/devices'
 
 /** Every engine for this number of photos, also those that are not ready. */
 export function enginesFor(job: AnyJob, health: HealthResponse | null): EngineOption[] {
@@ -51,6 +52,7 @@ const USUAL: Omit<Choices, 'engine'> = {
   cutout: false,
   detail: 'balanced' as Detail,
   photo_angle: 'level',
+  device: AUTO,
 }
 
 /** What the server takes for everything that is not sent to it. */
@@ -67,6 +69,7 @@ function kept(job: AnyJob, health: HealthResponse | null): Partial<Choices> {
     cutout: options.cutout ?? USUAL.cutout,
     detail: options.detail ?? USUAL.detail,
     photo_angle: options.photo_angle ?? USUAL.photo_angle,
+    device: options.device ?? USUAL.device,
   }
 }
 
@@ -87,6 +90,7 @@ export function startChoices(job: AnyJob, health: HealthResponse | null): Choice
     camera_method: methods.includes(method) ? method : (methods[0] ?? USUAL.camera_method),
     iterations: QUALITIES.some(({ iterations }) => iterations === steps) ? (steps as number) : USUAL.iterations,
     cutout: Boolean(before.cutout && health?.cutout),
+    device: before.device ?? USUAL.device,
   }
 }
 
@@ -94,8 +98,8 @@ export function startChoices(job: AnyJob, health: HealthResponse | null): Choice
 export function changesOf(job: AnyJob, health: HealthResponse | null, chosen: Choices): RebuildOptions {
   const before = kept(job, health)
   const used: (keyof Choices)[] = isOnePhoto(job)
-    ? ['engine', 'detail', ...(hasAngle(chosen.engine) ? (['photo_angle'] as const) : [])]
-    : ['engine', 'camera_method', 'iterations', 'cutout', 'detail']
+    ? ['engine', 'detail', 'device', ...(hasAngle(chosen.engine) ? (['photo_angle'] as const) : [])]
+    : ['engine', 'camera_method', 'iterations', 'cutout', 'detail', 'device']
   return Object.fromEntries(used.filter((key) => chosen[key] !== before[key]).map((key) => [key, chosen[key]]))
 }
 

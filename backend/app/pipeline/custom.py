@@ -21,6 +21,7 @@ from difflib import get_close_matches
 from pathlib import Path
 from typing import Iterable, Optional
 
+from ..domain.device import CPU, Device
 from ..domain.engine import RESERVED_IDS, Engine, EngineInfo
 from ..domain.errors import PipelineError
 from .ply import read_points
@@ -64,9 +65,9 @@ class CustomEngine:
         }
         return [_PLACEHOLDER.sub(lambda m: str(known[m[1]]), part) for part in self.command]
 
-    def problem(self, device: str) -> Optional[str]:
+    def problem(self, has_card: bool) -> Optional[str]:
         """Why this engine cannot run here, or ``None``."""
-        if self.needs_cuda and not device.startswith("cuda"):
+        if self.needs_cuda and not has_card:
             return f"{self.info.name} needs an NVIDIA GPU with CUDA."
         program, *others = self.arguments(
             dict.fromkeys(("dataset", "output", "photo", "steps", "triangles"), "")
@@ -187,16 +188,20 @@ def find_engines(root: Path) -> tuple[list[CustomEngine], dict[str, str]]:
     return list(found.values()), problems
 
 
-def _environment(engine: CustomEngine) -> dict[str, str]:
-    return {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **engine.env}
+def _environment(engine: CustomEngine, device: dict[str, str]) -> dict[str, str]:
+    """What the user chose wins over the file of the engine."""
+    return {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **engine.env, **device}
 
 
 class CustomTrainer:
     """The SceneTrainer for an engine of kind ``scene``."""
 
-    def __init__(self, engine: CustomEngine, runner: ProcessRunner) -> None:
+    def __init__(
+        self, engine: CustomEngine, runner: ProcessRunner, environment: Optional[dict[str, str]] = None
+    ) -> None:
         self._engine = engine
         self._runner = runner
+        self._environment = environment or {}
 
     async def train(self, dataset: Path, model_dir: Path, iterations: int) -> None:
         output = (model_dir / "custom").resolve()
@@ -208,7 +213,7 @@ class CustomTrainer:
             self._engine.arguments({"dataset": staged, "output": output, "steps": iterations}),
             f"{self._engine.info.name} training",
             cwd=self._engine.folder,
-            env=_environment(self._engine),
+            env=_environment(self._engine, self._environment),
             on_line=progress,
         )
         progress.save(model_dir / "loss_curve.json")
@@ -230,9 +235,12 @@ class CustomTrainer:
 class CustomModelBuilder:
     """The ModelBuilder for an engine of kind ``photo``."""
 
-    def __init__(self, engine: CustomEngine, runner: ProcessRunner) -> None:
+    def __init__(
+        self, engine: CustomEngine, runner: ProcessRunner, environment: Optional[dict[str, str]] = None
+    ) -> None:
         self._engine = engine
         self._runner = runner
+        self._environment = environment or {}
 
     async def build(self, photo: Path, work: Path, triangles: int) -> Path:
         output = (work / "custom").resolve()
@@ -243,24 +251,29 @@ class CustomModelBuilder:
             ),
             f"{self._engine.info.name} model",
             cwd=self._engine.folder,
-            env=_environment(self._engine),
+            env=_environment(self._engine, self._environment),
         )
         return self._engine.find_result(output)
 
 
-def as_choice(engine: CustomEngine, device: str) -> Engine:
-    return Engine(engine.id, engine.problem(device), engine.info)
+def as_choice(engine: CustomEngine, devices: tuple[Device, ...]) -> Engine:
+    cards = tuple(device.id for device in devices if device.has_cuda)
+    usable = cards if engine.needs_cuda else (*cards, CPU)
+    return Engine(engine.id, engine.problem(bool(cards)), engine.info, usable)
 
 
 def _main() -> int:
+    from .devices import find_devices
     from .toolchain import AI_PIPELINE_DIR, ENGINES_DIR, detect_device
 
     logger.disabled = True
     engines, problems = find_engines(ENGINES_DIR)
-    device = detect_device(venv_python(AI_PIPELINE_DIR / "3dgrut"))
+    has_card = any(device.has_cuda for device in find_devices()) or detect_device(
+        venv_python(AI_PIPELINE_DIR / "3dgrut")
+    ).startswith("cuda")
     print(f"Looking in {ENGINES_DIR}")
     for engine in engines:
-        print(f"  {engine.id}: {engine.problem(device) or 'ready'} (licence: {engine.info.license})")
+        print(f"  {engine.id}: {engine.problem(has_card) or 'ready'} (licence: {engine.info.license})")
     for name, problem in problems.items():
         print(f"  {name}: not usable, {problem}")
     if not engines and not problems:

@@ -56,6 +56,7 @@ class RebuildRequest(BaseModel):
     cutout: Optional[bool] = None
     detail: Optional[str] = None
     photo_angle: Optional[str] = None
+    device: Optional[str] = None
 
 
 @router.get("/status/{job_id}", response_model=JobResponse)

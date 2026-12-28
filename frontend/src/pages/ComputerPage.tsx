@@ -1,4 +1,4 @@
-import { ReactNode } from 'react'
+import { ReactNode, useState } from 'react'
 import { Link } from 'react-router-dom'
 import LogPanel from '../components/LogPanel'
 import { IconType, KeyIcon, NextIcon, OutIcon, UnpluggedIcon } from '../components/icons'
@@ -19,14 +19,17 @@ import {
   Panel,
   Region,
   Segmented,
+  Select,
   TextLink,
   Work,
 } from '../components/ui'
 import { BackendState, useBackend } from '../hooks/useBackend'
 import { ThemeChoice, useTheme } from '../hooks/useTheme'
+import { allDeviceChoices, deviceFacts, saveDevice, savedDevice, usableDevice } from '../lib/devices'
 import { engineText } from '../lib/engines'
 import { formatBytes } from '../lib/format'
 import { DEPLOY_URL, REPO_URL, SETUP_URL } from '../lib/links'
+import { refreshEngines } from '../services/api'
 import { canUseOwnComputer, DEFAULT_PORT, getLocalPort } from '../services/backend'
 import { EngineOption, HealthResponse } from '../types'
 
@@ -188,10 +191,13 @@ function names(engines: EngineOption[] | undefined): string | null {
 }
 
 function machineFacts(health: HealthResponse): Fact[] {
-  const { device, limits, cutout, photo_guard } = health
+  const { limits, cutout, photo_guard } = health
+  const { cards, processor } = deviceFacts(health)
   const onOff = (value: boolean | undefined) => (value === undefined ? null : value ? 'On' : 'Off')
   return [
-    ['Graphics card', device === 'cpu' ? 'None, it uses the processor' : (device ?? 'None found')],
+    ['Graphics card', cards],
+    ['Processor', processor],
+    ['Compute on', <DeviceSelect key="device" health={health} />],
     ['Photos for one scene', limits && `${limits.min_images} to ${limits.max_images}`],
     ['Size of one photo', limits && `Up to ${formatBytes(limits.max_image_bytes)}`],
     ['Background removal', onOff(cutout)],
@@ -199,12 +205,61 @@ function machineFacts(health: HealthResponse): Fact[] {
   ]
 }
 
+/** What the next build computes on. It can still be changed there. */
+function DeviceSelect({ health }: { health: HealthResponse }) {
+  const options = allDeviceChoices(health)
+  const [device, setDevice] = useState(savedDevice)
+  if (!options.length) return 'Automatic'
+  const chosen = usableDevice(device, options)
+  return (
+    <Select
+      aria-label="Compute on"
+      title={options.find(({ value }) => value === chosen)?.description}
+      value={chosen}
+      onChange={(event) => {
+        setDevice(event.target.value)
+        saveDevice(event.target.value)
+      }}
+      className="-my-1.5 w-44 text-left"
+    >
+      {options.map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </Select>
+  )
+}
+
+/** Looks for graphics cards and engines without a restart, for example after a driver was installed. */
+function LookAgain() {
+  const { refresh } = useBackend()
+  const [state, setState] = useState<'busy' | 'done' | 'failed' | null>(null)
+  async function look() {
+    setState('busy')
+    try {
+      await refreshEngines()
+      await refresh()
+      setState('done')
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <Button variant="word" edge="end" busy={state === 'busy'} onClick={() => void look()}>
+      <span aria-live="polite">
+        {state === 'busy' ? 'Looking' : state === 'failed' ? 'No answer, try again' : state === 'done' ? 'Checked' : 'Detect again'}
+      </span>
+    </Button>
+  )
+}
+
 function Machine({ health }: { health: HealthResponse }) {
   const { trainers, camera_methods, object_engines } = health.engines ?? {}
   const all = [trainers, camera_methods, object_engines].flatMap((group) => group ?? [])
   return (
     <>
-      <Panel title="This computer" area="facts" half>
+      <Panel title="This computer" area="facts" half action={<LookAgain />}>
         <FactRows fill rows={machineFacts(health)} />
       </Panel>
       <Panel

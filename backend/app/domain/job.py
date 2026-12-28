@@ -36,6 +36,7 @@ class JobMetrics(BaseModel):
     pipeline_mode: str = "3dgrut"
     camera_method: Optional[str] = None
     device: str = "cpu"
+    device_name: Optional[str] = None
 
 
 class Job(BaseModel):

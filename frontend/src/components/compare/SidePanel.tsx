@@ -1,3 +1,4 @@
+import { computedOn } from '../../lib/devices'
 import { formatDate, sceneName } from '../../lib/format'
 import { STATUS_WORDS } from '../../lib/status'
 import { JobPicture } from '../job'
@@ -40,7 +41,7 @@ export default function SidePanel({
           rows={[
             !ready && ['State', STATUS_WORDS[result.status]],
             [ready ? 'Built' : 'Started', formatDate(result.created_at)],
-            ready && ['Computed on', result.metrics?.device],
+            ready && ['Computed on', computedOn(result.metrics)],
           ]}
         />
       )}

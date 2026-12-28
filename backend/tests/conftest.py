@@ -19,8 +19,10 @@ from PIL import Image
 
 from app.container import Container
 from app.core.config import Settings
+from app.domain.device import Device
 from app.domain.engine import Engine
 from app.main import create_app
+from app.pipeline import devices
 from app.pipeline.builder import BuildResult
 from app.pipeline.photo_guard import PhotoGuard
 
@@ -49,6 +51,13 @@ class StrictAboutRed(PhotoGuard):
     def refuses(self, photo) -> bool:
         photo.seek(0)
         return Image.open(photo).convert("RGB").getpixel((0, 0))[0] > 200
+
+
+@pytest.fixture(autouse=True)
+def no_graphics_card(monkeypatch):
+    """The tests see the same computer everywhere. Those about cards add their own."""
+    monkeypatch.setattr(devices, "find_devices", lambda known=(): (Device("cpu", "Test CPU", cores=4),))
+    monkeypatch.setattr(devices, "_has_software_vulkan", lambda: True)
 
 
 @pytest.fixture

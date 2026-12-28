@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import sqlite3
 from contextlib import closing
@@ -62,10 +63,13 @@ def matching_command(
 class ColmapSolver:
     """The CameraSolver that runs the COLMAP command line."""
 
-    def __init__(self, colmap: str, runner: ProcessRunner, use_gpu: bool) -> None:
+    def __init__(
+        self, colmap: str, runner: ProcessRunner, use_gpu: bool, environment: dict[str, str]
+    ) -> None:
         self._colmap = colmap
         self._runner = runner
         self._use_gpu = use_gpu
+        self._environment = environment
 
     async def solve(self, dataset: Path, method: str) -> str:
         """Solve camera positions; return the method that worked.
@@ -105,10 +109,12 @@ class ColmapSolver:
         await self._runner.run(
             extraction_command(self._colmap, method, database, photos, self._use_gpu),
             "COLMAP feature extraction",
+            env={**os.environ, **self._environment},
         )
         await self._runner.run(
             matching_command(self._colmap, method, database, self._use_gpu),
             "COLMAP feature matching",
+            env={**os.environ, **self._environment},
         )
 
         model = await self._map_incrementally(dataset)

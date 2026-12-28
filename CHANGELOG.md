@@ -2,6 +2,13 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
+## Unreleased
+
+- The Computer page lists the graphics cards and the processor, and finds new ones without a restart
+- **Compute on** chooses a card or the processor for a build. Over the API it is `device`, for an upload and for building again. Own engines get the choice as `CUDA_VISIBLE_DEVICES`
+- COLMAP uses an NVIDIA card also when 3DGRUT is not installed, if it was built for CUDA
+- The details of a scene say what Brush really used, not what the backend expected
+
 ## [1.1.0] - 2026-12-28
 
 ### New

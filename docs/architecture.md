@@ -76,6 +76,7 @@ outputs/<job id>/
 | --- | --- |
 | A stranger uses or stops the server | `API_TOKEN`, compared in constant time. Without a token, only direct requests from the same computer count, which excludes tunnels and proxies |
 | A web page posts to `localhost` | Writes need a known `Origin`. Checking `Host` stops DNS rebinding |
+| A stranger learns what hardware you have | Names of cards and the processor are only told to the operator |
 | A job id such as `..` reaches other files | A strict pattern for ids, and the real path must be inside `outputs/` |
 | A huge upload fills the disk | The body is counted while it streams. Files, size and pixel count are limited |
 | A huge request fills the memory | FastAPI reads a JSON body before it checks access, so the job routes stop at 64 KB (`SmallBodyRoute`) |

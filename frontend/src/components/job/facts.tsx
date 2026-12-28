@@ -3,6 +3,7 @@ import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { DETAILS } from '../../lib/detail'
 import { engineText, ONE_PHOTO_ENGINES } from '../../lib/engines'
+import { computedOn } from '../../lib/devices'
 import { countOf, formatBytes, formatDate, formatDateShort, formatDuration, formatElapsed } from '../../lib/format'
 import { isActive, isRunning, jobPath } from '../../lib/status'
 import { EngineOption, HealthResponse, JobResult, JobSummary } from '../../types'
@@ -184,7 +185,7 @@ export function jobFacts(job: AnyJob, { health, jobs, short = false }: FactConte
     ['Size', bytes ? formatBytes(bytes) : null],
     [ready ? 'Built' : isActive(job.status) && !isRunning(job.status) ? 'Added' : 'Started', formatDate(job.created_at)],
     // Before a job is done the server only knows a default.
-    !short && ready && ['Computed on', job.metrics?.device],
+    !short && ready && ['Computed on', computedOn(job.metrics)],
   ]
   return rows.filter((row): row is Fact => Array.isArray(row) && Boolean(row[1]))
 }

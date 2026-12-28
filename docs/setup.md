@@ -96,7 +96,9 @@ Memory figures come from each project's own page.
 | "Your computer cannot build now" | The message names the missing tool. Install it and choose **Check again** on the Engines page |
 | Your own engine is not offered | The Engines page says what is wrong with its `engine.toml` or what is missing. See [Add your own engine](../engines/README.md) |
 | "Nothing answered on port 8002" | Start the backend. Allow the browser to reach the local network. Safari may block this, so use another browser or the local web app |
-| 3DGRUT is not offered | Run the CUDA check above. The backend log lists the engines it found |
+| 3DGRUT is not offered | Run the CUDA check above. The backend log lists the devices and engines it found |
+| The Computer page does not list your graphics card | Install its driver, then choose **Detect again**. NVIDIA cards are found with `nvidia-smi`, so that command has to work in a terminal. **Automatic** can use a card that is not listed |
+| "No Discrete GPU device found" | Brush cannot reach the chosen card. Update its driver, or choose **Automatic** |
 | "This server only accepts its own computer" | Set `API_TOKEN`, as described in [Deployment](deployment.md) |
 | The web app runs on a phone or another computer and cannot upload | Add its address, such as `http://192.168.1.20:5173`, to `ALLOWED_ORIGINS` |
 | COLMAP finds no cameras | Take more photos with more overlap, or choose **Difficult photos** |

@@ -497,6 +497,57 @@ test('the last settings are remembered, but an engine that is gone is not chosen
   expect(await screen.findByRole('radio', { name: 'High quality' })).toBeChecked()
 })
 
+const CARDS = [
+  { id: 'cuda:0', kind: 'gpu', name: 'NVIDIA RTX A3000 Laptop GPU', memory_bytes: 6 * 1024 ** 3 },
+  { id: 'cpu', kind: 'cpu', name: 'Intel(R) Core(TM) i7-11800H @ 2.30GHz', cores: 16 },
+]
+const onCards = {
+  ...READY,
+  devices: CARDS,
+  engines: {
+    ...READY.engines,
+    trainers: [
+      { ...READY.engines.trainers[0], devices: ['cuda:0'] },
+      { ...READY.engines.trainers[2], devices: ['cuda:0', 'cpu'] },
+    ],
+  },
+}
+
+test('a build computes on the chosen device, when its engine can use it', async () => {
+  health = onCards
+  const { unmount } = open()
+  const user = userEvent.setup()
+  // 3DGUT only works on the card, so there is nothing to choose.
+  expect(await screen.findByText('3DGUT')).toBeVisible()
+  expect(screen.queryByText('Compute on')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: /^Change ?engine/ }))
+  await user.click(within(screen.getByRole('dialog')).getByText('Lab splats'))
+  await user.click(screen.getByRole('button', { name: 'Use Lab splats' }))
+  expect(radio('Automatic')).toBeChecked()
+  expect(radio('RTX A3000')).toBeVisible()
+  await user.click(radio('Processor'))
+  expect(screen.getByTitle(/Takes many times longer/)).toBeVisible()
+  await add(photos(3))
+  await user.click(start())
+  expect(sent[0].form.get('device')).toBe('cpu')
+  unmount()
+
+  // The card and the choice of another day.
+  open()
+  expect(await screen.findByRole('radio', { name: 'Processor' })).toBeChecked()
+})
+
+test('a device that is gone is not sent', async () => {
+  localStorage.setItem(CHOICES_STORAGE, '{"many":"lab","device":"cuda:7"}')
+  health = onCards
+  open()
+  expect(await screen.findByRole('radio', { name: 'Automatic' })).toBeChecked()
+  await add(photos(3))
+  await userEvent.click(start())
+  expect(sent[0].form.has('device')).toBe(false)
+})
+
 test('settings that this computer does not offer are left out', async () => {
   health = {
     ...READY,

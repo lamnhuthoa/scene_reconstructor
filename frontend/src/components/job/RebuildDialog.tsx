@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { DETAILS } from '../../lib/detail'
+import { deviceChoices, usableDevice } from '../../lib/devices'
 import { engineText } from '../../lib/engines'
 import { countOf, sceneName } from '../../lib/format'
 import { rebuildJob } from '../../services/api'
@@ -87,6 +88,8 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false }: Omit<RebuildDia
   // It can be gone since, for example after another look at the engine folder.
   if (!engines.some(({ id, available }) => available && id === chosen.engine)) chosen.engine = start.engine
   const engine = findEngine(chosen.engine, health)
+  const devices = deviceChoices(engine, health)
+  chosen.device = usableDevice(chosen.device, devices)
   const onePhoto = isOnePhoto(job)
   const methods = (health?.engines?.camera_methods ?? []).filter(({ available }) => available)
   const method = findEngine(chosen.camera_method, health)
@@ -177,6 +180,18 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false }: Omit<RebuildDia
         onChange={(detail) => choose({ detail })}
       />
     </Setting>,
+  )
+  settings.push(
+    devices.length > 0 && (
+      <Setting key="device" title="Compute on" note={devices.find(({ value }) => value === chosen.device)?.description}>
+        <Segmented
+          label="Compute on"
+          options={devices.map(({ value, label, description }) => ({ value, label, title: description }))}
+          value={chosen.device}
+          onChange={(device) => choose({ device })}
+        />
+      </Setting>
+    ),
   )
   const shown = settings.filter(Boolean)
 
