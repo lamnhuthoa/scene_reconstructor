@@ -7,7 +7,7 @@
   </picture>
 </h1>
 
-**Turn photos into 3D scenes and models, on your own computer, with a built-in engine or your own.**
+**Photos to 3D on your own hardware. Run COLMAP and Gaussian splatting on your GPU, or plug in your own engine. Your photos stay on your machine.**
 
 [![CI](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml/badge.svg)](https://github.com/lamnhuthoa/scene_reconstructor/actions/workflows/ci.yml)
 
@@ -19,51 +19,59 @@
 
 </div>
 
-Scene Reconstructor is a web app and a Python backend. Upload photos, let the backend build the scene, then explore it in the browser or download it for Three.js, Blender or a game engine.
+Scene Reconstructor is a self-hosted workbench for 3D reconstruction: a Python backend that runs the tools, and a web app to start builds, follow them, and compare the results.
 
-**It runs on your own computer and graphics card.** Your photos stay there, and there is no account or fee. The [published copy](https://scene-reconstructor.hoalamnhut.workers.dev) of the web app shows the demo, opens 3D files, and can [use the backend on your computer](docs/setup.md#use-it-from-the-published-web-app).
+It is made for researchers and developers who want to run a pipeline themselves. An **engine** is the program that does the 3D work, either a splat trainer or an image-to-3D model. Use a built-in one, or [add yours with one file](#add-your-own-engine).
 
 | You have | You get | How |
 | --- | --- | --- |
-| 20 or more overlapping photos of a place or an object | A Gaussian splat scene (`.ply`) and a textured model (`.glb`) | COLMAP finds the cameras, then 3DGUT or Brush trains the scene |
-| One photo of an object | A model (`.glb`) | An AI model builds the shape and guesses the hidden sides |
+| 20 or more overlapping photos of a place or an object | A Gaussian splat scene (`.ply`) and a mesh with materials (`.glb`) | COLMAP finds the cameras, then 3DGUT or Brush trains the scene |
+| One photo of an object | A mesh (`.glb`) | An image-to-3D model builds the shape and guesses the hidden sides |
 
 ## Privacy
 
-Your photos, scenes and models stay on the computer that runs the backend. There is no cloud service behind the app.
+Your photos, scenes and models stay on the computer that runs the backend. There is no cloud service, no account and no tracking.
 
 | Data | Where it is |
 | --- | --- |
-| Photos, camera positions, logs, scenes and models | In the `outputs` folder of the backend, or where `OUTPUTS_DIR` points |
-| 3D files you open in the viewer, and exports to 3MF, STL, OBJ or USDZ | Only in your browser. Nothing is uploaded |
-| Theme, last settings, and a small picture of each scene you viewed | In your browser |
+| Photos, camera positions, logs, scenes and models | In the backend's `outputs` folder, or where `OUTPUTS_DIR` points |
+| 3D files you open in the viewer, and exports to 3MF, STL, OBJ or USDZ | Only in your browser |
+| Theme, last settings, and a small picture of each scene you viewed | Only in your browser |
 
-- **The published web app is only a page.** When you connect it, your browser talks directly to the backend on your own computer. The website never receives your photos.
-- **No account and no tracking** in the code of this app.
-- **Only your computer has access.** Without an access key, the backend obeys only the computer it runs on.
-- **The internet is used to download**, not to send your data: the tools you install, the weights of AI models, and the 89 MB photo check on first use. The check then runs locally.
+- **The [hosted web app](https://scene-reconstructor.hoalamnhut.workers.dev) is only the interface.** Connect it, and your browser talks directly to the backend on your computer. The website never receives your photos.
+- **Only your computer can start, change or delete builds**, unless you set an access key.
+- **The internet is used for downloads only**: the tools you install, model weights, and an 89 MB photo check on first use, which then runs locally.
 
-What this cannot promise:
+Some things are outside the app's control:
 
-- **Engines are separate programs with your rights**, also those you add. Use only engines you trust, or block their network access.
-- **A backend on a rented or shared server** gets your photos there. Set `API_TOKEN` and read [Deployment](docs/deployment.md) first.
-- **Anyone with the link to a scene** can view it if they can reach your backend.
-- **NVIDIA's viser viewer** can be opened from your local network on port 8080 while it runs. It starts only when you choose it.
+- **Engines run with your rights and could go online.** Use only engines you trust, or block their network access.
+- **On a rented or shared server**, your photos are on that server. Set `API_TOKEN` and read [Deployment](docs/deployment.md) first.
+- **A link to a scene opens that scene** for anyone who can reach your backend. It does not show the photos or logs.
+- **NVIDIA's viser viewer**, while you have it open, can be reached from your local network on port 8080.
 
-To remove a finished scene completely, delete its folder in `outputs`. Failed and cancelled ones can be deleted in the app.
+To erase a finished build, delete its folder in `outputs`. Failed and cancelled builds can be deleted in the app.
 
 ## Features
 
-- **Background removal** that keeps only the object, for example a guitar
-- **GLB export** with 20, 50 or 120 thousand triangles, and a material with base color, roughness, metallic and normal
-- **Ready to place**: models stand on the ground, centred, with Y up
-- **Browser viewer** for PLY, SPLAT, KSPLAT and GLB, on phones too. Files you open stay on your device. Models can be seen lit, unlit, solid, as a wireframe, or one material layer and UV map at a time
-- **Export to 3MF, STL, OBJ and USDZ** for printing, Blender and AR, written in the browser from any GLB
-- **Your own engines**: add a trainer or a model with one small file. A form in the app writes it for you
-- **Compare**: build the same photos again with another engine, and turn both scenes side by side
-- **Job control**: live progress, logs, stopping and deleting, and a library of everything you built
-- **Photo check**: nudity and sexual content are refused on the server, before anything is stored
-- **Private by default**: without an access key, only the computer running the server can manage it
+**Build**
+
+- Remove the background and keep only the object
+- Get a GLB with 20, 50 or 120 thousand triangles, upright, centred, with base color, normal and estimated roughness
+- Follow progress and logs live, and stop a build at any time
+
+**Experiment**
+
+- Add a trainer or an image-to-3D model with one `engine.toml`. A form in the app writes it for you
+- Build the same photos again with another engine, from the same cameras, and turn both results side by side
+- See the licence of every engine, with a warning when it forbids commercial use
+
+**View and export**
+
+- Open PLY, SPLAT, KSPLAT and GLB files in the browser, on phones too
+- Inspect models lit, unlit, solid, as a wireframe, by material layer or by UV map
+- Export any GLB to 3MF, STL, OBJ or USDZ
+
+Photos with nudity or sexual content are refused before anything is stored.
 
 ## The app
 
@@ -75,7 +83,7 @@ To remove a finished scene completely, delete its folder in `outputs`. Failed an
 | **Every engine, with its licence** | **Describe your own engine** |
 | ![The Engines page](docs/images/engines.webp) | ![The form that writes engine.toml](docs/images/engine-form.webp) |
 
-It works on phones too, in light and dark, and can be installed as an app.
+It also works on phones, has a light theme, and can be installed as an app.
 
 ## Quick start
 
@@ -98,20 +106,20 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. The demo scene and the viewer work right away, without a graphics card. To build from your own photos, install an engine.
+Open <http://localhost:5173>. The demo scene and the viewer work right away, without a graphics card. To build from your own photos, install at least one engine with the [setup guide](docs/setup.md).
 
 ## Engines
 
 | Engine | Builds | Needs | Licence |
 | --- | --- | --- | --- |
-| [3DGUT](https://github.com/nv-tlabs/3dgrut) with [COLMAP](https://colmap.github.io/) | Scenes, the default | NVIDIA GPU with CUDA | Apache-2.0, BSD-3-Clause |
+| [3DGUT](https://github.com/nv-tlabs/3dgrut) with [COLMAP](https://colmap.github.io/) | Scenes. The default | NVIDIA GPU with CUDA. Untested in this project | Apache-2.0, BSD-3-Clause |
 | [Brush](https://github.com/ArthurBrussee/brush) with COLMAP | Scenes | Any recent GPU | Apache-2.0, BSD-3-Clause |
 | [TripoSR](https://github.com/VAST-AI-Research/TripoSR) | Models from one photo | About 6 GB of GPU memory, or a slower run on the CPU | MIT |
-| [Stable Fast 3D](https://github.com/Stability-AI/stable-fast-3d) | Models from one photo | About 6 GB of GPU memory. Not tried here yet | Stability AI Community License |
-| [TripoSG](https://github.com/VAST-AI-Research/TripoSG) | Models from one photo, without colours | 8 GB of GPU memory. Not tried here yet | MIT, with a non-commercial part |
+| [Stable Fast 3D](https://github.com/Stability-AI/stable-fast-3d) | Models from one photo | About 6 GB of GPU memory. Untested in this project | Stability AI Community License |
+| [TripoSG](https://github.com/VAST-AI-Research/TripoSG) | Models from one photo, without colours | 8 GB of GPU memory. Untested in this project | MIT, with a non-commercial part |
 | Your own | Either | What it needs | You name it |
 
-The [setup guide](docs/setup.md) explains each installation. The app detects what is installed and offers only what works.
+The app detects what is installed and offers only what works.
 
 ### Add your own engine
 
@@ -128,13 +136,15 @@ license = "MIT"
 homepage = "https://github.com/me/my-engine"
 ```
 
-The Engines page of the app has a form that writes this file and checks it while you type. Put the file next to your program, choose **Check again**, and the engine is on the Create page with its licence. The app still finds the cameras, removes the background and makes the GLB. Build the photos of an old scene again to see how your engine compares. A small example that works without a graphics card is included:
+Put the file next to your program and choose **Check again** on the Engines page. Your engine then appears on the Create page. The app still does the rest: it finds the cameras, removes the background, makes the GLB and shows the result.
+
+To see how your engine compares, build the photos of an earlier scene again. To try the format first, copy the included example, which needs no graphics card:
 
 ```bash
 cp -r engines/examples/relief engines/relief
 ```
 
-See [Add your own engine](engines/README.md) for all entries.
+The Engines page also has a form that writes `engine.toml` and checks it as you type. All entries are in [Add your own engine](engines/README.md).
 
 ## Results
 
@@ -142,7 +152,7 @@ See [Add your own engine](engines/README.md) for all entries.
 
 ![A photo of a stone Buddha head, the splat scene and the GLB model](docs/images/many-photos.webp)
 
-*Left: one of 67 photos. Middle: the splat scene. Right: the GLB model with 50,000 triangles, coloured from the photos.*
+*Left: one of 67 photos. Top right: the splat scene. Bottom right: the GLB with 50,000 triangles.*
 
 Measured on four CPU cores, without a graphics card:
 
@@ -151,9 +161,9 @@ Measured on four CPU cores, without a graphics card:
 | Photos placed by COLMAP | 67 | 48, with 0.11% position error |
 | Training with Brush | 2,500 steps at 560 pixels | 1,500 steps at 400 pixels |
 | Whole path, photos to GLB | 36 minutes | 18 minutes |
-| Result | Clear from all sides and upright. The GLB has some rough edges and a little of the table under it | Recognisable but soft |
+| Result | Clear from all sides. The GLB has rough edges and a bit of the table under it | Recognisable but soft |
 
-3DGUT is the default because of the 3DGRUT project's own benchmark. It has not been run in this repository yet. The [pipeline page](docs/pipeline.md#which-tools-and-why) has all measurements, and the methods that were tried and removed.
+3DGUT is the default because of the results its authors published. It needs an NVIDIA card and has not been measured in this project yet. The [pipeline page](docs/pipeline.md#which-tools-and-why) has all measurements, and the methods that were tried and removed.
 
 ### One photo
 
@@ -162,14 +172,16 @@ TripoSR builds a model with 50,000 triangles in one to two minutes on the same c
 ## Use a model in Three.js
 
 ```js
+import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
+const scene = new THREE.Scene()
 const { scene: model } = await new GLTFLoader().loadAsync('/model.glb')
 scene.add(model) // stands on y = 0, centred on the origin
 scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 3))
 ```
 
-The material reacts to the lights of your scene. The colours come from photos and already contain some light, so the [usage guide](docs/usage.md#three-js) also shows how to draw the model exactly as in the photos.
+Without a light the model is black. The photos already contain the light of the room, so the [usage guide](docs/usage.md#three-js) also shows how to draw the model exactly as photographed.
 
 ## How it works
 
@@ -183,14 +195,13 @@ flowchart LR
     Store -->|PLY, GLB| Browser
 ```
 
-Each engine sits behind a small interface, so replacing one does not touch the rest. See [Architecture](docs/architecture.md).
+The backend starts each engine as a separate program, so engines with conflicting versions of CUDA or PyTorch can live side by side. See [Architecture](docs/architecture.md).
 
 ## Security
 
+- Without `API_TOKEN`, only requests from the server's own computer can manage builds. With it, every such request needs the token
+- Uploads are limited in size while they arrive, and files that are not photos are refused
 - Job ids are checked on every route, so a request cannot leave the `outputs` folder
-- Uploads are limited while they arrive, and their real content is checked before anything is saved
-- Managing the server takes `API_TOKEN`, or a request from the server's own computer when no token is set
-- People with the link to a scene can view it. Your photos, logs and other scenes stay private
 - Previews are stored without photo metadata such as GPS positions
 
 Found a problem? Please [report it privately](SECURITY.md).
@@ -205,7 +216,7 @@ Found a problem? Please [report it privately](SECURITY.md).
 - [Design](docs/design.md): the look of the app and its rules
 - [Deployment](docs/deployment.md): Cloudflare and a tunnel to your computer
 - [Third-party licences and credits](THIRD_PARTY.md): what you may use commercially
-- [3D printing](docs/printing.md): design proposal, not built yet
+- [3D printing](docs/printing.md): a proposal for slicing and printing. Only the export is built
 
 ## Development
 
@@ -214,14 +225,14 @@ Found a problem? Please [report it privately](SECURITY.md).
 (cd frontend && npm run lint && npm test && npm run build)
 ```
 
-CI runs the same checks on every push. The tests use stand-ins for COLMAP and the trainers, so they prove that the steps connect, not how good a scene looks.
+CI runs the same checks on every push. The tests use stand-ins for COLMAP and the trainers. They show that the steps work together, not how good a scene looks.
 
 See [Contributing](CONTRIBUTING.md) before you open a pull request.
 
 ## Licence and credits
 
-The code of this repository is under the [Apache License 2.0](LICENSE). You may use, change and share it, also commercially, as long as you keep the licence and the credits in [NOTICE](NOTICE), and mark the files you changed.
+The code is under the [Apache License 2.0](LICENSE). You may use, change and share it, also commercially, if you keep the licence and the credits in [NOTICE](NOTICE) and mark the files you changed.
 
-This does not cover the engines you install. Engines, models and libraries belong to their authors and keep their own licences, and some forbid commercial use. [THIRD_PARTY.md](THIRD_PARTY.md) lists each of them, with the papers to cite.
+This does not cover the engines you install. Engines, models and libraries keep the licences of their authors, and some forbid commercial use. [THIRD_PARTY.md](THIRD_PARTY.md) lists each of them, with the papers to cite.
 
 The demo scene is generated by [`scripts/make_demo_scene.py`](scripts/make_demo_scene.py), inspired by the One Pillar Pagoda in Hanoi. The Buddha photos are from [dataset_buddha](https://github.com/alicevision/dataset_buddha) by Simone Gasparini, Fabien Castan and Yann Lanthony ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The scenes and models in the pictures were made from them with this app.
