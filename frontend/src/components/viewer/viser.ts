@@ -49,6 +49,7 @@ export function useViser(jobId: string, enabled: boolean): Viser {
   const [busy, setBusy] = useState(false)
   // An answer to a question from before Start or Stop says nothing any more.
   const latest = useRef(0)
+  const open = useRef(0)
   const on = enabled && canManage
 
   const running = status?.status === 'starting' || status?.status === 'running'
@@ -57,7 +58,9 @@ export function useViser(jobId: string, enabled: boolean): Viser {
 
   const check = useCallback(async () => {
     const question = ++latest.current
+    open.current += 1
     const answer = await getViserStatus().catch(() => null)
+    open.current -= 1
     // It is an extra, so a lost connection is not worth a message.
     if (answer && question === latest.current) setStatus(answer)
   }, [])
@@ -67,7 +70,8 @@ export function useViser(jobId: string, enabled: boolean): Viser {
     void check()
     const timer = setInterval(
       () => {
-        if (!document.hidden) void check()
+        // Asked again too early, a slow answer would always be an old one.
+        if (!document.hidden && !open.current) void check()
       },
       mine && running && !live ? BUSY_MS : CALM_MS,
     )

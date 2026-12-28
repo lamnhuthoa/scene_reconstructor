@@ -1,5 +1,5 @@
 import { engineText } from '../../lib/engines'
-import { EngineOption, HealthResponse, JobSummary } from '../../types'
+import { EngineOption, HealthResponse } from '../../types'
 
 type Engines = NonNullable<HealthResponse['engines']>
 
@@ -82,8 +82,6 @@ export const allEngines = (health: HealthResponse | null): EngineOption[] => {
   const { trainers = [], camera_methods = [], object_engines = [] } = health?.engines ?? {}
   return [...trainers, ...camera_methods, ...object_engines]
 }
-
-export const engineOf = (job: JobSummary) => job.options?.engine ?? job.metrics?.pipeline_mode ?? null
 
 const names = (engines: EngineOption[]) => engines.map((engine) => engine.name || engineText(engine.id).name).join(', ')
 const count = (number: number, word: string) => `${number} ${word}${number === 1 ? '' : 's'}`

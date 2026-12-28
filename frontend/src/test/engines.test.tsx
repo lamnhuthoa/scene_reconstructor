@@ -125,7 +125,7 @@ test('every engine stands in its group, with its licence and what is missing', a
 })
 
 test('an engine leads to Create, and to its scenes when there are any', async () => {
-  jobs = [job('a', 'lab_splats'), { ...job('b', 'x'), options: { engine: 'triposg' } }]
+  jobs = [job('a', 'lab_splats'), { ...job('b', 'x'), metrics: null, options: { engine: 'triposg' } }]
   open()
   const lab = await row('Lab splats')
   expect(await within(lab).findByRole('link', { name: 'Use it, Lab splats' })).toHaveAttribute('href', '/upload?engine=lab_splats')
@@ -161,6 +161,9 @@ test('a locked server shows its engines and asks for the key', async () => {
   open()
   expect(await row('Lab splats')).toHaveTextContent('Ready')
   expect(screen.getByLabelText('Access key')).toBeVisible()
+  // The key comes first, because the steps need it.
+  const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+  expect(headings.indexOf('Unlock')).toBe(headings.indexOf('Add your own engine') - 1)
   expect(screen.queryByRole('link', { name: /Use it/ })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull()
 })
@@ -184,6 +187,17 @@ test('while the computer starts nothing is called missing', async () => {
   expect(screen.queryByText('Not ready')).toBeNull()
   await userEvent.click(button)
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/refresh'))).toBe(false)
+})
+
+test('nothing shows until its place is known, but not longer than a second', async () => {
+  now = () => ({ body: health([LAB]) })
+  const answers = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation((url, init) => (url.endsWith('/api/jobs') ? new Promise(() => undefined) : answers(url, init)))
+  open()
+  await row('Lab splats')
+  const list = screen.getByRole('region', { name: 'Engines' })
+  expect(list).toHaveClass('invisible')
+  await waitFor(() => expect(list).not.toHaveClass('invisible'), { timeout: 2000 })
 })
 
 test('a backend that does not list its engines yet still gets a full page', async () => {
@@ -264,7 +278,7 @@ test('descriptions that could not be read are listed with their folder and the r
     body: health([LAB], {
       engine_problems: [
         { folder: 'nerf-test', problem: 'command must use {output}' },
-        { folder: 'two', problem: 'the id lab_splats is used twice' },
+        { folder: 'two', problem: 'the id lab_splats is also used in engines/lab. Give one of them another id.' },
       ],
     }),
   })
@@ -272,7 +286,7 @@ test('descriptions that could not be read are listed with their folder and the r
   const panel = (await screen.findByRole('heading', { name: '2 could not be read' })).closest('section')!
   expect(within(panel).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     'engines/nerf-testcommand must use {output}',
-    'engines/twothe id lab_splats is used twice',
+    'engines/twothe id lab_splats is also used in engines/lab. Give one of them another id.',
   ])
 })
 
@@ -382,6 +396,24 @@ test('a word goes to where the cursor is', async () => {
   await user.click(screen.getByRole('button', { name: '{output}' }))
   expect(command).toHaveValue('run\n--out={output}\nlast\n{steps}')
   expect(command.selectionStart).toBe(18)
+})
+
+test.each<[string, string, number, string, string]>([
+  ['an empty field', '', 0, '{python}', '{python}'],
+  ['another word', '{python}', 8, '{dataset}', '{python}\n{dataset}'],
+  ['an argument', '{python}\ntrain.py', 17, '{dataset}', '{python}\ntrain.py\n{dataset}'],
+  ['the next line', 'a\nb', 1, '{dataset}', 'a\n{dataset}\nb'],
+  ['what follows it', 'train.py', 0, '{python}', '{python}\ntrain.py'],
+  ['a path that goes on', 'a\n/model.glb', 2, '{output}', 'a\n{output}/model.glb'],
+  ['a quote', 'a\n--name="', 10, '{steps}', 'a\n--name="{steps}'],
+])('a word stays an argument of its own: beside %s', async (_, text, cursor, word, result) => {
+  await describeIt()
+  type('Command', text)
+  const command = field('Command')
+  command.focus()
+  command.setSelectionRange(cursor, cursor)
+  await userEvent.click(screen.getByRole('button', { name: word }))
+  expect(command).toHaveValue(result)
 })
 
 test('a whole command line can be split into arguments', async () => {

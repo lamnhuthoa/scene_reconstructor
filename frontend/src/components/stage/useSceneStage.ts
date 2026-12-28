@@ -247,11 +247,7 @@ export function useSceneStage({
     toggleBox: () => setBox(!box),
     toggleRing: () => {
       setRing(!ring)
-      try {
-        local.write(RING_STORAGE, ring ? 'off' : 'on')
-      } catch {
-        // Then it is only remembered on this page.
-      }
+      local.write(RING_STORAGE, ring ? 'off' : 'on')
     },
     nextBackdrop: () => {
       const next = BACKDROPS[(BACKDROPS.indexOf(backdrop) + 1) % BACKDROPS.length]

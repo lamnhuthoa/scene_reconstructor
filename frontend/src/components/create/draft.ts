@@ -19,11 +19,13 @@ interface Draft {
   progress: number
   /** Why the last upload failed. */
   error: string | null
+  /** It failed while another page was open, and nobody has read why yet. */
+  missed: boolean
   /** The job that just started, until the page has opened it. */
   started: string | null
 }
 
-const EMPTY: Draft = { photos: { many: [], one: [] }, sending: null, progress: 0, error: null, started: null }
+const EMPTY: Draft = { photos: { many: [], one: [] }, sending: null, progress: 0, error: null, missed: false, started: null }
 
 /*
  * The draft lives outside the page, so that a look at the engines or at another scene loses
@@ -34,7 +36,7 @@ let nextId = 0
 let upload: AbortController | null = null
 /** The page with the photos. */
 const listeners = new Set<() => void>()
-/** The bars around every page, which only show how far the upload is. */
+/** The bars around every page, which only show how far the upload is, and when it failed. */
 const onlookers = new Set<() => void>()
 
 function update(change: Partial<Draft>) {
@@ -55,9 +57,14 @@ export function useDraft(): Draft {
   return useSyncExternalStore(subscribe, () => draft)
 }
 
-/** How much was sent, from 0 to 1, or null while nothing is on its way. */
-export function useUploadProgress(): number | null {
-  return useSyncExternalStore(lookOn, () => (draft.sending ? draft.progress : null))
+/** How much was sent, from 0 to 1, or null while nothing is on its way. `failed` until the page has said why. */
+export function useUploadNews(): number | 'failed' | null {
+  return useSyncExternalStore(lookOn, () => (draft.sending ? draft.progress : draft.missed ? 'failed' : null))
+}
+
+/** The page with the photos is open now, and it says why. */
+export function readError() {
+  if (draft.missed) update({ missed: false })
 }
 
 const newPhoto = (file: File): Photo => ({ id: nextId++, file, preview: URL.createObjectURL(file) })
@@ -67,7 +74,7 @@ const sameFile = (file: File) => `${file.size} ${file.lastModified} ${file.name}
 
 function setPhotos(mode: Mode, photos: Photo[]) {
   // What went wrong was about the photos before.
-  update({ photos: { ...draft.photos, [mode]: photos }, error: null })
+  update({ photos: { ...draft.photos, [mode]: photos }, error: null, missed: false })
 }
 
 /** Adds photos behind the others, or replaces the one photo. Says how many were left out, and why. */
@@ -129,7 +136,7 @@ export function stopUpload() {
 /** Sends the photos. Closing the tab would stop that, so the browser asks first. */
 export async function sendPhotos(mode: Mode, options: UploadOptions) {
   if (draft.sending) return
-  update({ sending: mode, progress: 0, error: null })
+  update({ sending: mode, progress: 0, error: null, missed: false })
   const { signal } = (upload = new AbortController())
   window.addEventListener('beforeunload', stay)
   try {
@@ -141,7 +148,7 @@ export async function sendPhotos(mode: Mode, options: UploadOptions) {
   } catch (cause) {
     // Who stops it knows why it ended.
     const error = signal.aborted ? null : cause instanceof Error ? cause.message : 'The upload failed.'
-    update({ sending: null, error })
+    update({ sending: null, error, missed: error !== null && !listeners.size })
   } finally {
     window.removeEventListener('beforeunload', stay)
   }

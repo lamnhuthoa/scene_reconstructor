@@ -46,7 +46,8 @@ function Scene({ jobId }: { jobId: string }) {
 
   usePage({
     title: job ? sceneName(job.original_filename) : 'Scene',
-    back: canManage ? { to: '/jobs', label: 'Back to the scenes' } : undefined,
+    // Somebody who only has the link to a scene has no list to go back to.
+    back: canManage || problem ? { to: '/jobs', label: 'Back to the scenes' } : undefined,
     hint: shown
       ? 'Drag to turn, scroll to move closer. Arrow keys, plus and minus work too.'
       : 'The demo and your own 3D files open in the Viewer.',
@@ -57,7 +58,7 @@ function Scene({ jobId }: { jobId: string }) {
   return problem ? <SceneProblem problem={problem} state={state} onRetry={() => void reload()} /> : <SceneWaiting />
 }
 
-/** A scene with the GLB that was made on this page. The server keeps only what was chosen for the build. */
+/** A scene with the GLB that was made on this page, until the result is loaded again. */
 function withModel(job: AnyJob, made: ReturnType<typeof useModel>['made']): AnyJob {
   if (!made) return job
   return {
@@ -123,7 +124,7 @@ function ReadyScene({ job: loaded, reload }: { job: AnyJob; reload: () => Promis
         setWantViser(next === 'viser')
         if (next !== 'viser') setChosen(next)
       }}
-      className={`w-full shrink-0 ${live ? 'sm:w-80' : 'sm:w-56'}`}
+      className={`w-full shrink-0 ${live ? 'xl:w-80' : 'xl:w-56'}`}
     />
   )
 

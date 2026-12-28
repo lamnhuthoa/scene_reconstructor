@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ReactNode, useRef, useState } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -399,6 +399,61 @@ test('a job that is already gone counts as deleted, and the focus goes to the pa
   expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
+/** A server that takes its time to delete. `answer` ends the wait. */
+function serveSlowly() {
+  let jobs = [FAILED]
+  serve(() => jobs)
+  const plain = fetchMock.getMockImplementation()!
+  let answer = () => {}
+  fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method !== 'DELETE') return plain(url, init)
+    await new Promise<void>((resolve) => (answer = resolve))
+    jobs = []
+    return new Response('{"deleted":true}')
+  })
+  return () => act(async () => answer())
+}
+
+test('once the deletion has begun, nothing pretends to stop it', async () => {
+  const answer = serveSlowly()
+  show(<List />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete living-room' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  const dialog = screen.getByRole('alertdialog')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Keep it' }))
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.getByRole('button', { name: 'Deleting' })).toBeVisible()
+  await answer()
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+})
+
+test('whoever left the page while a job was deleted is not moved again', async () => {
+  const answer = serveSlowly()
+  const onDeleted = vi.fn()
+  function Page() {
+    const [here, setHere] = useState(true)
+    return here ? (
+      <>
+        <button onClick={() => setHere(false)}>Leave</button>
+        <DeleteJob job={FAILED} onDeleted={onDeleted} />
+      </>
+    ) : (
+      <input aria-label="Elsewhere" />
+    )
+  }
+  show(<Page />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+  fireEvent.click(screen.getByText('Leave'))
+  await userEvent.click(screen.getByLabelText('Elsewhere'))
+  const asked = fetchMock.mock.calls.length
+  await answer()
+  await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(asked))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  expect(onDeleted).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Elsewhere')).toHaveFocus()
+})
+
 test('a build is cancelled only after a question', async () => {
   const cancel = vi.fn(() => ({ body: { job_id: 'r', status: 'cancelled', message: '' } }))
   serve(() => [], { 'POST /api/cancel/r': cancel })
@@ -510,6 +565,8 @@ test('names of engines and lines about a job', () => {
   expect(buildLabel(COFFEE, HEALTH)).toBe('TripoSR, Balanced')
   expect(buildLabel(old(COFFEE), HEALTH)).toBe('TripoSR')
   expect([COFFEE, old(COFFEE), result(COFFEE), SCENE, old(SCENE)].map(isOnePhoto)).toEqual([true, true, true, false, false])
+  // For models from before it kept that, the server says that they are not from one photo.
+  expect(isOnePhoto({ ...COFFEE, options: { ...COFFEE.options!, one_photo: false } })).toBe(true)
 })
 
 test('scenes of the same photos', () => {

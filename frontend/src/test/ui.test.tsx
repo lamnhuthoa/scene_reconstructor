@@ -188,7 +188,7 @@ test('an own engine is chosen in the picker, and the choice counts only when it 
   await user.click(screen.getByRole('button', { name: 'Use Lab splats' }))
   expect(onChange).toHaveBeenCalledExactlyOnceWith('my_splats')
   expect(onClose).toHaveBeenCalledOnce()
-  expect(screen.getByRole('link', { name: 'Add your own engine' })).toHaveAttribute('href', '/engines')
+  expect(screen.getByRole('link', { name: 'Describe an engine' })).toHaveAttribute('href', '/engines/new')
 })
 
 test('one Tab stop for a row of tabs, and the arrow keys move in it', async () => {

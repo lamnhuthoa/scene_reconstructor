@@ -137,7 +137,7 @@ test('a visitor sees the demo, what the app does, and the way to an own computer
   expect(link('What you need', how)).toHaveAttribute('href', '/computer')
 
   const own = await region('Use your own engine')
-  expect(link('Add an engine', own)).toHaveAttribute('href', '/engines/new')
+  expect(link('Describe an engine', own)).toHaveAttribute('href', '/engines/new')
   expect(link('All engines', own)).toHaveAttribute('href', '/engines')
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/api/jobs'))).toBe(false)
@@ -287,13 +287,16 @@ test('nothing runs: facts of the scene, and the way to compare it with its twin'
     device: 'cuda:0',
   }
   connected([
-    job('second', 'ready', { metrics, ply_bytes: 5_396_436, source_id: 'first' }),
+    job('second', 'ready', { metrics, input_count: 67, ply_bytes: 5_396_436, source_id: 'first' }),
     job('other', 'ready', { source_id: null }),
     job('first', 'ready', { source_id: 'first' }),
   ])
   const { unmount } = open()
   const facts = await region('About this scene')
-  expect(facts).toHaveTextContent('Made withLab splats')
+  // The words that the other pages have for the same facts.
+  expect(facts).toHaveTextContent('EngineLab splats')
+  expect(facts).toHaveTextContent('QualityHigh quality, 30,000 steps')
+  expect(facts).toHaveTextContent('Photos66 of 67 placed')
   expect(facts).toHaveTextContent('Time taken22 min 2 s')
   expect(facts).toHaveTextContent('Size5.1 MB')
   expect(link('Compare', facts)).toHaveAttribute('href', '/compare?a=second&b=first')
@@ -367,12 +370,12 @@ test('own engines come first and start a build, also from one photo', async () =
     'Lab splatsYoursMany photos',
     'Relief labYoursOne photo',
     'Mesh labYoursNot ready',
-    'Add another engine',
+    'Describe an engine',
   ])
   expect(link(/^Lab splats/, panel)).toHaveAttribute('href', '/upload?engine=lab_splats')
   expect(link(/^Relief lab/, panel)).toHaveAttribute('href', '/upload?mode=one&engine=relief')
   expect(link(/^Mesh lab/, panel)).toHaveAttribute('href', '/engines')
-  expect(link('Add another engine', panel)).toHaveAttribute('href', '/engines/new')
+  expect(link('Describe an engine', panel)).toHaveAttribute('href', '/engines/new')
   expect(link('All 7 engines', panel)).toHaveAttribute('href', '/engines')
   unmount()
 
@@ -381,13 +384,13 @@ test('own engines come first and start a build, also from one photo', async () =
   open()
   const list_ = await region('Engines')
   expect(link(/1 engine could not be read/, list_)).toHaveAttribute('href', '/engines')
-  expect(link('Add another engine', list_)).toBeVisible()
+  expect(link('Describe an engine', list_)).toBeVisible()
 })
 
 test('without own engines Home says how to bring one', async () => {
   connected([], { engines: { trainers: [engine('3dgut')], camera_methods: [], object_engines: [] } })
   open()
-  expect(link('Add an engine', await region('Use your own engine'))).toHaveAttribute('href', '/engines/new')
+  expect(link('Describe an engine', await region('Use your own engine'))).toHaveAttribute('href', '/engines/new')
 })
 
 test('a computer that cannot build still shows its scenes, and says why', async () => {

@@ -1,4 +1,4 @@
-import { KeyboardEvent, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { countOf } from '../../lib/format'
 import { BackIcon, NextIcon } from '../icons'
 import { Button, ButtonLink, Dialog, Panel } from '../ui'
@@ -36,18 +36,24 @@ export default function RenderedViews({ views }: { views: string[] }) {
           </li>
         ))}
       </ul>
-      <ViewsDialog views={views} at={open} onMove={setOpen} />
+      {open !== null && <ViewsDialog views={views} at={open} onMove={setOpen} />}
     </Panel>
   )
 }
 
-function ViewsDialog({ views, at, onMove }: { views: string[]; at: number | null; onMove: (at: number | null) => void }) {
-  if (at === null) return null
+function ViewsDialog({ views, at, onMove }: { views: string[]; at: number; onMove: (at: number | null) => void }) {
   const go = (by: number) => onMove((at + by + views.length) % views.length)
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowLeft') go(-1)
-    if (event.key === 'ArrowRight') go(1)
-  }
+  // On the document, because the focus can be anywhere in the dialog, or nowhere after a click on the picture.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // With Alt they are Back and Forward of the browser.
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key === 'ArrowLeft') go(-1)
+      if (event.key === 'ArrowRight') go(1)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  })
   return (
     <Dialog
       open
@@ -74,7 +80,7 @@ function ViewsDialog({ views, at, onMove }: { views: string[]; at: number | null
         </div>
       }
     >
-      <div onKeyDown={onKeyDown} className="flex aspect-[3/2] max-h-[56vh] w-full items-center justify-center bg-well">
+      <div className="flex aspect-[3/2] max-h-[56vh] w-full items-center justify-center bg-well">
         <img src={views[at]} alt={`Rendered view ${at + 1}`} className="max-h-full max-w-full object-contain" />
       </div>
     </Dialog>

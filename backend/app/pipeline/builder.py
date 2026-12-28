@@ -9,6 +9,8 @@ import asyncio
 import json
 import logging
 import shutil
+import signal
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -16,7 +18,7 @@ from typing import Optional
 import numpy as np
 
 from ..domain.engine import TILT, TRIANGLES, Detail, JobOptions, PhotoModel
-from ..domain.errors import JobCancelledError, PipelineError
+from ..domain.errors import JobCancelledError, PipelineError, ProgramFailedError
 from ..domain.ports import Report
 from . import artifacts as files
 from .colmap_model import View, estimate_focus, estimate_up, first_camera, read_views
@@ -24,6 +26,7 @@ from .cutout import cut_out
 from .glb import copy_glb
 from .mesh import finish_triposr, splat_to_glb
 from .photos import normalize_photos, prepare_photo
+from .process import ProcessRunner
 from .reuse import read_camera_method, save_camera_method
 from .toolbox import Toolbox, Tools
 from .trainers import find_exported_ply
@@ -104,11 +107,7 @@ class Builder:
         await self._optional("Finding the front", asyncio.to_thread(_add_front, job_dir, views))
         report("training", "Making the GLB model...")
         await self._optional(
-            "GLB export",
-            asyncio.to_thread(
-                splat_to_glb, scene, output / files.MODEL, up, options.detail,
-                estimate_focus(views), first_camera(views), (views, dataset / "images"),
-            ),
+            "GLB export", export_model(self._toolbox.runner, job_dir, options.detail)
         )
         return BuildResult(device, "gaussian_ply", method, len(views) or len(photos))
 
@@ -184,8 +183,20 @@ def _add_front(job_dir: Path, views: list[View]) -> None:
     path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
+async def export_model(runner: ProcessRunner, job_dir: Path, detail: Detail) -> None:
+    """Make or replace the GLB of a finished scene.
+
+    This takes minutes, and only a process of its own can be stopped meanwhile.
+    """
+    command = [sys.executable, "-m", __name__, str(job_dir.resolve()), detail.value]
+    try:
+        await runner.run(command, "GLB export", cwd=Path(__file__).resolve().parents[2])
+    except ProgramFailedError as exc:
+        raise PipelineError(exc.said.rpartition("\n")[2] or str(exc)) from exc
+
+
 def make_model(job_dir: Path, detail: Detail) -> None:
-    """Make or replace the GLB of a finished scene."""
+    """The work of ``export_model``."""
     scene = job_dir / "artifacts" / files.SCENE
     views = read_views(job_dir / "workspace" / "dataset" / "sparse" / "0")
     target = job_dir / "artifacts" / files.MODEL
@@ -193,3 +204,13 @@ def make_model(job_dir: Path, detail: Detail) -> None:
         scene, target, estimate_up(views), detail, estimate_focus(views), first_camera(views),
         (views, job_dir / "workspace" / "dataset" / "images"),
     )
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    # An exit also ends the program that lays out the texture.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    try:
+        make_model(Path(sys.argv[1]), Detail(sys.argv[2]))
+    except PipelineError as exc:
+        sys.exit(str(exc))

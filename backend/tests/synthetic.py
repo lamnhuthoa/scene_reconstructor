@@ -63,6 +63,11 @@ def write_dataset(dataset: Path, views: int = 12) -> None:
     (model / "images.bin").write_bytes(data)
 
 
+async def quick_glb(_runner, job_dir: Path, _detail) -> None:
+    """Stands in for the GLB export, which takes seconds and has its own tests."""
+    (job_dir / "artifacts" / "model.glb").write_bytes(b"glTF")
+
+
 class RedSegmenter:
     def mask(self, photo: Path) -> np.ndarray:
         return np.asarray(Image.open(photo).convert("RGB"))[..., 0] > 128

@@ -3,6 +3,8 @@ import { createContext, ReactNode, useContext, useLayoutEffect, useMemo, useStat
 export interface PageInfo {
   /** The `h1` in the top bar. Without it the page brings its own `h1`, as Home does. */
   title?: string
+  /** Only for the tab of the browser, where a page that brings its own `h1` needs a name too. */
+  tab?: string
   /** Shows a back button before the title, for a page that belongs to another one. */
   back?: { to: string; label: string }
   /** One hint for the status bar. It is seen only from 1024 px, so it must not be needed. */
@@ -28,12 +30,12 @@ export function usePageInfo(): PageInfo {
 }
 
 /** Tell the shell the title, the way back and the hint of this page. */
-export function usePage({ title, back, hint }: PageInfo) {
+export function usePage({ title, tab, back, hint }: PageInfo) {
   const { setPage } = useContext(PageContext)
   const to = back?.to
   const label = back?.label
   useLayoutEffect(() => {
-    setPage({ title, hint, back: to && label ? { to, label } : undefined })
-  }, [setPage, title, hint, to, label])
+    setPage({ title, tab, hint, back: to && label ? { to, label } : undefined })
+  }, [setPage, title, tab, hint, to, label])
   useLayoutEffect(() => () => setPage(NONE), [setPage])
 }

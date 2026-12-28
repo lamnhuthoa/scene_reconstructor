@@ -25,7 +25,7 @@ import { countOf, sceneName } from '../lib/format'
 import { JobSummary } from '../types'
 
 const COLUMNS = 'minmax(0,1fr) var(--side)'
-const END = 'minmax(108px,auto)'
+const END = 'minmax(var(--action),auto)'
 /**
  * The main action stands at the end of the column at the side, as on every page. A library that does
  * not fill the window has tips under it: a dock under two rows, or two panels under one.
@@ -36,7 +36,9 @@ const LIBRARY = {
   short: `"bar bar side" var(--tool) "main main side" auto "many one side" minmax(0,1fr) "many one end" ${END} / minmax(0,1fr) minmax(0,1fr) var(--side)`,
   versions: `"bar side" var(--tool) "main side" auto "facts side" minmax(0,1fr) "facts end" ${END} / ${COLUMNS}`,
 }
-const WHOLE = `"main side" minmax(0,1fr) "main end" 108px / ${COLUMNS}`
+const WHOLE = `"main side" minmax(0,1fr) "main end" var(--action) / ${COLUMNS}`
+/** Under 1024 px the first region takes what the others leave. */
+const STAGE_FIRST = 'minmax(300px,1fr)'
 
 function LibraryPage({ jobs }: { jobs: JobSummary[] }) {
   const { health } = useBackend()
@@ -152,7 +154,7 @@ function Beginning() {
 function EmptyLibrary() {
   usePage({ title: 'Scenes', hint: 'Everything that your computer builds will be here.' })
   return (
-    <Work template={WHOLE} rows="minmax(300px,1fr)">
+    <Work template={WHOLE} rows={STAGE_FIRST}>
       <Region area="main" aria-label="Scenes">
         <Turntable
           numbers={false}
@@ -191,7 +193,7 @@ function NoList() {
     )
   }
   return (
-    <Work template={WHOLE}>
+    <Work template={WHOLE} rows={STAGE_FIRST}>
       <Panel area="main" label="Scenes">
         <EmptyState
           alert
@@ -215,7 +217,7 @@ function NoList() {
 function NotConnected({ state }: { state: Exclude<BackendState, 'ready'> }) {
   usePage({ title: 'Scenes', hint: 'The demo and your own 3D files work without a computer.' })
   return (
-    <Work template={WHOLE}>
+    <Work template={WHOLE} rows="minmax(min-content,1fr)">
       <Panel area="main" label="Your computer">
         <ServerNotice state={state} demo={false} />
       </Panel>

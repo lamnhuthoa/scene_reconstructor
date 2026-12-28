@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence, Union
 
 from ..core.logs import current_job_id
-from ..domain.errors import JobCancelledError, PipelineError
+from ..domain.errors import JobCancelledError, PipelineError, ProgramFailedError
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +107,7 @@ class ProcessRunner:
             said = "\n".join(last_lines)
             if code in (-9, 137):  # the system stops the largest program
                 raise PipelineError(f"{step} was stopped, most likely because memory ran out.")
-            raise PipelineError(f"{step} failed with exit code {code}.\n{said}".strip())
+            raise ProgramFailedError(step, code, said)
 
     def _stream(self, command, step, cwd, env, on_line, last_lines) -> int:
         job_id = current_job_id.get()

@@ -108,7 +108,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 function windowOf(width: number) {
   vi.stubGlobal('matchMedia', (query: string) => {
     const min = /min-width: (\d+)px/.exec(query)
-    return { matches: min ? width >= Number(min[1]) : false, addEventListener: () => undefined, removeEventListener: () => undefined }
+    const max = /max-width: (\d+)px/.exec(query)
+    const matches = min ? width >= Number(min[1]) && width <= Number(max?.[1] ?? Infinity) : false
+    return { matches, addEventListener: () => undefined, removeEventListener: () => undefined }
   })
 }
 
@@ -524,6 +526,18 @@ test('an empty library has the ways to start', async () => {
   expect(screen.getByRole('link', { name: /^Start building/ })).toHaveAttribute('href', '/upload')
 })
 
+test.each([
+  [390, ['Photos that work well']],
+  // Two halves beside each other, so that neither side stays empty.
+  [820, ['Many photos for a scene', 'One photo for a model']],
+])('with a window of %i px it has these tips: %j', async (width, tips) => {
+  windowOf(width)
+  jobs = []
+  open()
+  await screen.findByRole('heading', { name: 'No scenes yet' })
+  expect(screen.getAllByRole('heading', { name: /photos? (that|for)/i }).map((heading) => heading.textContent)).toEqual(tips)
+})
+
 test('a computer that cannot build still shows its scenes', async () => {
   health = { ...HEALTH, inference_ready: false, runtime_error: 'No CUDA' }
   jobs = ALL.slice(0, 5)
@@ -538,7 +552,7 @@ test.each([390, 820])('with a window of %i px a tap opens, and there is no inspe
   windowOf(width)
   open()
   expect(await names()).toHaveLength(6)
-  expect(screen.queryByRole('complementary')).toBeNull()
+  expect(screen.queryByRole('complementary', { name: /^Chosen scene/ })).toBeNull()
   expect(await tile('castle')).not.toHaveAttribute('aria-current')
   expect((await tiles()).every((link) => link.tabIndex === 0)).toBe(true)
   await user.click(await tile('buddha'))

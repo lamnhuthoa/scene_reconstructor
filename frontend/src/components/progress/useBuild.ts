@@ -5,7 +5,7 @@ import { useJobs } from '../../hooks/useJobs'
 import { activeJobs, isActive } from '../../lib/status'
 import { getFileUrl, getJobResult } from '../../services/api'
 import { JobResult, JobStatus, JobSummary } from '../../types'
-import { AnyJob, photoCount } from '../job'
+import { AnyJob, isOnePhoto, photoCount } from '../job'
 
 export interface Build {
   id: string
@@ -104,7 +104,7 @@ export function useBuild(jobId: string) {
     id: jobId,
     status,
     message,
-    onePhoto: onePhoto || job?.options?.one_photo === true,
+    onePhoto: onePhoto || (job !== null && isOnePhoto(job)),
     job,
     photos: job ? photoCount(job) : 0,
     photo,

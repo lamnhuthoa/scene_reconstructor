@@ -77,8 +77,7 @@ function EngineItem({
         to={`/jobs?engine=${encodeURIComponent(engine.id)}`}
         variant="word"
         size="sm"
-        edge="start"
-        className={`mr-auto ${canUse ? 'xl:mx-0' : 'xl:-mr-2 xl:ml-0'}`}
+        className="engine-scenes"
       >
         Show its scenes<span className="sr-only">, {name}</span>
       </ButtonLink>,
@@ -96,7 +95,7 @@ function EngineItem({
   const look = `${wide ? 'engine-wide' : ''} ${state === 'offline' ? 'engine-away' : ''}`
 
   return (
-    <li className={`engine border-t px-pad py-3 lg:py-2 ${look}`}>
+    <li className={`engine border-t px-pad py-3 lg:py-2 short:py-1.5 tight:py-1 ${look}`}>
       <div className="engine-name flex min-w-0 items-center gap-2" title={name}>
         <span className={group.builds ? 'min-w-0' : 'shrink-0'}>
           <EngineName engine={engine} />
@@ -115,7 +114,7 @@ function EngineItem({
         <EngineState engine={engine} state={state} />
       </div>
       {actions.length > 0 && (
-        <div className="engine-actions flex items-center justify-end gap-2 max-sm:pt-1">{actions}</div>
+        <div className="engine-actions relative flex items-center justify-end gap-2 max-sm:pt-1">{actions}</div>
       )}
     </li>
   )
@@ -145,7 +144,7 @@ export default function EngineList({
           className="border-t first:border-t-0"
           style={{ '--span': group.engines.length + 1 } as CSSProperties}
         >
-          <div className="flex flex-col justify-between gap-x-6 px-pad pb-2 pt-3.5 lg:flex-row lg:items-baseline">
+          <div className="flex flex-col justify-between gap-x-6 px-pad pb-2 pt-3.5 lg:flex-row lg:items-baseline tight:pb-1.5 tight:pt-2.5">
             <h2 className="shrink-0 text-title">{group.title}</h2>
             <p className="min-w-0 text-meta text-ink-2 lg:truncate">{group.text}</p>
           </div>

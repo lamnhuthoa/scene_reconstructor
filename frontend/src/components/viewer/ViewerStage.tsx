@@ -12,8 +12,9 @@ const NOTHING: SceneStageOptions = { url: '', format: 'glb' }
 export const STAGE_ROWS = { alone: 'minmax(min-content,1fr)', underLead: 'auto minmax(min-content,1fr)' }
 
 /**
- * The stage of a page with layout `tool`, and its tools: in the toolbar where they fit beside `lead`,
- * else under the stage. Only one scene is drawn at a time, and none while `children` stand there.
+ * The stage of a page with layout `tool`, and its tools: from 1280 px in the toolbar, where they fit
+ * beside `lead`, else under the stage. Only one scene is drawn at a time, and none while `children`
+ * stand there.
  */
 export default function ViewerStage({
   scene,
@@ -33,19 +34,21 @@ export default function ViewerStage({
   children?: ReactNode
 }) {
   const stage = useSceneStage(scene ?? NOTHING)
-  const beside = useMedia(lead ? '(min-width: 1280px)' : '(min-width: 1024px)')
+  const beside = useMedia('(min-width: 1280px)')
   const align = lead && beside ? 'end' : 'center'
+  const bar = lead || beside
   const shown = scene ? <StageTools stage={stage} align={align} /> : (tools || <StageTools stage={{ ...stage, ready: false }} align={align} />)
 
   return (
     <>
-      {(lead || beside) && (
-        <Toolbar className="lg:!py-1">
+      {bar && (
+        <Toolbar className="low:!py-1 lg:!py-1">
           {lead}
           {beside && shown}
         </Toolbar>
       )}
-      <Region area="main" aria-label="3D view" className="flex flex-col">
+      {/* Without a toolbar it takes that place too. */}
+      <Region area={bar ? 'main' : 'bar-start / main-start / main-end'} aria-label="3D view" className="flex flex-col">
         <div className="viewer-scene flex flex-1 flex-col lg:min-h-0">
           {scene ? <StageView stage={stage} label={label} className="flex-1" /> : children}
         </div>

@@ -45,7 +45,9 @@ export function ProgramWrites({ kind }: { kind: EngineKind }) {
             <strong className="font-semibold text-ink">A PLY file of Gaussian splats</strong> with x y z, f_dc_*,
             opacity, scale_* and rot_*. The app makes the GLB from it.
           </p>
-          <p>Lines like “step: 100 loss: 0.05” become the progress and the chart.</p>
+          <p>
+            Lines like “step: 100 loss: 0.05” count the steps in the job log and draw the training error chart.
+          </p>
         </>
       ) : (
         <>

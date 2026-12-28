@@ -161,6 +161,8 @@ interface DockedActionProps {
   progress?: number
   /** What went wrong, above it and instead of the facts. */
   error?: ReactNode
+  /** A button under the error that solves it. */
+  help?: ReactNode
   /** Leads to a place in this app. */
   to?: string
   /** Leads out of this app, in a new tab. */
@@ -174,16 +176,21 @@ interface DockedActionProps {
 
 const DOCKS: Record<DockedActionProps['place'], { around: string; look: string; words: string }> = {
   cell: {
-    around: 'max-lg:sticky max-lg:bottom-[var(--bottom)] max-lg:z-10 low:static',
+    // The name tells index.css to keep what has the focus above it.
+    around: 'dock-cell max-lg:sticky max-lg:bottom-[var(--bottom)] max-lg:z-10 low:static',
     look: 'min-h-16 w-full flex-1 justify-start px-pad py-2.5 text-left lg:min-h-12',
     words: 'text-name',
   },
   stage: {
     around: 'absolute bottom-0 right-0 z-10 max-sm:left-0',
-    look: 'min-h-16 w-full justify-center px-pad sm:corner-dock sm:min-h-[72px] sm:px-10',
+    look: 'min-h-16 w-full justify-center px-pad sm:corner-dock sm:min-h-[var(--action-low)] sm:px-10',
     words: 'text-title',
   },
-  slab: { around: 'w-full', look: 'min-h-16 w-full flex-1 justify-start px-pad py-2.5 text-left', words: 'text-name' },
+  slab: {
+    around: 'dock-slab w-full',
+    look: 'min-h-16 w-full flex-1 justify-start px-pad py-2.5 text-left lg:min-h-[var(--action-low)]',
+    words: 'text-name',
+  },
   dialog: {
     around: 'max-sm:w-full sm:ml-auto',
     look: 'min-h-16 w-full flex-1 justify-center px-pad sm:corner-dock sm:min-h-14 sm:px-8',
@@ -204,6 +211,7 @@ export function DockedAction({
   busy = false,
   progress,
   error,
+  help,
   to,
   href,
   onClick,
@@ -233,10 +241,13 @@ export function DockedAction({
   return (
     <div className={`flex flex-col ${around}`} style={area ? ({ '--area': area } as CSSProperties) : undefined}>
       {error && (
-        <p role="alert" className="flex items-start gap-2 break-words bg-bad-tint px-pad py-2.5">
+        <div role="alert" className="flex items-start gap-2 break-words bg-bad-tint px-pad py-2.5 [--tint:var(--raise)]">
           <AlertIcon className="h-5 w-5 text-bad" />
-          <span className="min-w-0">{error}</span>
-        </p>
+          <div className="min-w-0">
+            <p>{error}</p>
+            {help && <div className="mt-2">{help}</div>}
+          </div>
+        </div>
       )}
       {to !== undefined ? (
         <Link to={to} className={className}>

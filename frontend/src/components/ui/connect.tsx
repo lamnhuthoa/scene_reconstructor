@@ -1,14 +1,18 @@
 import { FormEvent, useState } from 'react'
 import { SETUP_URL } from '../../lib/links'
 import { useBackend } from '../../hooks/useBackend'
+import { useMedia } from '../../hooks/useMedia'
 import { canUseOwnComputer, DEFAULT_PORT, getLocalPort, isPort, LocalCheck } from '../../services/backend'
-import { Button, TextLink } from './button'
+import { Button, CopyButton, TextLink } from './button'
 import { Input } from './form'
 import { CodeBlock, ErrorNote } from './notes'
 
 type Failure = { result: Exclude<LocalCheck, 'ok'>; port: number }
 
-function Problem({ result, port }: Failure) {
+/** Phones and tablets. They cannot run the backend, and this website only asks the device that it is open on. */
+const useTouch = () => useMedia('(hover: none) and (pointer: coarse)')
+
+function Problem({ result, port, touch }: Failure & { touch: boolean }) {
   if (result === 'not_allowed') {
     return (
       <div className="space-y-2">
@@ -20,11 +24,39 @@ function Problem({ result, port }: Failure) {
       </div>
     )
   }
+  if (touch) {
+    return (
+      <p>
+        Nothing answered on port {port} of this device. The backend runs on your computer, so open this website there.
+      </p>
+    )
+  }
   return (
     <p>
       Nothing answered on port {port}. Start the backend, and if your browser asks whether this site may reach
       your local network, allow it. Safari may block this.
     </p>
+  )
+}
+
+/** Says that the computer is the place for this, and helps to get there. */
+function OpenThere() {
+  const address = window.location.origin
+  return (
+    <div className="space-y-2.5">
+      <p>
+        <strong className="font-semibold">This works on the computer that runs the backend.</strong> Open this website
+        there.
+      </p>
+      {'share' in navigator ? (
+        // It also fails when somebody closes the list without a choice.
+        <Button size="lg" className="w-full" onClick={() => void navigator.share({ url: address }).catch(() => undefined)}>
+          Send the address
+        </Button>
+      ) : (
+        <CopyButton text={address} label="Copy the address" size="lg" className="w-full" />
+      )}
+    </div>
   )
 }
 
@@ -57,6 +89,7 @@ export function ConnectForm({ long = true, className = '' }: { long?: boolean; c
   const [failure, setFailure] = useState<Failure | null>(null)
   const number = Number(port)
   const own = canUseOwnComputer()
+  const touch = useTouch()
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -69,8 +102,9 @@ export function ConnectForm({ long = true, className = '' }: { long?: boolean; c
 
   return (
     <div className={`flex flex-col gap-3 text-left ${className}`}>
+      {own && touch && <OpenThere />}
       {own ? (
-        <form onSubmit={submit} className="flex items-center gap-3">
+        <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-3 font-medium">
             Port
             <Input
@@ -90,7 +124,7 @@ export function ConnectForm({ long = true, className = '' }: { long?: boolean; c
       )}
       {failure && (
         <ErrorNote>
-          <Problem {...failure} />
+          <Problem {...failure} touch={touch} />
         </ErrorNote>
       )}
       {long && (

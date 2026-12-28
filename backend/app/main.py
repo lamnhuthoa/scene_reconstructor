@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import signal
+import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -11,12 +13,31 @@ from .container import Container
 from .core.config import Settings
 from .core.logs import install as install_log_buffer
 from .pipeline.photo_guard import GuardUnavailableError
+from .pipeline.process import ProcessRunner
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 install_log_buffer()
 logger = logging.getLogger(__name__)
+
+
+def _close_on_signal(runner: ProcessRunner) -> None:
+    """End the running programs as soon as the server is told to stop.
+
+    It waits for open requests first, and one that makes a GLB takes minutes.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return  # signals only arrive there
+    for number in (signal.SIGINT, signal.SIGTERM):
+        before = signal.getsignal(number)
+
+        def close(*args, before=before) -> None:
+            threading.Thread(target=runner.close).start()
+            if callable(before):
+                before(*args)
+
+        signal.signal(number, close)
 
 
 @asynccontextmanager
@@ -29,6 +50,8 @@ async def lifespan(app: FastAPI):
             "API_TOKEN is not set: only requests from this computer can upload "
             "or manage jobs."
         )
+
+    _close_on_signal(container.toolbox.runner)
 
     async def detect() -> None:
         # The first start may clone large repositories, so answer meanwhile.

@@ -241,10 +241,48 @@ test('an upload that fails says why and can be tried again', async () => {
   await userEvent.click(start())
   await act(async () => sent[0].answer(429, { detail: 'Too many jobs are running.' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Too many jobs are running.')
+  expect(screen.queryByRole('button', { name: 'Remove this photo' })).toBeNull()
   expect(start()).toHaveTextContent('Try again')
   await userEvent.click(start())
   expect(sent).toHaveLength(2)
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('the start button keeps the focus while the photos are sent, and when that fails', async () => {
+  open()
+  await add(photos(3))
+  act(() => start().focus())
+  await userEvent.keyboard('{Enter}')
+  expect(start()).toHaveTextContent('Uploading')
+  expect(start()).toHaveFocus()
+  await act(async () => sent[0].answer(429, { detail: 'Too many jobs are running.' }))
+  expect(start()).toHaveTextContent('Try again')
+  expect(start()).toHaveFocus()
+})
+
+test('a photo that the server refuses is marked, stands first, and can be removed at once', async () => {
+  windowOf(390)
+  open()
+  const user = userEvent.setup()
+  await add(photos(24))
+  await user.click(start())
+  await act(async () => sent[0].answer(400, { detail: 'IMG_20.jpg: This is not a valid photo.' }))
+
+  // It was behind "18 more", where nobody would find it.
+  const [first] = screen.getAllByRole('button', { name: /^Remove IMG/ })
+  expect(first).toHaveAccessibleName('Remove IMG_20.jpg')
+  const chosen = screen.getByRole('list', { name: 'Chosen photos' })
+  expect(within(first.closest('li')!).getByText('Refused')).toBeVisible()
+  expect(within(chosen).getAllByText('Refused')).toHaveLength(1)
+
+  await user.click(screen.getByRole('button', { name: 'Remove this photo' }))
+  expect(within(chosen).queryByText('Refused')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(start()).toHaveTextContent('Start building')
+  expect(start()).toHaveTextContent('23 photos')
+  expect(start()).toHaveFocus()
+  await user.click(start())
+  expect(sent[1].form.getAll('files').map((file) => (file as File).name)).not.toContain('IMG_20.jpg')
 })
 
 test('the photos and the upload stay when another page is opened', async () => {
@@ -275,6 +313,35 @@ test('other pages say how far the upload is, and lead back to it', async () => {
   await user.click(await screen.findByRole('link', { name: 'Uploading, 50%' }))
   expect(await screen.findByRole('button', { name: /^Uploading, 50%/ })).toBeVisible()
   expect(screen.queryByRole('link', { name: /^Uploading/ })).toBeNull()
+})
+
+test('an upload that fails on another page is said there, until somebody has read why', async () => {
+  open()
+  const user = userEvent.setup()
+  await add(photos(3))
+  await user.click(start())
+  await user.click(screen.getByRole('link', { name: 'Viewer' }))
+  await screen.findByRole('link', { name: 'Uploading, 0%' })
+  await act(async () => sent[0].answer(422, { detail: 'IMG_1.jpg looks like nudity.' }))
+  expect(await screen.findByText('The upload failed')).toHaveAttribute('role', 'alert')
+
+  await user.click(screen.getByRole('link', { name: 'The upload failed' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('IMG_1.jpg looks like nudity.')
+  await user.click(screen.getByRole('link', { name: 'Viewer' }))
+  await waitFor(() => expect(screen.queryByText(/looks like nudity/)).toBeNull())
+  expect(screen.queryByRole('link', { name: 'The upload failed' })).toBeNull()
+})
+
+test('after an upload on another page the new build is in the bar at once', async () => {
+  open()
+  const user = userEvent.setup()
+  await add(photos(3))
+  await user.click(start())
+  await user.click(screen.getByRole('link', { name: 'Viewer' }))
+  await screen.findByRole('link', { name: 'Uploading, 0%' })
+  jobs = [{ job_id: 'new', status: 'uploaded', original_filename: 'garden.jpg', created_at: new Date().toISOString() }]
+  await act(async () => sent[0].answer(200, { job_id: 'new', status: 'uploaded', message: '' }))
+  expect(await screen.findByRole('link', { name: /^garden/ })).toHaveAttribute('href', '/processing/new')
 })
 
 test('an upload can be stopped until everything was sent, and the photos stay', async () => {
@@ -377,7 +444,7 @@ test('engines people add are offered with their licence', async () => {
   await user.click(await screen.findByRole('button', { name: /^Change ?engine/ }))
   const dialog = screen.getByRole('dialog', { name: 'Engine for one photo' })
   expect(within(dialog).getByText('Yours')).toBeVisible()
-  expect(within(dialog).getByRole('link', { name: 'Add your own engine' })).toHaveAttribute('href', '/engines')
+  expect(within(dialog).getByRole('link', { name: 'Describe an engine' })).toHaveAttribute('href', '/engines/new')
   await user.click(within(dialog).getByText('My engine'))
   await user.click(within(dialog).getByRole('button', { name: 'Use My engine' }))
 
@@ -467,6 +534,8 @@ test('on a phone the settings are rows with a sheet, and all photos have one too
   expect(screen.getAllByRole('button', { name: /^Remove IMG/ })).toHaveLength(6)
   await user.click(screen.getByRole('button', { name: '18 more' }))
   const all = screen.getByRole('dialog', { name: '24 photos' })
+  // A finger cannot ask for the tip of a picture, so the names are there to read.
+  expect(within(all).getByText('IMG_20.jpg')).toBeVisible()
   await user.click(within(all).getByRole('button', { name: 'Remove IMG_20.jpg' }))
   expect(screen.getByRole('dialog', { name: '23 photos' })).toBeVisible()
   await user.click(within(all).getByRole('button', { name: 'Done' }))

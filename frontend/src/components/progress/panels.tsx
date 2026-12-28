@@ -77,14 +77,14 @@ export function QueuePanel({ before }: { before: JobSummary[] }) {
 /** Licences are for the engine, and this panel is for what was chosen. */
 const NOT_CHOSEN = ['Licence', 'Use', 'Computed on']
 
-export function DetailsPanel({ build }: { build: Build & { job: NonNullable<Build['job']> } }) {
+export function DetailsPanel({ build, half }: { build: Build & { job: NonNullable<Build['job']> }; half: boolean }) {
   // In a low window there is room for the first few, so those come first that say most.
   const short = useMedia('(min-width: 1024px) and (max-height: 839px)')
   const { job, status, before, manages } = build
   const facts = useJobFacts(job, { short: (status === 'ready' && manages) || (short && !before.length) })
   const rows = useMemo(() => facts.filter(([label]) => !NOT_CHOSEN.includes(label)), [facts])
   return (
-    <Panel title="Details" area="side" half className="flex-1 lg:!min-h-[148px]">
+    <Panel title="Details" area="side" half={half} className="flex-1 lg:!min-h-[148px]">
       <div className="build-facts">
         <FactRows fill rows={rows} />
       </div>
@@ -94,7 +94,7 @@ export function DetailsPanel({ build }: { build: Build & { job: NonNullable<Buil
 
 /** Two actions of the same width, and one under them. */
 function Actions({ children }: { children: ReactNode }) {
-  return <div className="mt-auto grid grid-cols-2 gap-2 pt-3 [&>*]:!px-2 [&>:nth-child(3)]:col-span-2">{children}</div>
+  return <div className="mt-auto grid grid-cols-2 gap-2 pt-3 [&>:not(dialog)]:!px-2 [&>:nth-child(3)]:col-span-2">{children}</div>
 }
 
 /** Where to go meanwhile: to the own scenes, and before there is one to the demo. */
@@ -130,7 +130,7 @@ export function MeanwhilePanel({ build, onCancelled }: { build: Build; onCancell
         )
       }
     >
-      <div className="flex flex-1 flex-col px-pad pb-5">
+      <div className="flex flex-1 flex-col px-pad pb-5 tight:pb-3.5">
         <div role="status" className="text-ink-2">
           {blocked ? (
             <p className="flex items-start gap-2">

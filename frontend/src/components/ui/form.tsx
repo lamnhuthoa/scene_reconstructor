@@ -37,8 +37,8 @@ interface SegmentedProps<T extends string> {
 }
 
 /** Equal cells. One grows only when its word would not fit. */
-const EQUAL = 'grid auto-cols-[minmax(max-content,1fr)] grid-flow-col'
-/** Narrower on phones, so that five words with counts fit in 360 px. They wrap only at 400% zoom. */
+const EQUAL = 'flex flex-wrap [&>*]:min-w-max [&>*]:flex-1'
+/** Narrower on phones, so that five words with counts fit in 360 px. */
 const CONTENT = 'flex flex-wrap [&>*]:flex-auto'
 const CELL =
   'corner flex h-11 w-full items-center justify-center whitespace-nowrap leading-none transition-colors lg:h-10'
@@ -63,8 +63,8 @@ function Words({ option, chosen }: { option: Choice<string>; chosen: boolean }) 
 }
 
 /**
- * Two to five words in one row, and the chosen one is inked in. It never wraps or scrolls, so
- * keep the words short.
+ * Two to five words in one row, and the chosen one is inked in. It wraps only with very large
+ * text or at 400% zoom, so keep the words short.
  */
 export function Segmented<T extends string>({
   label,
@@ -260,7 +260,7 @@ export function Check({
       <span className="relative grid shrink-0 place-items-center">
         <input
           type="checkbox"
-          className="peer h-5 w-5 appearance-none bg-tint-2 transition-colors [border-radius:2px_7px] checked:bg-dark disabled:opacity-50"
+          className="peer h-5 w-5 appearance-none bg-strong transition-colors [border-radius:2px_7px] checked:bg-dark disabled:opacity-50"
           {...props}
         />
         <CheckIcon strokeWidth={2.4} className="pointer-events-none absolute h-3.5 w-3.5 text-on-dark opacity-0 peer-checked:opacity-100" />

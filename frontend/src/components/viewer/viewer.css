@@ -1,13 +1,13 @@
 /*
- * Under 1024 px the page scrolls, so the stage has a height of its own: at least 45% of the window,
- * and what is left when the window ends after a whole row of what stands under it. When everything
+ * Under 1024 px the page scrolls, so the stage has a height of its own: at least a good part of the
+ * window, and what is left when the window ends after a whole row of what stands under it. When everything
  * fits, the row of the stage takes the rest (`rows` of `Work`).
  */
 @media (max-width: 1023px) {
   .viewer-scene {
     /* On a tablet all of it: the switch, the tools, the tabs, two panels and the actions. */
     --under: 545px;
-    min-height: max(300px, 45svh, calc(100svh - var(--bar) - var(--bottom) - var(--under)));
+    min-height: max(var(--stage-least), calc(100svh - var(--bar) - var(--bottom) - var(--under)));
   }
 
   .work:not(:has([role='tablist'])) .viewer-scene {
@@ -16,6 +16,13 @@
 
   .work.viewer-demo:not(:has([role='tablist'])) .viewer-scene {
     --under: 516px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  /* The ways to build stand under each other, and the first one still shows. */
+  .work.viewer-demo:not(:has([role='tablist'])) .viewer-scene {
+    --under: 496px;
   }
 }
 

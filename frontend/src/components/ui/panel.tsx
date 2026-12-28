@@ -11,7 +11,7 @@ export const LAYOUTS = {
   /** Scenes, the viewer: a toolbar over the main region, and one column beside both. */
   tool: '"bar side" var(--tool) "main side" minmax(0,1fr) / minmax(0,1fr) var(--side)',
   /** Create: as `tool`, with a dock under both columns. */
-  form: '"bar side" var(--tool) "main side" minmax(0,1fr) "low end" 108px / minmax(0,1fr) var(--side)',
+  form: '"bar side" var(--tool) "main side" minmax(0,1fr) "low end" var(--action) / minmax(0,1fr) var(--side)',
   /** One main region and one column. */
   split: '"main side" minmax(0,1fr) / minmax(0,1fr) var(--side)',
   /** As `split`, with a low dock under the main region. */
@@ -116,11 +116,12 @@ export function PanelHeading({
 }) {
   const Heading = `h${level}` as const
   return (
-    <div className={`flex items-baseline justify-between gap-3 px-pad pb-2 pt-3.5 ${className}`}>
-      <Heading id={id} className="min-w-0 truncate text-title">
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-3 px-pad pb-2 pt-3.5 tight:pb-1.5 tight:pt-2.5 ${className}`}>
+      {/* It wraps, and the action goes under it only when its longest word has no room. */}
+      <Heading id={id} className="min-w-0 flex-1 basis-[min-content] break-words text-title">
         {children}
       </Heading>
-      {action && <div className="flex shrink-0 items-baseline gap-1 [&>*]:-my-3">{action}</div>}
+      {action && <div className="ml-auto flex shrink-0 items-baseline gap-1 [&>*]:-my-3">{action}</div>}
     </div>
   )
 }
@@ -192,14 +193,11 @@ export function FactRows({
 export function RowButton({
   label,
   value,
-  note,
   onClick,
   disabled,
 }: {
   label: string
   value: ReactNode
-  /** A second, smaller line under the name. */
-  note?: ReactNode
   onClick: () => void
   disabled?: boolean
 }) {
@@ -211,10 +209,7 @@ export function RowButton({
       onClick={onClick}
       className="flex min-h-14 w-full items-center gap-3 border-t px-pad py-2 text-left transition-colors first:border-t-0 enabled:hover:bg-tint disabled:cursor-not-allowed disabled:opacity-50 focus-visible:-outline-offset-4"
     >
-      <span className="min-w-0 flex-1">
-        <span className="block">{label}</span>
-        {note && <span className="block text-meta text-ink-2">{note}</span>}
-      </span>
+      <span className="min-w-0 flex-1">{label}</span>
       <span className="min-w-0 max-w-[55%] truncate text-right font-semibold">{value}</span>
       <NextIcon className="-mr-1.5 h-5 w-5 text-ink-3" />
     </button>

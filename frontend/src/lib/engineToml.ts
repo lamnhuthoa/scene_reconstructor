@@ -158,6 +158,10 @@ function commandProblem({ command, kind }: EngineFile): string | undefined {
       ? `${words(unknown)} ${unknown.length > 1 ? 'are' : 'is'} only for engines that build from ${source}.`
       : `The app does not know ${words(unknown)}. It fills in ${words(known.words)}.`
   }
+  const early = [...usedWords(command.slice(0, 1))].filter((word) => word !== 'python' && word !== 'folder')
+  if (early.length) {
+    return `The first line is the program. Put ${words(early)} on ${early.length > 1 ? 'lines of their' : 'a line of its'} own.`
+  }
   const missing = known.needed.filter((word) => !used.has(word))
   if (missing.length) {
     return `Add ${words(missing)}. The app has to tell your program ${missing.map((word) => TELLS[word]).join(' and ')}.`
@@ -206,6 +210,8 @@ const isAbsolute = (path: string) => /^([/\\]|[A-Za-z]:)/.test(path)
 
 function commandAdvice({ command, kind }: EngineFile): string | undefined {
   const [program] = command
+  const glued = command.find((part) => /\{[^{}]+\}\{[^{}]+\}/.test(part))
+  if (glued) return `${glued} goes to the program as one argument. Put each word on its own line.`
   const sign = command.find((part) => SHELL_SIGNS.includes(part))
   if (sign) return `There is no shell, so ${sign} goes to the program as plain text. Put several commands in a script.`
   if (/\.py$/i.test(program) && !program.includes('{python}')) {

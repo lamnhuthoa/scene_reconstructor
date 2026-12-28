@@ -53,7 +53,7 @@ function useCurrent() {
 
 /** Square and edge to edge: a place is a cell of the bar, not a button on it. */
 const KEY =
-  'flex flex-col items-center justify-center text-center text-meta leading-4 transition-colors focus-visible:-outline-offset-4'
+  'flex flex-col items-center justify-center text-center transition-colors focus-visible:-outline-offset-4'
 
 function look(current: boolean, main: boolean) {
   if (current) return 'bg-panel font-semibold text-ink'
@@ -74,7 +74,7 @@ export function Rail() {
         key={place.to}
         to={place.to}
         aria-current={current ? 'page' : undefined}
-        className={`${KEY} ${word ? 'h-[76px]' : 'h-[68px]'} shrink-0 gap-1.5 ${look(current, place === CREATE && state === 'ready')}`}
+        className={`${KEY} ${word ? 'h-[4.75rem]' : 'h-[4.25rem]'} shrink-0 gap-1.5 text-meta leading-4 ${look(current, place === CREATE && state === 'ready')}`}
       >
         <Icon className="h-[22px] w-[22px]" />
         <span>
@@ -97,6 +97,9 @@ export function Rail() {
   )
 }
 
+/** Five words share the width of a phone, so there is a limit for how large they get with larger text. */
+const TAB_TEXT = 'text-[length:min(0.8125rem,4.4vw)] leading-[min(1rem,1.25em)]'
+
 /** Under 640 px: the same places at the bottom, with Create in the middle. */
 export function TabBar() {
   const isCurrent = useCurrent()
@@ -111,7 +114,7 @@ export function TabBar() {
             key={place.to}
             to={place.to}
             aria-current={current ? 'page' : undefined}
-            className={`${KEY} min-w-0 flex-1 basis-0 gap-1 pb-[env(safe-area-inset-bottom)] ${look(current, place === CREATE && state === 'ready')}`}
+            className={`${KEY} ${TAB_TEXT} min-w-0 flex-1 basis-0 gap-1 pb-[env(safe-area-inset-bottom)] ${look(current, place === CREATE && state === 'ready')}`}
           >
             <Icon className="h-[22px] w-[22px]" />
             {place.name}

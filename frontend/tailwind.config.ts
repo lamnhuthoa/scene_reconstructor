@@ -29,7 +29,7 @@ export default {
         wall: token('wall'),
         stage: token('stage'),
         lit: token('lit'),
-        ink: { DEFAULT: token('ink'), 2: token('ink-2'), 3: token('ink-3'), soft: token('ink-2') },
+        ink: { DEFAULT: token('ink'), 2: token('ink-2'), 3: token('ink-3') },
         line: token('line'),
         strong: token('strong'),
         key: { DEFAULT: token('key'), hi: token('key-hi') },
@@ -45,12 +45,7 @@ export default {
         tick: token('tick'),
         rim: token('rim'),
         shade: token('shade'),
-        // Names from before the redesign, for pages that still use them.
-        mist: token('well'),
-        jade: { DEFAULT: token('key'), dark: token('key'), tint: token('tint') },
       },
-      // Also for those pages: their white boxes follow the theme.
-      backgroundColor: { white: token('raise') },
       borderColor: { DEFAULT: token('line') },
       backgroundImage: {
         floor: `radial-gradient(70% 42% at 50% var(--light, 78%), ${token('lit')} 0, transparent 100%), linear-gradient(${token('wall')}, ${token('stage')} 58%)`,
@@ -84,7 +79,9 @@ export default {
       })
       // `:root` makes these stronger than the `lg:` class next to them.
       addVariant('short', '@media (min-width: 1024px) and (max-height: 839px) { :root & }')
-      addVariant('low', '@media (max-height: 559px) { :root & }')
+      // Under `short`: the least height that every page has to fit into, 680 px.
+      addVariant('tight', '@media (min-width: 1024px) and (max-height: 719px) { :root & }')
+      addVariant('low', '@media (max-height: 31.2em) { :root & }')
     }),
   ],
 } satisfies Config

@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timezone
 
 import pytest
+import synthetic
 from conftest import TOKEN
 from test_custom_engines import add
 from test_pipeline import FAKE_BRUSH, FAKE_COLMAP
@@ -267,9 +268,7 @@ def studio(container, tmp_path, monkeypatch, program, jobs_run_at_once):
     monkeypatch.setenv("PYTHONPATH", os.path.dirname(__file__))
     monkeypatch.setattr(toolchain, "find_colmap", lambda _: colmap)
     monkeypatch.setattr(toolchain, "detect_device", lambda *_: "cpu")
-    monkeypatch.setattr(
-        "app.pipeline.builder.splat_to_glb", lambda ply, target, *_: target.write_bytes(b"glTF")
-    )
+    monkeypatch.setattr("app.pipeline.builder.export_model", synthetic.quick_glb)
     box = container.toolbox
     box.pipeline_dir, box.engines_dir = tmp_path / "ai", tmp_path / "engines"
     add(box.engines_dir, train=RUDE)

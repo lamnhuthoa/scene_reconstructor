@@ -12,6 +12,7 @@ import {
   NoList,
   SceneFacts,
 } from '../components/home/StatePanel'
+import { sameScenes } from '../components/job/facts'
 import { usePage } from '../components/shell/page'
 import { Panel, StartRows, Work } from '../components/ui'
 import { useBackend } from '../hooks/useBackend'
@@ -57,24 +58,14 @@ function Published() {
   )
 }
 
-function newestScene(jobs: JobSummary[]): JobSummary | undefined {
-  return jobs.find((job) => job.status === 'ready' && job.has_artifact)
-}
-
-/** Another scene from the same photos. */
-function twinOf(scene: JobSummary, jobs: JobSummary[]): JobSummary | undefined {
-  return jobs.find(
-    (job) =>
-      job.job_id !== scene.job_id && job.status === 'ready' && job.has_artifact && job.source_id && job.source_id === scene.source_id,
-  )
-}
+const canShow = (job: JobSummary) => job.status === 'ready' && job.has_artifact
 
 function Connected() {
   const { state } = useBackend()
   const { jobs, active, error } = useJobs()
   usePage({ hint: 'Your computer builds one scene at a time. Others wait their turn.' })
 
-  const scene = newestScene(jobs ?? [])
+  const scene = jobs?.find(canShow)
   const [leader, ...others] = active
   // What is shown as building now is not repeated.
   const recent = jobs?.filter((job) => job !== leader) ?? []
@@ -84,7 +75,7 @@ function Connected() {
     if (state !== 'ready') return <CannotBuild />
     if (!jobs) return <NoList failed={error !== null} />
     if (jobs[0]?.status === 'failed') return <LastFailed job={jobs[0]} />
-    return scene ? <SceneFacts job={scene} twin={twinOf(scene, jobs)} /> : <GoodPhotos />
+    return scene ? <SceneFacts job={scene} twin={sameScenes(scene, jobs).find(canShow)} /> : <GoodPhotos />
   }
 
   return (

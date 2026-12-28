@@ -19,6 +19,8 @@ export class ApiError extends Error {
     message: string,
     /** HTTP status, or 0 when the server could not be reached. */
     readonly status: number,
+    /** A web page answered, so this address has no server at all. */
+    readonly page = false,
   ) {
     super(message)
   }
@@ -60,7 +62,7 @@ async function request<T>(path: string, fallback: string, init: RequestInit = {}
   const body = await response.json().catch(() => null)
   if (!response.ok) throw new ApiError(errorDetail(body, fallback), response.status)
   // A static host answers unknown paths with its own HTML page.
-  if (body === null) throw new ApiError(UNREACHABLE, 0)
+  if (body === null) throw new ApiError(UNREACHABLE, 0, true)
   return body as T
 }
 

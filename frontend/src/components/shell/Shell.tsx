@@ -46,15 +46,15 @@ function ComputerNews() {
 /** The bars around every page. */
 function Frame({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const { title, hint } = usePageInfo()
+  const { title, tab = title, hint } = usePageInfo()
   const wide = useWide()
   const desktop = useDesktop()
   const main = useRef<HTMLElement>(null)
   const place = useRef(pathname)
 
   useEffect(() => {
-    document.title = title ? `${title} | ${NAME}` : NAME
-  }, [title])
+    document.title = tab ? `${tab} | ${NAME}` : NAME
+  }, [tab])
 
   useEffect(() => {
     if (place.current === pathname) return

@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getJobStatus } from '../../services/api'
+import { ApiError, getJobStatus } from '../../services/api'
+import { backendUrl } from '../../services/backend'
 import { isActive } from '../../lib/status'
 
 const ASK_MS = 5000
@@ -37,8 +38,17 @@ function show(title: string, body: string, jobId: string, open: () => void) {
 }
 
 function follow(jobId: string, name: string, go: (path: string) => void) {
+  const server = backendUrl()
   const ask = async () => {
-    const status = (await getJobStatus(jobId).catch(() => null))?.status
+    // Disconnected, or connected to another computer.
+    if (backendUrl() !== server) return forget(jobId)
+    const status = await getJobStatus(jobId).then(
+      (answer) => answer.status,
+      (error) => {
+        // Deleted. After any other error the build may still run.
+        if (error instanceof ApiError && error.status === 404) forget(jobId)
+      },
+    )
     const name = waiting.get(jobId)?.name
     if (!status || isActive(status) || !name) return
     forget(jobId)

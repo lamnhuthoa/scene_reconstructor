@@ -25,10 +25,17 @@ function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) 
   )
 }
 
-function PhotoTile({ photo: { file, preview }, onRemove }: { photo: Photo; onRemove?: () => void }) {
+interface PictureProps {
+  photo: Photo
+  onRemove?: () => void
+  /** The server did not take it. */
+  refused?: boolean
+}
+
+function PhotoPicture({ photo: { file, preview }, onRemove, refused }: PictureProps) {
   const [broken, setBroken] = useState(false)
   return (
-    <li className="corner relative overflow-hidden bg-well lg:corner-lg">
+    <>
       {broken ? (
         <span title={file.name} className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-1 text-center text-meta text-bad">
           <AlertIcon className="h-5 w-5" />
@@ -46,10 +53,18 @@ function PhotoTile({ photo: { file, preview }, onRemove }: { photo: Photo; onRem
           className="absolute inset-0 h-full w-full object-cover"
         />
       )}
+      {refused && (
+        <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-bad-tint px-1 py-0.5 text-meta font-semibold text-bad">
+          <AlertIcon strokeWidth={2} className="h-4 w-4 max-[359px]:hidden" />
+          Refused
+        </span>
+      )}
       {onRemove && <RemoveButton name={file.name} onClick={onRemove} />}
-    </li>
+    </>
   )
 }
+
+const TILE = 'corner relative overflow-hidden bg-well lg:corner-lg'
 
 /** Keeps the keyboard in the sheet when the button that had the focus goes away with its photo. */
 function useNextFocus(count: number) {
@@ -66,6 +81,8 @@ function useNextFocus(count: number) {
 
 interface SheetProps {
   photos: Photo[]
+  /** The one that the server did not take. It stands first, where it is seen. */
+  refused?: Photo
   onRemove: (id: number) => void
   /** Undefined when there is no room for more. */
   onAdd?: () => void
@@ -76,7 +93,8 @@ interface SheetProps {
 }
 
 /** All photos on a contact sheet that is always full: places without a photo stay as quiet wells. */
-export function PhotoSheet({ photos, onRemove, onAdd, disabled, rules }: SheetProps) {
+export function PhotoSheet({ photos: added, refused, onRemove, onAdd, disabled, rules }: SheetProps) {
+  const photos = refused ? [refused, ...added.filter((photo) => photo !== refused)] : added
   const desktop = useDesktop()
   const wide = useWide()
   const low = useMedia('(max-height: 839px) and (min-width: 1200px)')
@@ -106,6 +124,10 @@ export function PhotoSheet({ photos, onRemove, onAdd, disabled, rules }: SheetPr
     current?.style.setProperty('--scrollbar', `${current.offsetWidth - current.clientWidth}px`)
   }, [list, scrolls])
 
+  useLayoutEffect(() => {
+    if (refused && list.current) list.current.scrollTop = 0
+  }, [list, refused])
+
   function measure(sheet: HTMLElement) {
     // A row more than what can be scrolled, so that each row and its gap are the same share.
     const step = (sheet.scrollHeight + 12) / allRows
@@ -129,26 +151,28 @@ export function PhotoSheet({ photos, onRemove, onAdd, disabled, rules }: SheetPr
                 title={rules}
                 disabled={disabled}
                 onClick={onAdd}
-                className="corner absolute inset-0 flex w-full flex-col items-center justify-center bg-tint px-1.5 text-center font-semibold transition-colors enabled:hover:bg-tint-2 disabled:cursor-not-allowed disabled:text-ink-3 focus-visible:-outline-offset-4 max-sm:text-meta max-sm:font-semibold lg:corner-lg"
+                className="corner absolute inset-0 flex w-full flex-col items-center justify-center bg-tint px-1.5 text-center font-semibold transition-colors enabled:hover:bg-tint-2 disabled:cursor-not-allowed disabled:text-ink-3 focus-visible:-outline-offset-4 max-sm:text-[length:min(0.8125rem,4vw)] max-sm:leading-tight lg:corner-lg"
               >
-                <CreateIcon className="mb-1.5 h-6 w-6 max-sm:mb-1" />
+                <CreateIcon className="mb-1.5 h-[24px] w-[24px] max-sm:mb-1" />
                 Add photos
               </button>
             </li>
           )}
           {shown.map((photo, index) => (
-            <PhotoTile
-              key={photo.id}
-              photo={photo}
-              onRemove={
-                disabled
-                  ? undefined
-                  : () => {
-                      goTo(index)
-                      onRemove(photo.id)
-                    }
-              }
-            />
+            <li key={photo.id} className={TILE}>
+              <PhotoPicture
+                photo={photo}
+                refused={photo === refused}
+                onRemove={
+                  disabled
+                    ? undefined
+                    : () => {
+                        goTo(index)
+                        onRemove(photo.id)
+                      }
+                }
+              />
+            </li>
           ))}
           {more > 0 && (
             <li className="corner relative overflow-hidden bg-well">
@@ -189,29 +213,37 @@ export function PhotoSheet({ photos, onRemove, onAdd, disabled, rules }: SheetPr
         </button>
       )}
       <Sheet open={all && photos.length > 0} onClose={() => setAll(false)} title={countOf(photos.length, 'photo')} size="lg">
-        <AllPhotos photos={photos} onRemove={onRemove} disabled={disabled} />
+        <AllPhotos photos={photos} refused={refused} onRemove={onRemove} disabled={disabled} />
       </Sheet>
     </div>
   )
 }
 
-function AllPhotos({ photos, onRemove, disabled }: Pick<SheetProps, 'photos' | 'onRemove' | 'disabled'>) {
+/** With names, because a finger cannot ask for the tip of a picture. */
+function AllPhotos({ photos, refused, onRemove, disabled }: Pick<SheetProps, 'photos' | 'refused' | 'onRemove' | 'disabled'>) {
   const { list, goTo } = useNextFocus(photos.length)
   return (
-    <ul ref={list} aria-label="All photos" className="grid grid-cols-3 gap-2 p-pad sm:grid-cols-5 [&>li]:aspect-square">
+    <ul ref={list} aria-label="All photos" className="grid grid-cols-3 gap-x-2 gap-y-3 p-pad sm:grid-cols-5">
       {photos.map((photo, index) => (
-        <PhotoTile
-          key={photo.id}
-          photo={photo}
-          onRemove={
-            disabled
-              ? undefined
-              : () => {
-                  goTo(index)
-                  onRemove(photo.id)
-                }
-          }
-        />
+        <li key={photo.id}>
+          <div className={`${TILE} aspect-square`}>
+            <PhotoPicture
+              photo={photo}
+              refused={photo === refused}
+              onRemove={
+                disabled
+                  ? undefined
+                  : () => {
+                      goTo(index)
+                      onRemove(photo.id)
+                    }
+              }
+            />
+          </div>
+          <p aria-hidden="true" className="mt-1 line-clamp-2 break-all text-meta text-ink-2">
+            {photo.file.name}
+          </p>
+        </li>
       ))}
     </ul>
   )

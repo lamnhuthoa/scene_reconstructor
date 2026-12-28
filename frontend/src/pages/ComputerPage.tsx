@@ -30,12 +30,14 @@ import { DEPLOY_URL, REPO_URL, SETUP_URL } from '../lib/links'
 import { canUseOwnComputer, DEFAULT_PORT, getLocalPort } from '../services/backend'
 import { EngineOption, HealthResponse } from '../types'
 
+/** No row gets lower than its content, so in a low window both layouts scroll. */
+const SCROLL = 'lg:overflow-y-auto'
 const COLUMNS = 'minmax(0,1fr) minmax(0,1fr) var(--side)'
-/** Connected: the log takes the height that is left. */
-const CONNECTED = `"state state action" auto "facts engines own" auto "log log side" minmax(0,1fr) / ${COLUMNS}`
+/** Connected: the log takes the height that is left, and at least that of the panels beside it. */
+const CONNECTED = `"state state action" max-content "facts engines own" max-content "log log side" minmax(min-content,1fr) / ${COLUMNS}`
 /** Not connected, or not ready yet: the stage does. Beside it comes first what the person can do, if anything. */
 const alone = (way: boolean, low: string) =>
-  `${way ? '"stage stage way" auto ' : ''}"stage stage side" minmax(0,1fr) ${low} / ${COLUMNS}`
+  `${way ? '"stage stage way" max-content ' : ''}"stage stage side" minmax(${way ? 5 : 16}rem,1fr) ${low} / ${COLUMNS}`
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -45,17 +47,20 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
 
 function useWords(state: BackendState, health: HealthResponse | null): [title: string, text: string] {
   const own = canUseOwnComputer()
+  const port = getLocalPort()
+  const about = own
+    ? 'Building in 3D runs on your own graphics card. Your photos go straight there, and never to this website.'
+    : 'Start the backend to build from your own photos. The demo and your own 3D files work without it.'
   const words: Record<BackendState, [string, string]> = {
-    checking: ['Looking for your computer', 'This takes a moment.'],
-    offline: own
-      ? [
-          'Connect your computer',
-          'Building in 3D runs on your own graphics card. Your photos go straight there, and never to this website.',
-        ]
-      : [
-          'No reconstruction server is connected',
-          'Start the backend to build from your own photos. The demo and your own 3D files work without it.',
-        ],
+    // The text is that of the state which usually follows, so that nothing moves then.
+    checking: ['Looking for your computer', about],
+    offline:
+      port === null
+        ? [own ? 'Connect your computer' : 'No reconstruction server is connected', about]
+        : [
+            'Your computer does not answer',
+            `Start the backend again on port ${port}. This page then connects by itself, and your scenes are still there.`,
+          ],
     locked: ['This server is private', 'Enter its access key to upload photos and see its scenes. The demo needs no key.'],
     local_only: [
       'This server only accepts its own computer',
@@ -150,10 +155,12 @@ function EmptyStage({ state, health }: { state: BackendState; health: HealthResp
 function WayIn({ state }: { state: BackendState }) {
   const { disconnectLocal } = useBackend()
   const port = getLocalPort()
-  if (state === 'offline') {
+  if (state === 'offline' || state === 'checking') {
     return (
       <Panel title="Your computer" area="way">
-        <ConnectForm className="px-pad pb-5" />
+        <div inert={state === 'checking'} className="px-pad pb-5">
+          <ConnectForm />
+        </div>
       </Panel>
     )
   }
@@ -172,10 +179,12 @@ function WayIn({ state }: { state: BackendState }) {
   )
 }
 
+/** The ready ones. The page with all engines is one step away, so a long list does not take the room of the log. */
 function names(engines: EngineOption[] | undefined): string | null {
   if (!engines) return null
-  const ready = engines.filter((engine) => engine.available)
-  return ready.map((engine) => engineText(engine.id, engine).name).join(', ') || 'None yet'
+  const ready = engines.filter((engine) => engine.available).map((engine) => engineText(engine.id, engine).name)
+  if (ready.length <= 3) return ready.join(', ') || 'None yet'
+  return `${ready.slice(0, 2).join(', ')} and ${ready.length - 2} more`
 }
 
 function machineFacts(health: HealthResponse): Fact[] {
@@ -392,7 +401,7 @@ export default function ComputerPage() {
 
   if (connected && health) {
     return (
-      <Work template={CONNECTED}>
+      <Work template={CONNECTED} className={SCROLL}>
         <Statement state={state} health={health} />
         <Machine health={health} />
         <OwnEngine area="own" folder={health.engine_folder} />
@@ -405,10 +414,10 @@ export default function ComputerPage() {
     )
   }
 
-  const way = state === 'offline' || state === 'locked' || getLocalPort() !== null
+  const way = ['checking', 'offline', 'locked'].includes(state) || getLocalPort() !== null
   const starting = state === 'starting'
   return (
-    <Work template={alone(way, starting ? '"log log side" var(--base)' : '"left right side" auto')}>
+    <Work template={alone(way, starting ? '"log log side" var(--base)' : '"left right side" max-content')} className={SCROLL}>
       <EmptyStage state={state} health={health} />
       {way && <WayIn state={state} />}
       {starting ? (

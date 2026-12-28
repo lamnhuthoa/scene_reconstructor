@@ -5,6 +5,15 @@ class PipelineError(RuntimeError):
     """A step failed. The message is meant for the operator."""
 
 
+class ProgramFailedError(PipelineError):
+    """A program ended by itself with an error code."""
+
+    def __init__(self, step: str, code: int, said: str) -> None:
+        super().__init__(f"{step} failed with exit code {code}.\n{said}".strip())
+        self.code = code
+        self.said = said
+
+
 class JobCancelledError(PipelineError):
     """The user cancelled the job."""
 

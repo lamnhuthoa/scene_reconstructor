@@ -404,6 +404,16 @@ test('rendered views open large, one after the other', async () => {
   await userEvent.click(dialog.getByRole('button', { name: 'Next' }))
   expect(dialog.getByText('1 of 5 views')).toBeVisible()
   expect(dialog.getByRole('link', { name: 'Open the picture' })).toHaveAttribute('href', '/outputs/a/renders/1.png')
+
+  // The arrow keys work wherever the focus is.
+  await userEvent.keyboard('{ArrowLeft}')
+  expect(dialog.getByText('5 of 5 views')).toBeVisible()
+  dialog.getByRole('button', { name: 'Close' }).focus()
+  await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+  expect(dialog.getByText('2 of 5 views')).toBeVisible()
+  // With Alt they belong to the browser.
+  await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}')
+  expect(dialog.getByText('2 of 5 views')).toBeVisible()
 })
 
 /* Viser */
@@ -452,6 +462,29 @@ test('viser that failed says why and shows its log', async () => {
   expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
   await userEvent.click(screen.getByRole('button', { name: 'Show the log' }))
   expect(await screen.findByText('CUDA out of memory')).toBeVisible()
+  // Spoken as it comes, a log would never end.
+  expect(screen.getByRole('log', { name: 'Log of viser' })).toHaveAttribute('aria-live', 'off')
+})
+
+test('the log of viser is not asked for in a hidden tab', async () => {
+  serve([SCENE], {
+    'GET /api/viser/status': () => ({ body: { ...VISER, status: 'starting', listening: false } }),
+    'GET /api/viser/log': () => ({ body: { log: 'Loading' } }),
+  })
+  await openTraining()
+  const button = await screen.findByRole('button', { name: 'Show the log' })
+  vi.useFakeTimers()
+  fireEvent.click(button)
+  const asks = () => asked('GET /api/viser/log').length
+  await act(() => vi.advanceTimersByTimeAsync(4100))
+  const before = asks()
+  expect(before).toBeGreaterThan(1)
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(asks()).toBe(before)
+  hidden.mockReturnValue(false)
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+  expect(asks()).toBeGreaterThan(before)
 })
 
 test('viser that shows another scene is not taken for this one', async () => {
@@ -529,7 +562,8 @@ test('a scene that could not be loaded can be asked for again', async () => {
 test.each(['cut', { status: 404, body: 'Not found' }] as Reply[])('without a computer the page asks for one', async (answer) => {
   serve([], { 'GET /api/result/a': () => answer }, null)
   open('/view/a')
-  expect(await screen.findByText(/It opens here when that computer is connected/)).toBeVisible()
+  expect(await screen.findByText(/^This scene is on the computer that built it\. It opens here when that computer is connected/)).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Back to the scenes' })).toHaveAttribute('href', '/jobs')
   expect(screen.getByRole('link', { name: 'Explore the demo scene' })).toHaveAttribute('href', '/demo')
 })
 
@@ -540,6 +574,7 @@ test('somebody with the link sees the scene without a key, but none of the actio
   await screen.findAllByText('Locked')
   expect(screen.getByRole('link', { name: /Splat scene\s*PLY/ })).toBeVisible()
   expect(screen.queryByRole('button', { name: /Build again|Make the GLB/ })).toBeNull()
+  // There is no list for them to go back to.
   expect(screen.queryByRole('link', { name: 'Back to the scenes' })).toBeNull()
   await userEvent.click(await screen.findByRole('tab', { name: 'Training' }))
   expect(screen.queryByRole('heading', { name: 'NVIDIA viser' })).toBeNull()

@@ -28,10 +28,11 @@ const chosenOption = ({ options, value }: Setting) => options.find((option) => o
 function Licence({ setting: { engine } }: { setting: Setting }) {
   if (!engine?.license) return null
   return (
-    <span className="min-w-0 truncate text-meta text-ink-2">
+    <span className="min-w-0 text-meta text-ink-2">
       <span className="sr-only">Licence: </span>
       {engine.homepage ? (
-        <TextLink href={engine.homepage} title={`Project page of ${engine.name ?? engine.id}`}>
+        // The link itself is cut when it is long, because a span that does it would also cut its focus ring.
+        <TextLink href={engine.homepage} title={`Project page of ${engine.name ?? engine.id}`} className="-my-1 block truncate py-1">
           {engine.license}
         </TextLink>
       ) : (

@@ -114,10 +114,10 @@ function job(status: JobStatus, name: string, picture: string | null = null): Jo
 }
 
 const JOBS = [
-  job('ready', 'buddha-head.jpg', '/demo-scene/poster.webp'),
+  job('ready', 'buddha-head.jpg', '/demo-scene/pagoda.webp'),
   job('training', 'chateau-courtyard.jpg'),
-  job('failed', 'living-room.jpg', '/demo-scene/poster.webp'),
-  job('cancelled', 'a-toy-with-a-very-long-file-name-from-my-phone-IMG_20261227_183012.jpg', '/demo-scene/poster.webp'),
+  job('failed', 'living-room.jpg', '/demo-scene/pagoda.webp'),
+  job('cancelled', 'a-toy-with-a-very-long-file-name-from-my-phone-IMG_20261227_183012.jpg', '/demo-scene/pagoda.webp'),
 ]
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -261,7 +261,7 @@ function Dialogs() {
       </div>
       <div className="max-w-md">
         <RowButton label="Quality" value="High quality" onClick={() => setOpen('Sheet')} />
-        <RowButton label="Photo matching" note="COLMAP" value="Difficult photos with little texture" onClick={() => setOpen('Sheet')} />
+        <RowButton label="Photo matching" value="Difficult photos with little texture" onClick={() => setOpen('Sheet')} />
         <RowButton label="Not now" value="Disabled" disabled onClick={() => undefined} />
       </div>
       <EnginePicker open={open === 'Engines'} onClose={close} engines={ENGINES} value={engine} onChange={setEngine} />

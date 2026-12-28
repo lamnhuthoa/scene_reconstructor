@@ -1,3 +1,11 @@
+/*
+ * The least height of a stage on a page that scrolls. A finger and the wheel move the scene there and
+ * not the page, so in a low window the stage leaves room for the switch over it and the tools under it.
+ */
+:root {
+  --stage-least: clamp(160px, calc(100svh - var(--bar) - var(--bottom) - 126px), max(300px, 45svh));
+}
+
 /* A turntable for pictures. Everything in it is placed in shares of one box with a fixed shape, so it
    needs no script to fit, and the lines keep their width. */
 .turntable {
@@ -253,6 +261,8 @@
 }
 
 .stage-tools {
+  --long: block;
+  --short: none;
   display: grid;
   grid-template-columns: repeat(var(--tools), minmax(0, 1fr));
   width: 100%;
@@ -282,8 +292,12 @@
   white-space: nowrap;
 }
 
+.stage-tool .is-long {
+  display: var(--long);
+}
+
 .stage-tool .is-short {
-  display: none;
+  display: var(--short);
 }
 
 /* The bold word keeps its room, so that nothing moves when a tool goes on. */
@@ -319,48 +333,42 @@
   opacity: 0.5;
 }
 
-/* Shorter words, side by side without a gap. */
+/* Inside, because the tiles touch each other and, on a phone, the window. */
+.stage-tool:focus-visible {
+  outline-color: currentcolor;
+  outline-offset: -4px;
+}
+
+/* Shorter words where a tool has less than about 75 px, side by side without a gap. */
 @container (max-width: 531px) {
-  .stage-tools {
+  .stage-tools:has(> :nth-child(7)) {
+    --long: none;
+    --short: block;
     gap: 0;
-  }
-
-  .stage-tool .is-long {
-    display: none;
-  }
-
-  .stage-tool .is-short {
-    display: block;
-  }
-
-  /* Inside, because the tiles touch each other and the window. */
-  .stage-tool:focus-visible {
-    outline-color: currentcolor;
-    outline-offset: -4px;
   }
 }
 
-/* A phone: also a narrower cut of the typeface. */
-@container (max-width: 460px) {
+/* On a phone also a narrower cut of the typeface. */
+@container (max-width: 443px) {
+  .stage-tools {
+    --long: none;
+    --short: block;
+    gap: 0;
+  }
+
   .stage-tool {
     font-stretch: 80%;
   }
 }
 
-/* A page at 400% zoom: two even rows, for seven tools or for six. */
+/* A page at 400% zoom: two rows with the same columns. */
 @container (max-width: 339px) {
   .stage-tools {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .stage-tool {
-    grid-column: span 3;
-  }
-
-  .stage-tool:nth-child(n + 5),
-  .stage-tool:first-child:nth-last-child(6),
-  .stage-tool:first-child:nth-last-child(6) ~ .stage-tool {
-    grid-column: span 4;
+  .stage-tools:has(> :nth-child(7)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

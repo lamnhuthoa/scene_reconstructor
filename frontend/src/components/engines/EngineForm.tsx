@@ -39,6 +39,16 @@ function insert(field: HTMLTextAreaElement, text: string, write: (value: string)
   field.setSelectionRange(start + text.length, start + text.length)
 }
 
+/** A word is an argument of its own, except where the text leads on to it, as in `--out=` or `{output}/`. */
+const LEADS_ON = /(^|[=:,/\\"'_-])$/
+const GOES_ON = /^($|[:,./\\"'_-])/
+
+function asArgument(word: string, { value, selectionStart: start, selectionEnd: end }: HTMLTextAreaElement): string {
+  const before = value.slice(value.lastIndexOf('\n', start - 1) + 1, start)
+  const after = value.slice(end).split('\n', 1)[0]
+  return `${LEADS_ON.test(before) ? '' : '\n'}${word}${GOES_ON.test(after) ? '' : '\n'}`
+}
+
 const EXAMPLE = {
   scene: '{python}\ntrain.py\n{dataset}\n{output}\n{steps}',
   photo: '{python}\ntrain.py\n{photo}\n{output}/model.glb\n{triangles}',
@@ -65,13 +75,10 @@ function CommandField({
   function add(word: string) {
     const field = box.current?.querySelector('textarea')
     if (!field) return
-    if (!visited.current) {
-      // Nobody has put the cursor anywhere yet, so the word becomes the next argument.
-      field.setSelectionRange(field.value.length, field.value.length)
-      visited.current = true
-      if (field.value && !field.value.endsWith('\n')) return insert(field, `\n${word}`, onChange)
-    }
-    insert(field, word, onChange)
+    // Nobody has put the cursor anywhere yet, so the word goes to the end.
+    if (!visited.current) field.setSelectionRange(field.value.length, field.value.length)
+    visited.current = true
+    insert(field, asArgument(word, field), onChange)
   }
 
   function split() {

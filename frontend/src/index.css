@@ -74,16 +74,19 @@
   --shade: rgb(0 0 0 / 0.45);
 }
 
-/* Sizes that several regions share. */
+/* Sizes that several regions share. Bars hold words, so they grow with the size of the text. */
 :root {
-  --bar: 52px;
-  --foot: 32px;
-  --rail: 76px;
+  --bar: 3.25rem;
+  --foot: 2rem;
+  --rail: 4.75rem;
   --tabs: 0px;
   --strip: 0px;
   /* What the bars at the bottom cover, for what sticks above them. */
   --bottom: calc(var(--tabs) + var(--strip));
-  --tool: 56px;
+  --tool: 3.5rem;
+  /* The cell of the main action: with a dock beside it, and where the column above it needs the height. */
+  --action: 108px;
+  --action-low: 72px;
   --side: 380px;
   --base: 232px;
   --pad: 20px;
@@ -120,11 +123,12 @@
 
 /* The strip with the running build. */
 :root:has(.live-strip) {
-  --strip: 57px;
+  --strip: calc(3.5rem + 1px);
 }
 
-/* In a low window the bars do not stay, so they cover nothing. */
-@media (max-height: 559px) {
+/* In a low window, as on a phone on its side, the bars do not stay, so they cover nothing. The limit is
+   500 px, but in lines of text, because with larger text the bars are higher. */
+@media (max-height: 31.2em) {
   :root,
   :root:has(.live-strip) {
     --bottom: 0px;
@@ -144,10 +148,27 @@
     scrollbar-color: var(--strong) transparent;
   }
 
-  /* What has the focus never hides behind the bars. */
-  @media (max-width: 1023px) and (min-height: 560px) {
+  /* What has the focus never hides behind the bars, or behind the main action above them. */
+  @media (max-width: 1023px) and (min-height: 31.25em) {
     html {
       scroll-padding: calc(var(--bar) + 8px) 0 calc(var(--bottom) + 8px);
+    }
+
+    html:has(.dock-cell, .builder-action) {
+      scroll-padding-bottom: calc(var(--bottom) + 5.25rem);
+    }
+
+    html:has(.dock-cell [role='alert']) {
+      scroll-padding-bottom: calc(var(--bottom) + 11rem);
+    }
+  }
+
+  /* Safari on a phone enlarges the page when a field with smaller text gets the focus. */
+  @media (max-width: 1023px) {
+    input,
+    select,
+    textarea {
+      font-size: max(1rem, 16px);
     }
   }
 
@@ -289,6 +310,13 @@
     --bad: #b0183c;
   }
 
+  /* The strong surface of the dark theme is nearly white, which is too much for a field of this size. */
+  [data-theme='dark'] :is(.dock-cell, .dock-slab, .builder-action) {
+    --dark: var(--tint-2);
+    --dark-hi: var(--lit);
+    --on-dark: var(--ink);
+  }
+
   /* A tiny turntable. Long and short marks make the turning visible. */
   .turning {
     animation: turn 6s linear infinite;
@@ -296,9 +324,10 @@
   }
 
   .dialog {
-    @apply corner-xl flex-col overflow-hidden bg-panel p-0 text-ink shadow-dialog;
-    /* Stronger than the space that a parent puts between its children. */
+    @apply corner-xl flex-col overflow-hidden bg-panel text-ink shadow-dialog;
+    /* Stronger than the space that a parent puts between its children, or inside them. */
     margin: auto !important;
+    padding: 0 !important;
     width: min(var(--dialog, 480px), calc(100vw - 32px));
     max-width: none;
     max-height: min(720px, calc(100dvh - 48px));
@@ -314,13 +343,27 @@
     animation: appear 0.18s ease-out;
   }
 
+  /* A shadow says nothing on a dark page, so there a dialog is brighter than the panels, and what is in it too. */
+  [data-theme='dark'] .dialog {
+    --panel: #2b453f;
+    --line: #42605a;
+    --tint: #36544d;
+    --tint-2: #42655d;
+    --key: #6fdac4;
+    --key-hi: #8ce6d4;
+  }
+
+  [data-theme='dark'] .dialog::backdrop {
+    background: rgb(4 14 12 / 0.68);
+  }
+
   @media (max-width: 639px) {
     .dialog {
       width: 100%;
       max-height: min(88dvh, 720px);
       margin: auto 0 0 !important;
       border-radius: 0 24px 0 0;
-      padding-bottom: env(safe-area-inset-bottom);
+      padding-bottom: env(safe-area-inset-bottom) !important;
     }
 
     .dialog[open] {
@@ -378,9 +421,39 @@
   .turning {
     animation: none;
   }
+}
 
-  /* A frozen spinner looks broken, so slow it down instead. */
-  .animate-spin {
-    animation-duration: 4s !important;
+/* Without surfaces only lines can say what a field is, and only the colours of the system what is chosen. */
+@media (forced-colors: active) {
+  input,
+  select,
+  textarea,
+  button,
+  .dialog {
+    border: 1px solid;
+  }
+
+  input[type='checkbox'] {
+    appearance: auto;
+  }
+
+  input[type='checkbox'] + svg {
+    display: none;
+  }
+
+  :root :is(.inked, input[type='radio']:checked + span, nav [aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    --ink: HighlightText;
+    --ink-2: HighlightText;
+    --ink-3: HighlightText;
+    --key: HighlightText;
+    --good: HighlightText;
+    --live: HighlightText;
+    --now: HighlightText;
+    --warn: HighlightText;
+    --bad: HighlightText;
+    --tint: Highlight;
   }
 }

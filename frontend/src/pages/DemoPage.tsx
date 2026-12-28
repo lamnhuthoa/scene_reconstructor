@@ -9,7 +9,7 @@ import ViewerStage, { STAGE_ROWS } from '../components/viewer/ViewerStage'
 import { SCENE_FILES, takePickedFile } from '../lib/pickedFile'
 
 /** As the layout `tool`, with the main action under the column. */
-const TEMPLATE = '"bar side" var(--tool) "main side" minmax(0,1fr) "main end" minmax(72px,auto) / minmax(0,1fr) var(--side)'
+const TEMPLATE = '"bar side" var(--tool) "main side" minmax(0,1fr) "main end" minmax(var(--action-low),auto) / minmax(0,1fr) var(--side)'
 
 const FOLDER = `${import.meta.env.BASE_URL}demo-scene/`
 const DEMO = { url: `${FOLDER}pagoda-detailed.splat`, bytes: 13_663_136 }

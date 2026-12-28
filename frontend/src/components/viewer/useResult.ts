@@ -18,9 +18,11 @@ export function useResult(jobId: string) {
   const [result, setResult] = useState<JobResult | null>(null)
   const [problem, setProblem] = useState<ResultProblem | null>(null)
   const latest = useRef(0)
+  const open = useRef(0)
 
   const reload = useCallback(async () => {
     const request = ++latest.current
+    open.current += 1
     try {
       const answer = await getJobResult(jobId)
       if (request !== latest.current) return
@@ -32,6 +34,8 @@ export function useResult(jobId: string) {
         text: cause instanceof Error ? cause.message : 'Could not load the scene.',
         status: cause instanceof ApiError ? cause.status : 0,
       })
+    } finally {
+      open.current -= 1
     }
   }, [jobId])
 
@@ -55,7 +59,8 @@ export function useResult(jobId: string) {
   useEffect(() => {
     if (!running) return
     const timer = setInterval(() => {
-      if (!document.hidden) void reload()
+      // Asked again too early, a slow answer would always be an old one.
+      if (!document.hidden && !open.current) void reload()
     }, POLL_MS)
     return () => clearInterval(timer)
   }, [running, reload])

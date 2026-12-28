@@ -51,7 +51,7 @@ export default function EnginesPanel() {
         </TextLink>
       }
     >
-      <ul className="grid flex-1 auto-rows-fr gap-px border-t bg-line sm:max-lg:grid-cols-2">
+      <ul className="grid flex-1 auto-rows-fr grid-cols-1 gap-px border-t bg-line sm:max-lg:grid-cols-2">
         {shown.slice(0, problems ? 2 : 3).map(({ engine, kind, to }) => (
           <li key={engine.id}>
             <Link to={to} title={`Build with ${engineText(engine.id, engine).name}`} className={LINK}>
@@ -76,7 +76,7 @@ export default function EnginesPanel() {
         )}
         <li>
           <Link to="/engines/new" className={LINK}>
-            <span className="min-w-0 flex-1 truncate font-[640] text-key">Add another engine</span>
+            <span className="min-w-0 flex-1 truncate font-[640] text-key">Describe an engine</span>
             <PlusIcon className="-mr-0.5 h-5 w-5 text-key" />
           </Link>
         </li>
@@ -118,7 +118,7 @@ export function OwnEngine({ problems = 0, half }: { problems?: number; half?: bo
         ) : (
           <ol
             aria-hidden="true"
-            className="is-extra flex min-h-0 flex-1 items-center gap-2 text-meta text-ink-2 max-md:hidden [@media(min-width:1024px)_and_(max-height:759px)]:hidden"
+            className="is-extra flex min-h-0 flex-1 items-center gap-2 text-meta text-ink-2 max-md:hidden [@media(min-width:1024px)_and_(max-height:779px)]:hidden"
           >
             {WAY.map(({ icon: Icon, label }) => (
               <li
@@ -132,7 +132,7 @@ export function OwnEngine({ problems = 0, half }: { problems?: number; half?: bo
           </ol>
         )}
         <ButtonLink to="/engines/new" className={`mt-auto ${half ? '' : 'sm:max-lg:self-start'}`}>
-          Add an engine
+          Describe an engine
         </ButtonLink>
       </div>
     </Panel>

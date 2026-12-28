@@ -1,9 +1,9 @@
 /* Home fits its panels into the window from 1024 px, so what they show follows their own size. */
 
 /* Under 1024 px the stage takes about half of the window, and a scene a little less, so that a running
-   build begins on the first screen of a phone. */
+   build begins on the first screen of a phone. It is higher when large text needs more lines. */
 .home {
-  --stage-rows: clamp(320px, 45svh, 560px);
+  --stage-rows: minmax(min-content, clamp(320px, 45svh, 560px));
   /* The panel under Start shares the height that is left, but in a low window Start takes it. */
   --side-row: minmax(min-content, 2fr);
 }
@@ -15,66 +15,102 @@
 }
 
 .home:has(.has-headline) {
-  --stage-rows: clamp(345px, 52svh, 600px);
+  --stage-rows: minmax(min-content, clamp(345px, 52svh, 600px));
 }
 
-/* Space around what stands on the stage: words above it, and on phones the action under it. */
+/* The words, and under them the turntable in what is left. */
 .home-stage {
-  --room: 82px 40px 46px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* Space around what stands on the turntable, under it also for the action. */
+  --room: 20px 40px 46px;
+}
+
+.home-words {
+  z-index: 1;
+  padding: 16px var(--pad) 0;
+}
+
+.home-stage > .turntable {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 250px;
 }
 
 .home-stage.has-headline {
-  --room: 106px 40px 46px;
+  --room: 24px 40px 46px;
 }
 
 /* The ring stays clear of the action in the corner. */
 @media (max-width: 1279px) {
   .home-stage {
-    --room: 82px 40px 84px;
+    --room: 20px 40px 84px;
   }
 }
 
 @media (max-width: 1679px) {
   .home-stage.has-headline {
-    --room: 106px 40px 68px;
+    --room: 24px 40px 68px;
   }
 }
 
 @media (max-width: 799px) {
   .home-stage.has-headline {
-    --room: 106px 40px 116px;
+    --room: 24px 40px 116px;
   }
 }
 
 @media (max-width: 639px) {
+  /* The action and the reading above it grow with their text. */
   .home-stage {
-    --room: 66px 38px 104px;
+    --room: 2px 38px calc(5.625rem + 14px);
   }
 
   .home-stage.has-headline {
-    --room: 98px 30px 104px;
+    --room: 2px 30px calc(5.625rem + 14px);
+  }
+
+  .home-stage > .turntable {
+    min-height: calc(5.625rem + 160px);
   }
 }
 
-/* A narrow picture reaches up beside the name, which then keeps to its third of the stage. */
+/* A phone on its side: the stage is the first screen, and the action has no room for numbers beside it. */
+@media (max-width: 1023px) and (max-height: 31.2em) {
+  .home,
+  .home:has(.has-headline) {
+    --stage-rows: minmax(min-content, calc(100svh - var(--bar)));
+  }
+
+  .home-stage > .turntable {
+    min-height: 200px;
+  }
+
+  .home-stage .turntable-number.is-extra {
+    display: none;
+  }
+}
+
+@media (min-width: 720px) and (max-width: 799px) and (max-height: 31.2em) {
+  .home-stage.has-headline {
+    --room: 24px 40px 68px;
+  }
+}
+
 @media (min-width: 1024px) {
+  .home-stage > .turntable {
+    min-height: 0;
+  }
+
+  /* A narrow picture reaches up beside the name, which then keeps to its third of the stage. */
   .home-stage.is-tall {
     --room: 28px 40px 46px;
   }
 
-  .is-tall .home-name {
-    max-width: 30%;
-  }
-}
-
-/* A page at 400% zoom: the headline takes two lines. */
-@media (max-width: 359px) {
-  .home:has(.has-headline) {
-    --stage-rows: 410px;
-  }
-
-  .home-stage.has-headline {
-    --room: 136px 30px 104px;
+  .is-tall .home-words {
+    position: absolute;
+    max-width: calc(30% + 2 * var(--pad));
   }
 }
 

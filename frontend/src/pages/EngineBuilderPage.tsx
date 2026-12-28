@@ -123,7 +123,7 @@ export default function EngineBuilderPage() {
   )
 
   return (
-    <Work template="var(--builder)" className="builder">
+    <Work template="var(--builder)" className="builder lg:overflow-y-auto">
       <Panel area="form" label="The engine" scroll>
         <PanelHeading
           action={

@@ -40,7 +40,8 @@ export function photoCount(job: AnyJob): number {
 
 /** A model from one photo. It has no steps, no cameras and no photo matching. */
 export function isOnePhoto(job: AnyJob): boolean {
-  if (job.options?.one_photo != null) return job.options.one_photo
+  // The server also says `false` for models from before it kept this.
+  if (job.options?.one_photo) return true
   return ONE_PHOTO_ENGINES.includes(engineOf(job) ?? '') || photoCount(job) === 1
 }
 

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { ReactNode, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
@@ -6,11 +6,12 @@ import { DETAILS } from '../../lib/detail'
 import { engineText } from '../../lib/engines'
 import { countOf, sceneName } from '../../lib/format'
 import { rebuildJob } from '../../services/api'
-import { Detail, JobResponse } from '../../types'
+import { Detail } from '../../types'
 import { AlertIcon } from '../icons'
 import { Button, ButtonSize, ButtonVariant, Dialog, DockedAction, EngineLicence, EnginePicker, EngineRow, Notice, Segmented, TextLink } from '../ui'
 import { AnyJob, engineName, engineOf, findEngine, isOnePhoto, photoCount } from './facts'
 import { CameraPlan, changesOf, Choices, enginesFor, planCameras, rebuildProblem, RebuildProblem, startChoices, useRebuildable } from './rebuild'
+import { useHere } from './useHere'
 import { ANGLES, hasAngle, KEEPS, MATCHING, QUALITIES } from '../../lib/choices'
 
 interface RebuildDialogProps {
@@ -19,8 +20,6 @@ interface RebuildDialogProps {
   onClose: () => void
   /** "Build again with another engine": the engine is chosen first, then the settings are shown. */
   pickEngine?: boolean
-  /** After the new job was made and its page was opened. */
-  onStarted?: (job: JobResponse) => void
 }
 
 /** Build the photos of a job again, as a new job, with other settings. */
@@ -68,7 +67,7 @@ function cameraNews(plan: CameraPlan, ready: boolean): string {
   }
 }
 
-function OpenRebuildDialog({ job, onClose, pickEngine = false, onStarted }: Omit<RebuildDialogProps, 'open'>) {
+function OpenRebuildDialog({ job, onClose, pickEngine = false }: Omit<RebuildDialogProps, 'open'>) {
   const { health } = useBackend()
   const { jobs, active, reload } = useJobs()
   const { possible, reason } = useRebuildable(job)
@@ -79,14 +78,7 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false, onStarted }: Omit
   const picked = useRef(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<RebuildProblem | null>(null)
-  const here = useRef(true)
-
-  useEffect(() => {
-    here.current = true
-    return () => {
-      here.current = false
-    }
-  }, [])
+  const here = useHere()
 
   const engines = enginesFor(job, health)
   const before = engineOf(job)
@@ -121,7 +113,6 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false, onStarted }: Omit
       if (!here.current) return
       onClose()
       navigate(`/processing/${made.job_id}`)
-      onStarted?.(made)
     } catch (cause) {
       if (!here.current) return
       setProblem(rebuildProblem(cause))

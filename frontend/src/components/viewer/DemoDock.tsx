@@ -69,21 +69,21 @@ export function LookAround({ file }: { file: boolean }) {
   )
 }
 
-const PICTURE = 'corner h-14 w-[72px] shrink-0 short:h-11 short:w-14'
+const PICTURE = 'corner h-14 w-[72px] shrink-0 md:max-lg:h-12 md:max-lg:w-16 short:h-11 short:w-14'
 
 function Way({ to, picture, title, text, className = '' }: { to: string; picture: ReactNode; title: string; text: string; className?: string }) {
   return (
-    <li className={`flex border-t sm:max-lg:border-l sm:max-lg:first:border-l-0 ${className}`}>
+    <li className={`flex border-t md:max-lg:border-l md:max-lg:first:border-l-0 ${className}`}>
       <Link
         to={to}
-        className="flex min-h-[72px] flex-1 items-center gap-3.5 px-pad py-2 transition-colors hover:bg-tint focus-visible:-outline-offset-4 short:min-h-[53px] short:py-1"
+        className="flex min-h-[72px] flex-1 items-center gap-3.5 px-pad py-2 transition-colors hover:bg-tint md:max-lg:gap-3 focus-visible:-outline-offset-4 short:min-h-[53px] short:py-1"
       >
         {picture}
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{title}</span>
           <span className="block text-meta text-ink-2">{text}</span>
         </span>
-        <NextIcon className="h-5 w-5 text-ink-3 sm:max-lg:hidden" />
+        <NextIcon className="h-5 w-5 text-ink-3 md:max-lg:hidden" />
       </Link>
     </li>
   )
@@ -98,7 +98,7 @@ export function BuildOwn() {
   const { min_images: least = 3, max_images: most = 100 } = health?.limits ?? {}
   return (
     <Panel title="Build your own" className="lg:flex-auto">
-      <ul className="grid flex-1 auto-rows-fr sm:max-lg:grid-cols-3">
+      <ul className="grid flex-1 auto-rows-fr md:max-lg:grid-cols-3">
         <Way
           to="/upload"
           picture={photo(manyPicture)}

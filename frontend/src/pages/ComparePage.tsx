@@ -28,7 +28,7 @@ const NO_SCENES = `"a a b b" minmax(240px,1fr) "low low low low" var(--base) / $
 /** Sets of photos beside each other from 1024 px. */
 const IN_ROW = 5
 
-const PHONE_STAGE = 'max-lg:h-[max(300px,45svh)]'
+const PHONE_STAGE = 'max-lg:min-h-[var(--stage-least)]'
 const empty = (letter: Letter): Side => ({ letter, id: null, result: null, problem: null, retry: () => undefined })
 
 /** Two finished scenes side by side, so that people can judge what each engine made of their photos. */
@@ -196,11 +196,11 @@ function Comparison({ ids }: { ids: string[] }) {
       ]}
       value={kind}
       onChange={setKind}
-      className="max-sm:w-full lg:shrink-0"
+      className="w-full sm:w-48 sm:shrink-0"
     />
   )
   const words = frame && drawnOf(both![0], kind) && drawnOf(both![1], kind) && (
-    <p role="status" className="min-w-0 text-meta text-ink-2 lg:w-[330px] lg:shrink-0 xl:w-[390px] wide:w-[640px]">
+    <p role="status" className="min-w-0 text-balance text-meta text-ink-2 lg:max-xl:flex-[1_0_226px] xl:w-[390px] xl:shrink-0 wide:w-[640px]">
       {frame.text}
     </p>
   )
@@ -255,13 +255,13 @@ function Comparison({ ids }: { ids: string[] }) {
     return (
       <Work layout="whole" rows="auto">
         {two && (
-          <Toolbar>
+          <Toolbar className="low:!py-1">
             <Segmented<Letter>
               label="Scene on the stage"
               options={[a, b].map((side) => ({ value: side.letter, label: `${side.letter}${engine(side)}` }))}
               value={shown}
               onChange={setShown}
-              className="w-full !auto-cols-[minmax(0,1fr)] [&_[data-label]]:min-w-0 [&_[data-label]]:truncate"
+              className="w-full [&>*]:!min-w-0 [&_[data-label]]:min-w-0 [&_[data-label]]:truncate"
             />
           </Toolbar>
         )}
@@ -303,7 +303,8 @@ function Comparison({ ids }: { ids: string[] }) {
       <Toolbar className="lg:gap-x-5">
         {kinds}
         {words}
-        <StageTools stage={tools} />
+        {/* The words beside them give way first, so that the tools keep their names. */}
+        <StageTools stage={tools} className="lg:max-xl:basis-[444px]" />
       </Toolbar>
       {[a, b].map((side) => (
         // By the scene, so that swapping moves a loaded stage instead of loading it again.

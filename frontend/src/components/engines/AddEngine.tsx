@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useBackend } from '../../hooks/useBackend'
 import { ApiError, refreshEngines } from '../../services/api'
+import { getLocalPort } from '../../services/backend'
 import { HealthResponse } from '../../types'
 import { AlertIcon, CheckIcon, InfoIcon } from '../icons'
 import { KeyForm } from '../ServerNotice'
@@ -86,9 +87,20 @@ export default function AddEngine({ onAdded }: { onAdded: (ids: string[]) => voi
   const problems = health?.engine_problems ?? []
   const known = canManage && state !== 'starting' && health?.engines
   const none = known && !allEngines(health).some((engine) => engine.custom)
+  const port = getLocalPort()
 
   return (
     <>
+      {/* First, because the rest needs it. */}
+      {state === 'locked' && (
+        <Panel title="Unlock">
+          <div className="flex flex-col gap-3 px-pad pb-5 short:pb-4">
+            <p className="text-ink-2 short:hidden">With the access key you see what is missing, and can add engines.</p>
+            <KeyForm />
+          </div>
+        </Panel>
+      )}
+
       <Panel title="Add your own engine">
         <div className="space-y-4 px-pad pb-5 short:space-y-3 short:pb-4">
           <Steps />
@@ -127,19 +139,14 @@ export default function AddEngine({ onAdded }: { onAdded: (ids: string[]) => voi
       )}
 
       {state === 'offline' && (
-        <Panel title="Connect your computer">
+        <Panel title={port === null ? 'Connect your computer' : 'Your computer does not answer'}>
           <div className="space-y-3 px-pad pb-5">
-            <p className="text-ink-2">Engines run there. Connect it to see which ones are ready, and to add yours.</p>
+            <p className="text-ink-2">
+              {port === null
+                ? 'Engines run there. Connect it to see which ones are ready, and to add yours.'
+                : `Start the backend again on port ${port}. This page then connects by itself.`}
+            </p>
             <ConnectForm />
-          </div>
-        </Panel>
-      )}
-
-      {state === 'locked' && (
-        <Panel title="Unlock">
-          <div className="space-y-3 px-pad pb-5">
-            <p className="text-ink-2">With the access key you see what is missing, and can add engines.</p>
-            <KeyForm />
           </div>
         </Panel>
       )}

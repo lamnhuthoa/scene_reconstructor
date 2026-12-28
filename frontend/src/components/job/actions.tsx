@@ -1,4 +1,4 @@
-import { ReactNode, RefObject, useEffect, useRef, useState } from 'react'
+import { ReactNode, RefObject, useState } from 'react'
 import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { sceneName } from '../../lib/format'
@@ -9,6 +9,7 @@ import { JobStatus } from '../../types'
 import { TrashIcon } from '../icons'
 import { Button, ButtonSize, ButtonVariant, ConfirmDialog, IconButton } from '../ui'
 import { sameScenes } from './facts'
+import { useHere } from './useHere'
 
 /** So little is needed that a page which only knows the id and the status can use it too. */
 export interface JobRef {
@@ -21,19 +22,11 @@ export interface JobRef {
 export const canDelete = (job: Pick<JobRef, 'status'>) => job.status === 'failed' || job.status === 'cancelled'
 
 /** After the dialog gave the focus back to a button that is gone by now, or will be soon. */
-function useMoveFocus(open: boolean, place?: RefObject<HTMLElement | null>) {
-  const asking = useRef(open)
-  useEffect(() => {
-    asking.current = open
+function moveFocus(place?: RefObject<HTMLElement | null>) {
+  setTimeout(() => {
+    const target = place?.current ?? document.getElementById('content')
+    target?.focus({ preventScroll: true })
   })
-  return () => {
-    // The person closed the dialog and went on elsewhere.
-    if (!asking.current) return
-    setTimeout(() => {
-      const target = place?.current ?? document.getElementById('content')
-      target?.focus({ preventScroll: true })
-    })
-  }
 }
 
 interface AskProps {
@@ -56,7 +49,7 @@ export function DeleteDialog({
   onDeleted?: (jobId: string) => void
 }) {
   const { jobs, reload } = useJobs()
-  const moveFocus = useMoveFocus(open, focus)
+  const here = useHere()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const listed = jobs?.find(({ job_id }) => job_id === job.job_id)
@@ -64,6 +57,8 @@ export function DeleteDialog({
   const name = sceneName(job.original_filename ?? null)
 
   function close() {
+    // Too late to keep it, so the dialog stays until there is an answer.
+    if (busy) return
     setError(null)
     onClose()
   }
@@ -82,10 +77,13 @@ export function DeleteDialog({
       return
     }
     void removeSnapshot(job.job_id)
+    // Asked before the list is loaded, because that can take this dialog away too.
+    const left = !here.current
     await reload()
+    if (left) return
     setBusy(false)
-    moveFocus()
-    close()
+    moveFocus(focus)
+    onClose()
     onDeleted?.(job.job_id)
   }
 
@@ -175,11 +173,12 @@ export function CancelDialog({
   onCancelled?: (jobId: string) => void | Promise<void>
 }) {
   const { reload } = useJobs()
-  const moveFocus = useMoveFocus(open, focus)
+  const here = useHere()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   function close() {
+    if (busy) return
     setError(null)
     onClose()
   }
@@ -194,10 +193,12 @@ export function CancelDialog({
       setBusy(false)
       return
     }
+    const left = !here.current
     await Promise.all([reload(), onCancelled?.(job.job_id)])
+    if (left) return
     setBusy(false)
-    moveFocus()
-    close()
+    moveFocus(focus)
+    onClose()
   }
 
   return (

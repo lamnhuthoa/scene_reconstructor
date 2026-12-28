@@ -19,8 +19,8 @@ export default function NoticeFrame({
 }) {
   return (
     // On the stage, fields and small buttons need another surface to be seen, and small words more contrast.
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-floor px-pad py-8 [--tint:var(--raise)] [--well:var(--raise)] dark:[--ink-2:var(--ink)] dark:[--tint:var(--panel)] dark:[--well:var(--panel)] lg:py-5">
-      <ComputerPicture icon={icon} className="h-40 [--well:var(--stage)] dark:[--well:var(--panel)] sm:h-56 lg:h-72 short:h-48" />
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-floor px-pad py-8 [--tint:var(--raise)] [--well:var(--raise)] dark:[--ink-2:var(--ink)] dark:[--tint:var(--panel)] dark:[--well:var(--panel)] lg:py-5 low:py-4">
+      <ComputerPicture icon={icon} className="h-[160px] [--well:var(--stage)] dark:[--well:var(--panel)] sm:h-56 lg:h-72 short:h-48 low:h-28" />
       <div role={status ? 'status' : undefined} className="mt-5 max-w-lg text-center">
         <h2 className="text-head">{title}</h2>
         {text && <p className="mt-1.5 break-words">{text}</p>}

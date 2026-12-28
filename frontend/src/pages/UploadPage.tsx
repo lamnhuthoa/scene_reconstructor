@@ -8,6 +8,7 @@ import {
   carryOver,
   forgetDraft,
   Mode,
+  readError,
   removeAll,
   removePhoto,
   sendPhotos,
@@ -16,7 +17,7 @@ import {
 } from '../components/create/draft'
 import NoticeFrame from '../components/create/NoticeFrame'
 import Prints from '../components/create/Prints'
-import { describeProblems } from '../components/create/problems'
+import { describeProblems, refusedPhoto } from '../components/create/problems'
 import Settings, { MissingEngines } from '../components/create/Settings'
 import { TipsDock, TipsPanel } from '../components/create/Tips'
 import { EmptyTray, OnePhoto, PhotoSheet } from '../components/create/Tray'
@@ -58,8 +59,8 @@ const MODES: { value: Mode; label: string }[] = [
 
 const COLUMNS = 'minmax(0,1fr) var(--side)'
 /** As the shared layout `form`, but the dock grows when an error in it needs the room. */
-const FORM = `"bar side" var(--tool) "main side" minmax(0,1fr) "low end" minmax(108px,auto) / ${COLUMNS}`
-const WAITING = `"main side" minmax(0,1fr) "main end" 108px / ${COLUMNS}`
+const FORM = `"bar side" var(--tool) "main side" minmax(0,1fr) "low end" minmax(var(--action),auto) / ${COLUMNS}`
+const WAITING = `"main side" minmax(0,1fr) "main end" var(--action) / ${COLUMNS}`
 
 /** A message above the photos. `undo` brings back what was just removed. */
 interface Message {
@@ -115,6 +116,7 @@ function CreateForm() {
   const { canBuild, facts } = choices
 
   const photos = draft.photos[mode]
+  const refusedOne = refusedPhoto(draft.error, photos)
   const totalBytes = photos.reduce((sum, { file }) => sum + file.size, 0)
   const most = mode === 'one' ? 1 : limits.max_images
   const missing = (mode === 'one' ? 1 : limits.min_images) - photos.length
@@ -149,6 +151,8 @@ function CreateForm() {
     return () => document.removeEventListener('paste', paste)
   }, [onPaste])
 
+  useEffect(readError, [])
+
   const { started } = draft
   useEffect(() => {
     if (!started) return
@@ -176,6 +180,8 @@ function CreateForm() {
     void sendPhotos(mode, choices.upload)
   }
 
+  const percent = Math.round(draft.progress * 100)
+  const sent = percent >= 100
   const tooMuch = totalBytes > limits.max_upload_bytes
   const problem = !canBuild
     ? 'It needs an engine first'
@@ -209,7 +215,7 @@ function CreateForm() {
                 <span className="shrink-0 text-ink-2">{formatBytes(totalBytes)}</span>
               </p>
             ) : (
-              <p aria-live="polite" className="min-w-0 truncate max-sm:flex-1">
+              <p aria-live="polite" className="min-w-0 max-sm:flex-1 sm:truncate">
                 <b className="font-semibold">{photos.length}</b> of {limits.max_images} photos, {formatBytes(totalBytes)}
               </p>
             )}
@@ -316,6 +322,7 @@ function CreateForm() {
         ) : (
           <PhotoSheet
             photos={photos}
+            refused={refusedOne}
             rules={rules}
             onAdd={photos.length < most ? () => zone.open() : undefined}
             onRemove={(id) => {
@@ -333,14 +340,38 @@ function CreateForm() {
 
       <TipsDock mode={mode} guarded={guarded} />
 
+      {/* The same button before, during and after the upload, so that it keeps the focus. */}
       {sending ? (
-        <Sending progress={draft.progress} total={totalBytes} />
+        <DockedAction
+          place="cell"
+          area="end"
+          busy
+          progress={sent ? undefined : draft.progress}
+          facts={sent ? 'All of them are on your computer.' : `${formatBytes(draft.progress * totalBytes)} of ${formatBytes(totalBytes)}`}
+        >
+          {/* Nobody knows how long the check takes. */}
+          {sent ? 'Checking the photos' : `Uploading, ${percent}%`}
+        </DockedAction>
       ) : (
         <DockedAction
           place="cell"
           area="end"
           disabled={problem !== null}
           error={draft.error}
+          help={
+            refusedOne && (
+              <Button
+                size="sm"
+                onClick={({ currentTarget }) => {
+                  // This button goes away with the photo.
+                  currentTarget.closest('.dock-cell')?.querySelector<HTMLElement>(':scope > button')?.focus()
+                  removePhoto(mode, refusedOne.id)
+                }}
+              >
+                Remove this photo
+              </Button>
+            )
+          }
           facts={
             problem ?? (
               <>
@@ -355,23 +386,6 @@ function CreateForm() {
         </DockedAction>
       )}
     </Work>
-  )
-}
-
-/** How much was sent. Then the computer checks the photos, and nobody knows how long that takes. */
-function Sending({ progress, total }: { progress: number; total: number }) {
-  const percent = Math.round(progress * 100)
-  const sent = percent < 100
-  return (
-    <DockedAction
-      place="cell"
-      area="end"
-      busy
-      progress={sent ? progress : undefined}
-      facts={sent ? `${formatBytes(progress * total)} of ${formatBytes(total)}` : 'All of them are on your computer.'}
-    >
-      {sent ? `Uploading, ${percent}%` : 'Checking the photos'}
-    </DockedAction>
   )
 }
 

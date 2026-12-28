@@ -17,8 +17,9 @@ import shutil
 import sys
 import tomllib
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 
 from ..domain.engine import RESERVED_IDS, Engine, EngineInfo
 from ..domain.errors import PipelineError
@@ -67,16 +68,28 @@ class CustomEngine:
         """Why this engine cannot run here, or ``None``."""
         if self.needs_cuda and not device.startswith("cuda"):
             return f"{self.info.name} needs an NVIDIA GPU with CUDA."
-        program = self.arguments(dict.fromkeys(("dataset", "output", "photo", "steps", "triangles"), ""))[0]
+        program, *others = self.arguments(
+            dict.fromkeys(("dataset", "output", "photo", "steps", "triangles"), "")
+        )
         if shutil.which(program) is None:
             return f"{self.info.name}: the program {program} was not found."
+        if self.command[0] == "{python}" and others and others[0].endswith(".py"):
+            if not (self.folder / others[0]).is_file():
+                return f"{self.info.name}: the file {others[0]} was not found in its folder."
         return None
 
     def find_result(self, output: Path) -> Path:
         path = (output / self.result).resolve()
         if not path.is_relative_to(output.resolve()) or not path.is_file():
-            raise PipelineError(f"{self.info.name} did not write {self.result}.")
+            files = sorted(p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file())
+            more = f" and {len(files) - 5} more" if len(files) > 5 else ""
+            wrote = f"It wrote {', '.join(files[:5])}{more}." if files else "It wrote no files."
+            raise PipelineError(f"{self.info.name} did not write {self.result}. {wrote}")
         return path
+
+
+def _words(names: Iterable[str]) -> str:
+    return ", ".join(f"{{{name}}}" for name in sorted(names))
 
 
 def read_engine(manifest: Path) -> CustomEngine:
@@ -88,7 +101,9 @@ def read_engine(manifest: Path) -> CustomEngine:
         data = tomllib.load(handle)
     unknown = sorted(set(data) - _KNOWN)
     if unknown:
-        raise ValueError(f"unknown entries: {', '.join(unknown)}")
+        near = [match for name in unknown for match in get_close_matches(name, _KNOWN, 1)]
+        hint = f". Did you mean {' and '.join(near)}?" if near else ""
+        raise ValueError(f"unknown entries: {', '.join(unknown)}{hint}")
     for key in sorted(_TEXTS):
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise ValueError(f"{key} is missing")
@@ -106,9 +121,14 @@ def read_engine(manifest: Path) -> CustomEngine:
     allowed, required = PLACEHOLDERS[data["kind"]]
     used = {name for part in command for name in _PLACEHOLDER.findall(part)}
     if used - allowed:
-        raise ValueError(f"unknown placeholders: {', '.join(sorted(used - allowed))}")
+        unknown = ", ".join(sorted(used - allowed))
+        raise ValueError(f"unknown placeholders: {unknown}. The app fills in {_words(allowed)}.")
     if required - used:
-        raise ValueError(f"command must use {', '.join(f'{{{n}}}' for n in sorted(required - used))}")
+        raise ValueError(f"command must use {_words(required - used)}")
+    if late := {*_PLACEHOLDER.findall(command[0])} - {"python", "folder"}:
+        raise ValueError(
+            f"command starts with the program. Write {_words(late)} as entries of their own."
+        )
     for key in ("needs_cuda", "non_commercial"):
         if not isinstance(data.get(key, False), bool):
             raise ValueError(f"{key} must be true or false")
@@ -135,19 +155,35 @@ def read_engine(manifest: Path) -> CustomEngine:
     )
 
 
+def _no_manifest(folder: Path) -> str:
+    """What to say about a folder without a description, with the file that was probably meant."""
+    files = [path.name for path in folder.iterdir() if path.is_file()]
+    if near := get_close_matches(MANIFEST, files, 1, 0.75):
+        return f"{MANIFEST} is missing. Rename {near[0]} to {MANIFEST}."
+    if deeper := next(folder.glob(f"*/{MANIFEST}"), None):
+        return f"{MANIFEST} is missing. It is one folder too deep, in {deeper.parent.name}."
+    return f"{MANIFEST} is missing"
+
+
 def find_engines(root: Path) -> tuple[list[CustomEngine], dict[str, str]]:
     """All usable descriptions in ``root``, and what is wrong with the others."""
-    found: dict[str, CustomEngine] = {}
+    found: dict[str, CustomEngine] = {}  # by the name of the folder
     problems: dict[str, str] = {}
-    for manifest in sorted(root.glob(f"*/{MANIFEST}")):
+    for folder in sorted(root.glob("*")):
+        if not folder.is_dir() or folder.name.startswith((".", "__")) or folder.name == "examples":
+            continue
         try:
-            engine = read_engine(manifest)
-            if engine.id in found:
-                raise ValueError(f"the id {engine.id} is used twice")
-            found[engine.id] = engine
+            if not (folder / MANIFEST).is_file():
+                raise ValueError(_no_manifest(folder))
+            engine = read_engine(folder / MANIFEST)
+            if other := next((name for name, one in found.items() if one.id == engine.id), None):
+                raise ValueError(
+                    f"the id {engine.id} is also used in engines/{other}. Give one of them another id."
+                )
+            found[folder.name] = engine
         except (OSError, ValueError) as exc:
-            problems[manifest.parent.name] = str(exc)
-            logger.warning("Engine %s was skipped: %s", manifest.parent.name, exc)
+            problems[folder.name] = str(exc)
+            logger.warning("Engine %s was skipped: %s", folder.name, exc)
     return list(found.values()), problems
 
 

@@ -207,7 +207,7 @@ test('the table says what differs, and names no winner', async () => {
   expect(cells('Licence, different')).toEqual(['Apache-2.0', 'CC BY-NC 4.0, non-commercial only'])
   expect(within(row(/^Licence/)).getByRole('link', { name: 'Apache-2.0' })).toHaveAttribute('href', 'https://example.com/3dgut')
   expect(cells('Quality')).toEqual(['High quality, 30,000 steps', 'High quality, 30,000 steps'])
-  expect(cells('Time taken, different')).toEqual(['36 min 12 s', '22 min 2 s, cameras reused'])
+  expect(cells('Time taken, different')).toEqual(['36 min 12 s', '22 min 2 s'])
   await waitFor(() => expect(cells('Splat file, different')).toEqual(['5.1 MB', '4.6 MB']))
   expect(cells('Triangles')).toEqual(['Up to 50,000', 'Up to 50,000'])
   expect(cells('Photos, different')).toEqual(['67, all placed', '60 of 67 placed'])
@@ -226,13 +226,13 @@ test('swapping exchanges the sides without loading a scene again', async () => {
   expect(a).toHaveAccessibleName(/^Scene A, buddha-head, Lab splats/)
   expect(b).toHaveAccessibleName(/^Scene B, buddha-head, 3DGUT/)
   expect(drawn.starts.sort()).toEqual([PLY('lab'), PLY('scene')])
-  expect(cells(/^Time taken/)).toEqual(['22 min 2 s, cameras reused', '36 min 12 s'])
+  expect(cells(/^Time taken/)).toEqual(['22 min 2 s', '36 min 12 s'])
 })
 
 test('scenes with cameras of their own are framed on their own, and the page says so', async () => {
   jobs = [APART, SCENE]
   open('/compare?a=scene&b=apart')
-  expect(await screen.findByText('Their cameras were found separately. Each is framed on its own, and both turn by the same angle.')).toBeVisible()
+  expect(await screen.findByText('Their cameras were found separately, so each is framed on its own.')).toBeVisible()
   expect(drawn.options.get(PLY('apart'))?.link?.sameFrame).toBe(false)
   expect(cells('Cameras')).toEqual(['Found separately', 'Found separately'])
   // Now that they differ, these settings matter.
@@ -245,7 +245,7 @@ test('GLB models can be compared instead of the splats', async () => {
   await userEvent.click(await screen.findByRole('radio', { name: 'GLB models' }))
   expect(drawn.options.get(GLB('scene'))).toMatchObject({ format: 'glb', manifestUrl: null, snapshotKey: null })
   expect(drawn.options.get(GLB('lab'))?.link?.sameFrame).toBe(false)
-  expect(screen.getByText(/^GLB models have no common position\./)).toBeVisible()
+  expect(screen.getByText(/^GLB models have no common position, so each/)).toBeVisible()
 })
 
 test('a splat scene can stand beside a model from one photo', async () => {
@@ -253,7 +253,7 @@ test('a splat scene can stand beside a model from one photo', async () => {
   await screen.findByRole('table')
   expect(drawn.options.get(PLY('scene'))?.format).toBe('ply')
   expect(drawn.options.get(GLB('coffee'))).toMatchObject({ format: 'glb', snapshotKey: 'coffee' })
-  expect(screen.getByText(/^They were made from different photos\./)).toBeVisible()
+  expect(screen.getByText(/^Made from different photos, so each/)).toBeVisible()
   expect(cells('Quality, different')).toEqual(['High quality, 30,000 steps', 'No training'])
   await waitFor(() => expect(cells('Splat file, different')).toEqual(['5.1 MB', 'None']))
   expect(cells('Cameras, different')).toEqual(['Found for this scene', 'None'])
@@ -474,7 +474,7 @@ test('a shared address opens for visitors, who cannot choose or build', async ()
   replies['/health'] = { body: { ...HEALTH, access: 'token_required' } }
   for (const one of [SCENE, LAB]) replies[`/api/result/${one.job_id}`] = { body: { ...result(one), source_id: null, cameras_from: null } }
   open('/compare?a=scene&b=lab')
-  expect(await screen.findByText(/^This browser cannot see if they share camera positions\. Each is framed on its own/)).toBeVisible()
+  expect(await screen.findByText('It is not known if they share cameras, so each is framed on its own.')).toBeVisible()
   expect(screen.getAllByRole('application')).toHaveLength(2)
   expect(screen.queryByRole('rowheader', { name: /^Cameras/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Choose|Build/ })).not.toBeInTheDocument()
@@ -493,7 +493,7 @@ test('jobs of an older backend can be compared too', async () => {
   jobs = [old(LAB), old(SCENE)]
   open('/compare?a=scene&b=lab')
   await screen.findByRole('table')
-  expect(screen.getByText(/^Their cameras were found separately\./)).toBeVisible()
+  expect(screen.getByText(/^Their cameras were found separately, so each/)).toBeVisible()
   expect(cells(/^Quality/)).toEqual(['High quality, 30,000 steps', 'High quality, 30,000 steps'])
   expect(screen.queryByRole('rowheader', { name: /^Triangles/ })).not.toBeInTheDocument()
 })
@@ -510,7 +510,7 @@ test('a narrow window has one stage, and A and B share the camera', async () => 
   expect(drawn.options.get(PLY('lab'))?.link).toBe(link)
   await userEvent.click(screen.getByRole('button', { name: 'Reset the view' }))
   expect(drawn.use.mock.calls).toEqual([['reset', PLY('lab')]])
-  expect(cells(/^Time taken/)).toEqual(['36 min 12 s', '22 min 2 s, cameras reused'])
+  expect(cells(/^Time taken/)).toEqual(['36 min 12 s', '22 min 2 s'])
 })
 
 test('a scene that comes later takes over what the tools changed', async () => {
@@ -539,9 +539,9 @@ test('frames: what one camera can show in both, and why not', () => {
   expect(frameOf(a, b, 'splats')).toMatchObject({ shared: true })
   expect(frameOf(a, b, 'glb')).toMatchObject({ shared: false })
   expect(frameOf(a, c, 'splats').text).toMatch(/^Their cameras were found separately/)
-  expect(frameOf(a, coffee, 'splats').text).toMatch(/^They were made from different photos/)
-  expect(frameOf(a, { ...coffee, source_id: 'scene' }, 'splats').text).toMatch(/^A model from one photo has no camera positions/)
-  expect(frameOf({ ...a, source_id: null }, { ...c, source_id: null }, 'splats').text).toMatch(/^This browser cannot see/)
+  expect(frameOf(a, coffee, 'splats').text).toMatch(/^Made from different photos/)
+  expect(frameOf(a, { ...coffee, source_id: 'scene' }, 'splats').text).toMatch(/^One photo gives no camera positions/)
+  expect(frameOf({ ...a, source_id: null }, { ...c, source_id: null }, 'splats').text).toMatch(/^It is not known if they share cameras/)
 })
 
 test('files: what is drawn for each kind', () => {

@@ -96,13 +96,10 @@ export function comparisonRows(a: JobResult, b: JobResult, { health, jobs, curve
 
   add('Licence', ({ job }) => licence(job, health))
   add('Quality', ({ job, fact }) => (isOnePhoto(job) ? none('No training') : plain(fact('Quality'), none('Not known'))))
-  add(
-    'Time taken',
-    ({ job, seconds, missing }) =>
-      // Without this a build that got its cameras for free would look faster than it is.
-      seconds == null ? missing : { text: `${formatDuration(seconds)}${job.cameras_from ? ', cameras reused' : ''}` },
-    { amount: ({ seconds }) => seconds },
-  )
+  // The row about the cameras tells who got them for free, and was faster because of that.
+  add('Time taken', ({ seconds, missing }) => (seconds == null ? missing : { text: formatDuration(seconds) }), {
+    amount: ({ seconds }) => seconds,
+  })
   if (sides.some(({ splats }) => splats)) {
     add(
       'Splat file',

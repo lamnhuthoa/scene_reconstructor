@@ -36,7 +36,7 @@ export function TipsPanel({ title, tips }: { title: string; tips: Tip[] }) {
     <Panel title={title} half>
       <ul className="flex flex-1 flex-col pb-1">
         {tips.map(({ icon: Icon, title, text }) => (
-          <li key={title} className="flex min-h-14 flex-1 items-center gap-3.5 border-t px-pad py-2 first:border-t-0 lg:max-h-24">
+          <li key={title} className="flex flex-1 items-center gap-3.5 border-t px-pad py-2 first:border-t-0 lg:max-h-24 tight:py-1">
             <Icon className="h-6 w-6 text-ink-2" />
             <p className="min-w-0 text-meta text-ink-2">
               <span className="block text-base font-semibold text-ink">{title}</span>
@@ -71,7 +71,7 @@ export function AgainPanels({ build, photosFirst }: { build: Build; photosFirst:
           <p className="text-ink-2">
             {(!blocked && reason) || 'The photos are still on your computer.'}
           </p>
-          <div className="grid grid-cols-2 gap-2 [&>*]:!px-2">
+          <div className="grid grid-cols-2 gap-2 [&>:not(dialog)]:!px-2">
             {again ? <ButtonLink to={upload}>{other}</ButtonLink> : job && <BuildAgain job={job} />}
             {failed ? (
               <DeleteJob job={job ? { ...job, status } : { job_id: id, status }} onDeleted={() => void navigate('/jobs')} />
@@ -82,7 +82,7 @@ export function AgainPanels({ build, photosFirst }: { build: Build; photosFirst:
         </div>
       </Panel>
       {again && job ? (
-        <DockedAction place="cell" area="action" facts={`${same}, with other settings if you like`} onClick={() => setOpen(true)}>
+        <DockedAction place="cell" area="action" facts={`${same}, other settings if you like`} onClick={() => setOpen(true)}>
           Build again
         </DockedAction>
       ) : blocked ? (

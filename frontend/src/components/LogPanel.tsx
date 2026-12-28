@@ -74,9 +74,12 @@ export default function LogPanel({
     if (state === 'lost' || (paused && state === 'live') || !shown) return
 
     let active = true
+    let asking = false
 
     async function fetchOnce() {
-      if (document.hidden) return
+      // Asked twice from the same place, every line would come twice.
+      if (document.hidden || asking) return
+      asking = true
       try {
         const response = await getLogs(cursorRef.current, jobId)
         if (!active) return
@@ -95,6 +98,8 @@ export default function LogPanel({
       } catch (err) {
         if (!active) return
         setError(err instanceof Error ? err.message : 'Could not load the logs.')
+      } finally {
+        asking = false
       }
     }
 
@@ -162,7 +167,7 @@ export default function LogPanel({
           // Read on demand: spoken as they come, the lines would never end.
           aria-live="off"
           aria-label={title}
-          className="mb-3 min-h-0 flex-[1_0_16rem] overflow-y-auto px-pad text-meta leading-5 focus-visible:-outline-offset-2 lg:flex-[1_1_0px]"
+          className="mb-3 min-h-0 flex-[1_0_16rem] overflow-y-auto [container-type:inline-size] px-pad text-meta leading-5 focus-visible:-outline-offset-2 lg:flex-[1_1_0px]"
         >
           {error && state !== 'lost' && (
             <div className="pb-2">
@@ -186,10 +191,10 @@ export default function LogPanel({
                 <p
                   // After a restart the server counts from zero again.
                   key={`${record.id} ${record.timestamp}`}
-                  className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-3 [text-wrap:wrap] sm:grid-cols-[3.75rem_5rem_minmax(0,1fr)]"
+                  className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-3 [text-wrap:wrap] [@container(min-width:480px)]:grid-cols-[3.75rem_5rem_minmax(0,1fr)]"
                 >
                   <span className="text-ink-3">{timeOf(record.timestamp)}</span>
-                  <span className="truncate text-ink-3 max-sm:hidden" title={record.logger}>
+                  <span className="hidden truncate text-ink-3 [@container(min-width:480px)]:block" title={record.logger}>
                     {sourceOf(record.logger)}
                   </span>
                   <span className={`whitespace-pre-wrap break-words ${level?.look ?? ''}`}>

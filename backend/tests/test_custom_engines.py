@@ -103,10 +103,13 @@ def test_all_examples_are_valid():
         ('"mine"', '"3dgrt"', "built-in"),
         ('kind = "scene"', 'kind = "video"', "kind must be"),
         ('"{steps}"', '"{photo}"', "unknown placeholders: photo"),
+        ('"{steps}"', '"{iterations}"', "{dataset}, {folder}, {output}, {python}, {steps}"),
+        ('"{python}", "train.py", "{dataset}"', '"{python}{dataset}"', "Write {dataset} as entries"),
         ('"{dataset}", ', "", "must use {dataset}"),
         ('license = "MIT"\n', "", "license is missing"),
         ("https://example.com", "javascript:alert(1)", "web address"),
         ('command = [', 'comand = 1\ncommand = [', "unknown entries: comand"),
+        ('license = ', 'licence = ', "unknown entries: licence. Did you mean license?"),
         ('id = ', "id ", ""),
     ],
 )
@@ -119,9 +122,33 @@ def test_mistakes_are_explained_and_skipped(tmp_path, old, new, message):
     assert engines == [] and list(problems) == ["mine"]
 
 
+def test_folders_without_a_description_are_reported(tmp_path):
+    add(tmp_path, "good")
+    add(tmp_path, "copy of it")
+    for name in ("empty", "examples", ".git", "__pycache__", "deep/lab-main", "notepad", "capital"):
+        (tmp_path / name).mkdir(parents=True)
+    (tmp_path / "deep/lab-main/engine.toml").write_text(BASE)
+    (tmp_path / "notepad/engine.toml.txt").write_text(BASE)
+    (tmp_path / "capital/Engines.toml").write_text(BASE)
+    (tmp_path / "README.md").touch()
+    engines, problems = find_engines(tmp_path)
+    assert [engine.folder.name for engine in engines] == ["copy of it"]
+    assert problems == {
+        "capital": "engine.toml is missing. Rename Engines.toml to engine.toml.",
+        "deep": "engine.toml is missing. It is one folder too deep, in lab-main.",
+        "empty": "engine.toml is missing",
+        "good": "the id mine is also used in engines/copy of it. Give one of them another id.",
+        "notepad": "engine.toml is missing. Rename engine.toml.txt to engine.toml.",
+    }
+    assert find_engines(tmp_path / "nowhere") == ([], {})
+
+
 def test_an_engine_that_cannot_run_says_why(tmp_path):
-    cuda = read_engine(add(tmp_path, "a", BASE + "needs_cuda = true\n") / "engine.toml")
+    folder = add(tmp_path, "a", BASE + "needs_cuda = true\n", train="")
+    cuda = read_engine(folder / "engine.toml")
     assert "CUDA" in cuda.problem("cpu") and cuda.problem("cuda:0") is None
+    (folder / "train.py").unlink()
+    assert "train.py was not found in its folder" in cuda.problem("cuda:0")
     text = BASE.replace("{python}", "no-such-program")
     assert "no-such-program" in read_engine(add(tmp_path, "b", text) / "engine.toml").problem("cpu")
 
@@ -130,7 +157,19 @@ def test_results_outside_the_output_folder_are_refused(tmp_path):
     (tmp_path / "secret").write_text("x")
     engine = read_engine(add(tmp_path, text=BASE.replace("out/scene.ply", "../secret")) / "engine.toml")
     (tmp_path / "output").mkdir()
-    with pytest.raises(PipelineError, match="did not write"):
+    with pytest.raises(PipelineError, match="did not write ../secret. It wrote no files."):
+        engine.find_result(tmp_path / "output")
+
+
+def test_a_wrong_file_name_is_easy_to_find(tmp_path):
+    engine = read_engine(add(tmp_path) / "engine.toml")
+    (tmp_path / "output" / "out").mkdir(parents=True)
+    (tmp_path / "output" / "out" / "splats.ply").touch()
+    with pytest.raises(PipelineError, match="did not write out/scene.ply. It wrote out/splats.ply."):
+        engine.find_result(tmp_path / "output")
+    for number in range(6):
+        (tmp_path / "output" / f"{number}.ckpt").touch()
+    with pytest.raises(PipelineError, match="0.ckpt, 1.ckpt, 2.ckpt, 3.ckpt, 4.ckpt and 2 more."):
         engine.find_result(tmp_path / "output")
 
 

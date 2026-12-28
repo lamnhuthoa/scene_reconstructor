@@ -1,5 +1,5 @@
 import { useBackend } from '../../hooks/useBackend'
-import { useDesktop, useMedia } from '../../hooks/useMedia'
+import { useMedia } from '../../hooks/useMedia'
 import { TipsPanel } from '../create/Tips'
 import { CompareIcon, IconType, ModelFileIcon, SplatsIcon } from '../icons'
 import { PagodaStage } from '../stage/Turntable'
@@ -8,15 +8,18 @@ import { Column, Panel, Region, StartRows } from '../ui'
 /** Beside a library that shows nothing: the ways to a scene, and how to take its photos. */
 export function StartColumn() {
   const { health } = useBackend()
-  const high = useMedia('(min-height: 760px)')
+  const guarded = health?.photo_guard ?? true
+  const tablet = useMedia('(min-width: 640px) and (max-width: 1023px)')
   // In a low window both do not fit beside a page that does not scroll.
-  const both = !useDesktop() || high
+  const low = useMedia('(min-width: 1024px) and (max-height: 759px)')
   return (
     <Column>
       <Panel title="Start" className="flex-1">
         <StartRows fill />
       </Panel>
-      {both && <TipsPanel mode="many" title="Photos that work well" guarded={health?.photo_guard ?? true} />}
+      {!low && <TipsPanel mode="many" title={tablet ? 'Many photos for a scene' : 'Photos that work well'} guarded={guarded} />}
+      {/* Two halves, because one alone leaves the other side of the page empty. */}
+      {tablet && <TipsPanel mode="one" title="One photo for a model" guarded={guarded} />}
     </Column>
   )
 }

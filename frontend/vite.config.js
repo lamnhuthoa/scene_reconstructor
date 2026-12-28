@@ -22,6 +22,8 @@ export default defineConfig({
     test: {
         environment: 'jsdom',
         setupFiles: './src/test/setup.ts',
+        // Longer than several waits in one test, so that a wait ends with its own message.
+        testTimeout: 15_000,
     },
     assetsInclude: ['**/*.obj', '**/*.mtl', '**/*.glb', '**/*.ply', '**/*.splat'],
     server: {

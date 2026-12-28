@@ -125,9 +125,7 @@ def test_the_old_engines_stay_until_the_new_ones_are_complete(local, toolbox, mo
 def test_a_running_job_keeps_the_engine_it_started_with(toolbox, tmp_path, monkeypatch):
     add(toolbox.engines_dir, text=BASE + '[env]\nMODE = "fast"\n', train=TRAIN)
     toolbox.detect()
-    monkeypatch.setattr(
-        "app.pipeline.builder.splat_to_glb", lambda ply, target, *_: target.write_bytes(b"glTF")
-    )
+    monkeypatch.setattr("app.pipeline.builder.export_model", synthetic.quick_glb)
 
     class SolverDuringRefresh:
         async def solve(self, dataset, method):

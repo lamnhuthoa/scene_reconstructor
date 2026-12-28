@@ -128,6 +128,7 @@ test('under 1024 px a strip says the same, but not where the build is on the pag
   const strip = await screen.findByRole('link', { name: /castle/ })
   expect(strip).toHaveAttribute('href', '/processing/a')
   expect(strip).toHaveTextContent('Finding cameras, 12 min')
+  expect(screen.getByRole('complementary', { name: 'Running build' })).toContainElement(strip)
   unmount()
 
   open('/processing/a')
@@ -167,6 +168,38 @@ test('a slow old answer does not replace a newer list', async () => {
   await act(async () => answerFirst(new Response(JSON.stringify({ jobs: [job('o', 'training', 'old.jpg')] }))))
   expect(screen.getByRole('link', { name: /^new/ })).toBeVisible()
   expect(screen.queryByRole('link', { name: /^old/ })).toBeNull()
+})
+
+test('a server that answers more slowly than the app asks is still heard', async () => {
+  vi.useFakeTimers()
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  jobs = [job('a', 'training', 'castle.jpg')]
+  const usual = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation(async (url, init) => {
+    const answer = await usual(url, init)
+    if (url.endsWith('/api/jobs')) await new Promise((resolve) => setTimeout(resolve, BUSY_MS + 1000))
+    return answer
+  })
+  open('/engines')
+  await wait(100)
+  await wait(BUSY_MS + 1000)
+  expect(screen.getByRole('link', { name: /castle/ })).toBeVisible()
+  jobs = [job('a', 'ready', 'castle.jpg')]
+  await wait(BUSY_MS * 4)
+  expect(screen.queryByRole('link', { name: /castle/ })).toBeNull()
+})
+
+test('when the server is gone, the bar says so as soon as the list is asked for', async () => {
+  vi.useFakeTimers()
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  jobs = [job('a', 'training', 'castle.jpg')]
+  open('/engines')
+  await wait(100)
+  expect(within(screen.getByRole('banner')).getByText('Computer ready')).toBeVisible()
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+  await wait(BUSY_MS)
+  expect(within(screen.getByRole('banner')).getByText('Not connected')).toBeVisible()
+  expect(screen.queryByRole('link', { name: /castle/ })).toBeNull()
 })
 
 test('nothing runs, so nothing is shown', async () => {
@@ -243,6 +276,14 @@ test('the page has one title, and the way to the content is short', async () => 
   await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1))
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Engines')
   expect(screen.getByRole('main')).toHaveFocus()
+})
+
+test('a wrong address has a name of its own in the tab', async () => {
+  open('/nowhere')
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('There is no page at this address')
+  expect(document.title).toBe('Page not found | Scene Reconstructor')
+  await userEvent.click(screen.getByRole('link', { name: 'Go to Home' }))
+  await waitFor(() => expect(document.title).toBe('Scene Reconstructor'))
 })
 
 test('the Computer page shows the log, and Pause stops it', async () => {

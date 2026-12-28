@@ -8,15 +8,13 @@ import { Build, useBuild } from '../components/progress/useBuild'
 import { useOpening } from '../components/progress/useOpening'
 import { nameOf, newsOf, stepOf } from '../components/progress/words'
 import '../components/progress/progress.css'
-import { UnpluggedIcon } from '../components/icons'
-import { engineIsYours, engineOf } from '../components/job'
+import { engineIsYours, engineOf, JobElsewhere } from '../components/job'
 import LogPanel from '../components/LogPanel'
-import ServerNotice from '../components/ServerNotice'
 import { usePage } from '../components/shell/page'
 import Turntable from '../components/stage/Turntable'
-import { Button, ButtonLink, Column, Panel, Region, Toolbar, Work } from '../components/ui'
+import { Button, ButtonLink, Column, Region, Work } from '../components/ui'
 import { BackendState, useBackend } from '../hooks/useBackend'
-import { useDesktop, useWide } from '../hooks/useMedia'
+import { useDesktop, useMedia, useWide } from '../hooks/useMedia'
 import { isActive, stepText } from '../lib/status'
 
 const BACK = { to: '/jobs', label: 'Back to the scenes' }
@@ -27,7 +25,7 @@ const HINTS = {
 }
 
 /** The height of the docked action, which the panel over it gives up. */
-const ACTION = '88px'
+const ACTION = 'var(--action-low)'
 
 /** An empty turntable: there is nothing to show, or not yet. */
 function Empty({ title, text, action, alert }: { title?: string; text?: string; action?: ReactNode; alert?: boolean }) {
@@ -61,22 +59,9 @@ function Empty({ title, text, action, alert }: { title?: string; text?: string; 
   )
 }
 
-/** The way in comes first: without the computer or its key nothing is known about the build. */
 function NoAccess({ state }: { state: Exclude<BackendState, 'ready'> }) {
   usePage({ title: 'Build', back: BACK, hint: 'The build goes on without this page.' })
-  return (
-    <Work template={`"bar" var(--tool) "main" minmax(0,1fr) / minmax(0,1fr)`}>
-      <Toolbar>
-        <UnpluggedIcon className="h-5 w-5 text-ink-2" />
-        <p className="min-w-0 flex-1">
-          {state === 'offline' ? 'This build is on a computer that is not connected.' : 'This build is on a server that does not know you yet.'}
-        </p>
-      </Toolbar>
-      <Panel area="main" label="Your computer">
-        <ServerNotice state={state} />
-      </Panel>
-    </Work>
-  )
+  return <JobElsewhere thing="build" state={state} />
 }
 
 /** Marks the tab of the browser when a build ended there while somebody was elsewhere. */
@@ -98,6 +83,8 @@ function Progress({ build, refetch }: { build: Build; refetch: () => Promise<voi
   const { health } = useBackend()
   const wide = useWide()
   const desktop = useDesktop()
+  // On a small tablet the log needs the whole width, and so do the details above it.
+  const halves = useMedia('(min-width: 768px)')
   const heading = useRef<HTMLHeadingElement>(null)
   const { id, status, job, message, onePhoto, manages, before, lostSince } = build
   const name = nameOf(build)
@@ -133,12 +120,12 @@ function Progress({ build, refetch }: { build: Build; refetch: () => Promise<voi
       title="Job log"
       area="low"
       folded={!wide}
-      half={known !== null}
+      half={known !== null && halves}
       state={lostSince !== null ? 'lost' : active ? 'live' : 'ended'}
       maxLines={500}
     />
   )
-  const details = known && <DetailsPanel key="details" build={known} />
+  const details = known && <DetailsPanel key="details" build={known} half={halves} />
 
   let template: string
   let regions: ReactNode

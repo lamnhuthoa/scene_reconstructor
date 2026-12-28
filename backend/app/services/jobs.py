@@ -35,7 +35,7 @@ from ..domain.errors import (
 from ..domain.job import ACTIVE_STATUSES, Job, JobStatus
 from ..domain.ports import Report
 from ..pipeline import artifacts
-from ..pipeline.builder import Builder, make_model
+from ..pipeline.builder import Builder, export_model
 from ..pipeline.photos import make_thumbnail
 from ..pipeline.reuse import read_camera_method, reuse_cameras
 from ..pipeline.toolbox import Toolbox
@@ -390,16 +390,20 @@ class JobService:
             )
         self._repository.delete_job(job_id)
 
-    def make_model(self, job_id: str, detail: Detail) -> Job:
+    async def make_model(self, job_id: str, detail: Detail) -> Job:
         """Make the GLB of a finished scene again, for example with fewer triangles."""
         job = self.get(job_id)
         if job.status != JobStatus.READY or not job.files.gaussian_ply:
             raise JobConflictError("Only finished scenes can be turned into a GLB model.")
         if not self._mesh_lock.acquire(blocking=False):
             raise ServerBusyError("Another GLB model is being made. Try again in a minute.")
+        token = current_job_id.set(job_id)
         try:
-            make_model(self._repository.get_job_dir(job_id), detail)
+            await export_model(
+                self._toolbox.runner, self._repository.get_job_dir(job_id), detail
+            )
         finally:
+            current_job_id.reset(token)
             self._mesh_lock.release()
         self._repository.refresh_files(job_id)
         if job.options:

@@ -177,7 +177,7 @@ test('the server prepares the photos under the status of the next step', async (
   await title('Preparing the photos')
   expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Prepare photos')
   server.answer = ['posing', 'Finding where each photo was taken...']
-  await waitFor(() => expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Find cameras'), { timeout: 4000 })
+  await waitFor(() => expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Find cameras'))
 })
 
 test('one photo has two steps and no cameras', async () => {
@@ -242,7 +242,7 @@ test('a lost connection does not look like a failed build, and nothing on the pa
   expect(await screen.findByText('step 6200 loss 0.0412')).toBeVisible()
   server.answer = null
   server.health = null
-  expect(await screen.findByText(/^Your computer has not answered since \d\d:\d\d\. The build may still be running\./, {}, { timeout: 4000 })).toBeVisible()
+  expect(await screen.findByText(/^Your computer has not answered since \d\d:\d\d\. The build may still be running\./)).toBeVisible()
   // The list of jobs goes away with the computer. What was known stays.
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel the build' })).toBeNull())
   expect(screen.getByRole('heading', { level: 1, name: 'castle' })).toBeVisible()
@@ -253,7 +253,7 @@ test('a lost connection does not look like a failed build, and nothing on the pa
 
   server.answer = ['training', 'Step 200']
   server.health = READY
-  expect(await screen.findByText('Step 200', {}, { timeout: 4000 })).toBeVisible()
+  expect(await screen.findByText('Step 200')).toBeVisible()
   // The computer is asked at once too, not only at its next turn.
   expect(await screen.findByRole('button', { name: 'Cancel the build' })).toBeVisible()
   expect(screen.queryByText(/has not answered/)).toBeNull()
@@ -279,10 +279,10 @@ test('without the computer the page asks for it, and shows the build when it is 
   server.health = null
   server.answer = null
   open()
-  expect(await screen.findByText('This build is on a computer that is not connected.')).toBeVisible()
+  expect(await screen.findByText(/^This build is on the computer that built it\. It opens here when that computer is connected/)).toBeVisible()
   server.health = READY
   server.answer = ['training', 'Step 100']
-  expect(await screen.findByText('Step 100', {}, { timeout: 4000 })).toBeVisible()
+  expect(await screen.findByText('Step 100')).toBeVisible()
 })
 
 test('a private server that hides the build asks for its key', async () => {
@@ -433,7 +433,20 @@ test('while the computer cannot build, the way on is to the computer', async () 
   server.jobs = [job('a', 'failed')]
   open()
   expect(await screen.findByRole('link', { name: /^See your computer/ })).toHaveAttribute('href', '/computer')
-  expect(screen.getByRole('button', { name: 'Build again' })).toBeDisabled()
+  // It comes with the job, which another request brings.
+  expect(await screen.findByRole('button', { name: 'Build again' })).toBeDisabled()
+})
+
+test('one photo stays one photo when the server does not know it', async () => {
+  // So it is for builds from before the server kept that.
+  server.answer = ['failed', 'TripoSR did not write a model.']
+  const options = { ...OPTIONS, engine: 'triposr', one_photo: false }
+  server.jobs = [job('a', 'failed', { input_count: 1, options, metrics: { ...job('a', 'failed').metrics!, input_count: 1, pipeline_mode: 'triposr' } })]
+  open()
+  expect(await screen.findByText('Another photo')).toBeVisible()
+  expect(await screen.findByText('TripoSR')).toBeVisible()
+  expect(screen.queryByText('Quality')).toBeNull()
+  expect(screen.queryByText(/overlap/)).toBeNull()
 })
 
 test('the reason of the server decides what is proposed', () => {
@@ -498,6 +511,38 @@ test('a notification comes only after somebody asked for it, and opens the scene
   expect(shown.map(({ title }) => title)).toEqual(['castle is ready'])
   act(() => shown[0].click())
   expect(place()).toBe('/view/a')
+})
+
+test.each([
+  ['deleted', () => (server.answer = 404)],
+  ['on another computer now', () => vi.stubGlobal('location', { ...window.location, hostname: 'app.example' }) && localStorage.setItem('scene-reconstructor.local-port', '8002')],
+])('nobody waits for a build that is gone: %s', async (_, leave) => {
+  const { shown } = browserSays('granted')
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { unmount } = open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Notify me' }))
+  expect(await screen.findByRole('button', { name: 'Notify me', pressed: true })).toBeVisible()
+  unmount()
+  leave()
+  await later(6000)
+  const before = asked('/api/status/a')
+  await later(30_000)
+  expect(asked('/api/status/a')).toBe(before)
+  expect(shown).toEqual([])
+})
+
+test('a server that does not answer for a while does not end the wait', async () => {
+  const { shown } = browserSays('granted')
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { unmount } = open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Notify me' }))
+  await screen.findByRole('button', { name: 'Notify me', pressed: true })
+  unmount()
+  server.answer = null
+  await later(11_000)
+  server.answer = ['ready', 'Ready for viewing and download.']
+  await later(6000)
+  expect(shown.map(({ title }) => title)).toEqual(['castle is ready'])
 })
 
 test('it says so when the browser blocks notifications', async () => {

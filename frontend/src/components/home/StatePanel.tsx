@@ -1,16 +1,16 @@
 import { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useBackend } from '../../hooks/useBackend'
-import { engineText } from '../../lib/engines'
-import { countOf, formatBytes, formatDate, formatDateShort, formatDuration, formatElapsed, sceneName } from '../../lib/format'
+import { countOf, formatDateShort, formatElapsed, sceneName } from '../../lib/format'
 import { DEPLOY_URL, SETUP_URL } from '../../lib/links'
 import { isRunning } from '../../lib/status'
 import { canUseOwnComputer } from '../../services/backend'
 import { getFileUrl } from '../../services/api'
 import { JobSummary } from '../../types'
 import { IconType, LightIcon, OverlapIcon, WalkIcon } from '../icons'
+import { compareLink, isOnePhoto, useJobFacts } from '../job/facts'
 import { KeyForm } from '../ServerNotice'
-import { ButtonLink, ConnectForm, Fact, FactRows, Panel, Picture, Steps, TextLink, TickRing } from '../ui'
+import { ButtonLink, ConnectForm, FactRows, Panel, Picture, Steps, TextLink, TickRing } from '../ui'
 
 const thumbnail = (job: JobSummary) => job.thumbnail && getFileUrl(job.thumbnail)
 
@@ -43,7 +43,7 @@ const listed = (...facts: (string | false)[]) => facts.filter(Boolean).join(', '
 export function BuildingNow({ job, others }: { job: JobSummary; others: number }) {
   const path = `/processing/${job.job_id}`
   const running = isRunning(job.status)
-  const onePhoto = job.options?.one_photo ?? job.input_count === 1
+  const onePhoto = isOnePhoto(job)
   return (
     <Panel
       title={running ? 'Building now' : 'Next build'}
@@ -97,18 +97,7 @@ export function LastFailed({ job }: { job: JobSummary }) {
 
 /** Nothing runs: what the scene on the stage was made with, and the way to compare it. */
 export function SceneFacts({ job, twin }: { job: JobSummary; twin?: JobSummary }) {
-  const { health } = useBackend()
-  const { metrics } = job
-  const known = [health?.engines?.trainers, health?.engines?.object_engines].flatMap((group) => group ?? [])
-  const engine = metrics?.pipeline_mode
-  const rows: Fact[] = [
-    ['Made with', engine && engineText(engine, known.find(({ id }) => id === engine)).name],
-    ['Time taken', metrics?.processing_time_s != null && formatDuration(metrics.processing_time_s)],
-    ['Built', formatDate(job.created_at)],
-    ['Size', job.ply_bytes != null && formatBytes(job.ply_bytes)],
-    ['Training steps', metrics?.iterations?.toLocaleString('en-GB')],
-    ['Photos placed', metrics?.registered_views],
-  ]
+  const rows = useJobFacts(job, { short: true })
   return (
     <Panel
       title="About this scene"
@@ -116,13 +105,13 @@ export function SceneFacts({ job, twin }: { job: JobSummary; twin?: JobSummary }
       className="max-lg:hidden"
       action={
         twin && (
-          <TextLink to={`/compare?a=${job.job_id}&b=${twin.job_id}`} alone title="Another scene has the same photos">
+          <TextLink to={compareLink(job, twin)} alone title="Another scene has the same photos">
             Compare
           </TextLink>
         )
       }
     >
-      <FactRows fill rows={rows.filter(([, value]) => value)} className="home-facts" />
+      <FactRows fill rows={rows} className="home-facts" />
     </Panel>
   )
 }

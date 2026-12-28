@@ -1,7 +1,7 @@
 import { FileRejection } from 'react-dropzone'
 import { countOf, formatBytes } from '../../lib/format'
 import { UploadLimits } from '../../types'
-import { Mode } from './draft'
+import { Mode, Photo } from './draft'
 
 const isHeic = ({ name, type }: File) => /\.(heic|heif)$/i.test(name) || /hei[cf]/i.test(type)
 
@@ -12,6 +12,11 @@ function reasonOf({ file, errors }: FileRejection): Reason {
   if (isHeic(file)) return 'heic'
   if (codes.includes('file-invalid-type')) return 'type'
   return codes.includes('file-too-small') ? 'empty' : 'large'
+}
+
+/** The photo that the server did not take. Its message then begins with the name of the file. */
+export function refusedPhoto(error: string | null, photos: Photo[]): Photo | undefined {
+  return photos.find(({ file: { name } }) => error?.startsWith(`${name}: `) || error?.startsWith(`${name} `))
 }
 
 /** What was left out of the files somebody chose, one sentence for each reason. */

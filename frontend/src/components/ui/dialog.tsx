@@ -137,7 +137,7 @@ export function Sheet({ children, ...props }: Omit<DialogProps, 'action' | 'foot
 const ANSWER =
   'flex min-h-16 items-center justify-center gap-2 px-3 py-2 text-center text-title transition-colors focus-visible:-outline-offset-4 aria-disabled:cursor-progress sm:min-h-14'
 
-/** Asks before something that cannot be undone. Stays open while `busy` and when there is an `error`. */
+/** Asks before something that cannot be undone. While `busy`, the page ignores `onClose`, so that it stays open. It also stays when there is an `error`. */
 export function ConfirmDialog({
   open,
   onClose,
@@ -173,7 +173,12 @@ export function ConfirmDialog({
       action={
         // Two answers of the same size, so that neither is chosen for the person.
         <div className="grid w-full grid-cols-2">
-          <button type="button" onClick={onClose} className={`${ANSWER} bg-tint hover:bg-tint-2`}>
+          <button
+            type="button"
+            aria-disabled={busy || undefined}
+            onClick={busy ? undefined : onClose}
+            className={`${ANSWER} bg-tint hover:bg-tint-2 aria-disabled:opacity-50`}
+          >
             {cancel}
           </button>
           <button

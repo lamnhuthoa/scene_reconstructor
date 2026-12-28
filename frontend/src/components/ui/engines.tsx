@@ -109,8 +109,8 @@ export function EnginePicker({
       title={title}
       description={description}
       footer={
-        <ButtonLink to="/engines" variant="word" edge="start">
-          Add your own engine
+        <ButtonLink to="/engines/new" variant="word" edge="start">
+          Describe an engine
         </ButtonLink>
       }
       action={

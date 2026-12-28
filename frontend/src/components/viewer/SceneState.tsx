@@ -4,9 +4,8 @@ import { BackendState } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { isActive, stepText } from '../../lib/status'
 import { getFileUrl } from '../../services/api'
-import { AnyJob, BuildAgain, DeleteJob, isOnePhoto, photoCount } from '../job'
-import ServerNotice from '../ServerNotice'
-import { Button, ButtonLink, Panel, Region, Work } from '../ui'
+import { AnyJob, BuildAgain, DeleteJob, isOnePhoto, JobElsewhere, photoCount } from '../job'
+import { Button, ButtonLink, Region, Work } from '../ui'
 import StageMessage from './StageMessage'
 import { ResultProblem } from './useResult'
 
@@ -56,20 +55,7 @@ export function SceneProblem({ problem, state, onRetry }: { problem: ResultProbl
     )
   }
   const closed = problem.status === 401 || problem.status === 403
-  if (state === 'offline' || (closed && state !== 'ready')) {
-    return (
-      <Work layout="whole">
-        <Panel area="main" label="Your computer">
-          <p className="border-b px-pad py-3 text-center">
-            {state === 'offline'
-              ? 'This scene is on the computer that built it. It opens here when that computer is connected.'
-              : 'This scene opens here as soon as the server lets you in.'}
-          </p>
-          <ServerNotice state={state} />
-        </Panel>
-      </Work>
-    )
-  }
+  if (state === 'offline' || (closed && state !== 'ready')) return <JobElsewhere thing="scene" state={state} />
   return (
     <Whole>
       <StageMessage

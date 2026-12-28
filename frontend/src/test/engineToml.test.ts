@@ -143,6 +143,8 @@ test.each<[Partial<EngineFile>, keyof EngineFile, RegExp]>([
   [{ homepage: 'HTTPS://example.com' }, 'homepage', /https:\/\//],
   [{ command: [] }, 'command', /one per line/],
   [{ command: ['x', '{output}'] }, 'command', /Add {dataset}. .* where the photos are/],
+  [{ command: ['{python}{dataset}', '{output}'] }, 'command', /first line is the program. Put {dataset} on a line of its own/],
+  [{ command: ['{python}{dataset}{output}{steps}'] }, 'command', /Put {dataset}, {output} and {steps} on lines of their own/],
   [{ command: ['x'] }, 'command', /Add {dataset} and {output}. .* where the photos are and where to write/],
   [{ command: ['x', '{dataset}', '{output}', '{photo}'] }, 'command', /{photo} is only for engines that build from one photo/],
   [{ command: ['x', '{dataset}', '{output}', '{phoot}'] }, 'command', /does not know {phoot}/],
@@ -162,6 +164,7 @@ test('accepts what the backend accepts', () => {
   expect(checkEngine({ ...GOOD, command: [...GOOD.command, '{"a": 1}', '{}', '{a b}'] })).toEqual({})
   expect(checkEngine({ ...GOOD, name: '\ufeff', env: [['', ''], ['a b', '']] })).toEqual({})
   expect(checkEngine({ ...GOOD, kind: 'photo', command: ['x', '{photo}', '{output}/m.glb'] })).toEqual({})
+  expect(checkEngine({ ...GOOD, command: ['{folder}/run', '{dataset}', '{output}'] })).toEqual({})
 })
 
 test('knows what the backend keeps of long texts', () => {
@@ -178,6 +181,7 @@ test.each<[Partial<EngineFile>, keyof EngineFile, RegExp]>([
   [{ command: ['python3', 'a.py', '{dataset}', '{output}', '{steps}'] }, 'command', /in the .venv/],
   [{ command: ['x', '{dataset}', '{output}', '{steps}', '&&', 'y'] }, 'command', /There is no shell/],
   [{ command: ['x', '{dataset}', '{output}'] }, 'command', /Without {steps}/],
+  [{ command: ['x', '--in={dataset}{output}', '{steps}'] }, 'command', /--in={dataset}{output} goes to the program as one argument/],
   [{ result: '{output}/scene.ply' }, 'result', /after {output}/],
   [{ result: '../scene.ply' }, 'result', /only looks inside {output}/],
   [{ result: 'C:\\out\\scene.ply' }, 'result', /only looks inside {output}/],

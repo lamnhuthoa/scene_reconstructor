@@ -15,12 +15,14 @@ function ViserLog({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return
     let active = true
-    const pull = () =>
+    const pull = () => {
+      if (document.hidden) return
       getViserLog(200)
         .then((answer) => active && setLog(answer.log))
         .catch(() => active && setLog((before) => before ?? ''))
-    void pull()
-    const timer = setInterval(() => void pull(), LOG_MS)
+    }
+    pull()
+    const timer = setInterval(pull, LOG_MS)
     return () => {
       active = false
       clearInterval(timer)
@@ -31,6 +33,8 @@ function ViserLog({ open, onClose }: { open: boolean; onClose: () => void }) {
       <pre
         tabIndex={0}
         role="log"
+        // Read on demand: spoken as it comes, it would never end.
+        aria-live="off"
         aria-label="Log of viser"
         className="h-[60vh] overflow-y-auto whitespace-pre-wrap break-words px-pad py-3 font-sans text-meta leading-5 focus-visible:-outline-offset-4"
       >

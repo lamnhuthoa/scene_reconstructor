@@ -17,12 +17,12 @@ const WHY_NOT: Partial<Record<BackendState, string>> = {
 }
 
 const ROW =
-  'flex h-full w-full items-center gap-3.5 bg-panel px-pad py-2 text-left transition-colors hover:bg-tint focus-visible:-outline-offset-4 lg:min-h-[72px] short:min-h-[60px]'
+  'flex h-full w-full items-center gap-3.5 bg-panel px-pad py-2 text-left transition-colors hover:bg-tint focus-visible:-outline-offset-4 lg:min-h-[72px] short:min-h-[60px] tight:min-h-[54px]'
 
 function Row({ picture, title, text, blocked }: { picture: ReactNode; title: string; text: string; blocked?: boolean }) {
   return (
     <>
-      <span className="grid h-12 w-16 shrink-0 corner place-items-center overflow-hidden bg-well lg:h-14 lg:w-[72px] short:h-11 short:w-14">
+      <span className="grid h-12 w-16 shrink-0 corner place-items-center overflow-hidden bg-well lg:h-14 lg:w-[72px] short:h-11 short:w-14 tight:h-[38px] tight:w-12">
         {picture}
       </span>
       <span className="min-w-0 flex-1">

@@ -111,15 +111,15 @@ export function frameOf(a: JobResult, b: JobResult, kind: Kind): Frame {
     return { shared: true, text: 'Same camera positions, so both show exactly the same view.' }
   }
   const why = () => {
-    if (a.source_id && b.source_id && a.source_id !== b.source_id) return 'They were made from different photos.'
-    if (isOnePhoto(a) || isOnePhoto(b)) return 'A model from one photo has no camera positions.'
+    if (a.source_id && b.source_id && a.source_id !== b.source_id) return 'Made from different photos'
+    if (isOnePhoto(a) || isOnePhoto(b)) return 'One photo gives no camera positions'
     // The export puts every model on a floor of its own.
-    if (!splats) return 'GLB models have no common position.'
+    if (!splats) return 'GLB models have no common position'
     // Visitors are not told which scenes belong together.
-    if (a.source_id === null || b.source_id === null) return 'This browser cannot see if they share camera positions.'
-    return 'Their cameras were found separately.'
+    if (a.source_id === null || b.source_id === null) return 'It is not known if they share cameras'
+    return 'Their cameras were found separately'
   }
-  return { shared: false, text: `${why()} Each is framed on its own, and both turn by the same angle.` }
+  return { shared: false, text: `${why()}, so each is framed on its own.` }
 }
 
 /** The first scenes of a coordinate frame name it, so that a camera never moves on to another one. */

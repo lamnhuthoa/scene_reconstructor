@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict
 
@@ -15,6 +14,7 @@ from ..domain.job import JobResponse, JobResult, JobStatus
 from ..services.jobs import file_urls
 from ..services.uploads import limit_body
 from .deps import ContainerDep
+from .files import send_file
 
 _MAX_BODY_BYTES = 64 * 1024
 
@@ -96,6 +96,7 @@ def get_result(job_id: JobId, request: Request, container: ContainerDep):
 @router.get("/download/{job_id}")
 def download(
     job_id: JobId,
+    request: Request,
     container: ContainerDep,
     format: str = Query(default="ply", description="File format: ply, glb or manifest"),
 ):
@@ -110,7 +111,8 @@ def download(
     if path is None or not path.is_file():
         raise HTTPException(404, f"File not found for format: {format}")
     name = (job.original_filename or "scene").rsplit(".", 1)[0]
-    return FileResponse(path, media_type=media_type, filename=f"{name}_{job_id[:8]}.{suffix}")
+    filename = f"{name}_{job_id[:8]}.{suffix}"
+    return send_file(path, request, media_type=media_type, filename=filename)
 
 
 @router.post("/cancel/{job_id}", response_model=JobResponse, dependencies=[OperatorOnly])
@@ -131,9 +133,9 @@ def delete(job_id: JobId, container: ContainerDep) -> dict:
 
 
 @router.post("/jobs/{job_id}/model", dependencies=[OperatorOnly])
-def make_model(job_id: JobId, body: ModelRequest, container: ContainerDep) -> dict:
+async def make_model(job_id: JobId, body: ModelRequest, container: ContainerDep) -> dict:
     """Make the GLB of a finished scene, with the chosen number of triangles."""
-    return {"files": file_urls(container.jobs.make_model(job_id, body.detail))}
+    return {"files": file_urls(await container.jobs.make_model(job_id, body.detail))}
 
 
 @router.post("/jobs/{job_id}/rebuild", response_model=JobResponse, dependencies=[OperatorOnly])

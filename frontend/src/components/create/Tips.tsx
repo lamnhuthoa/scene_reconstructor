@@ -61,7 +61,8 @@ export function TipsPanel({ mode, guarded, title }: { mode: Mode; guarded: boole
     <Panel title={title} half className="flex-1">
       <ul className="flex flex-1 flex-col pb-1">
         {tipsFor(mode, guarded).map(({ icon: Icon, title: name, text }) => (
-          <li key={name} className="flex min-h-14 flex-1 items-center gap-3.5 border-t px-pad py-2 short:min-h-12 short:py-1">
+          // Never lower than its text, which takes three lines at 400% zoom.
+          <li key={name} className="flex flex-1 items-center gap-3.5 border-t px-pad py-2 short:py-1">
             <Icon className="h-6 w-6" />
             <p className="min-w-0 text-meta text-ink-2">
               <span className="block text-base font-semibold text-ink">{name}</span>
