@@ -15,10 +15,7 @@
 
 [Quick start](#quick-start) | [The app](#the-app) | [Your own engine](#add-your-own-engine) | [Results](#results) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-  <img src="docs/images/home.webp" alt="The first page of the app, with the demo scene on its turntable" width="880">
-</picture>
+<img src="docs/images/home.webp" alt="The first page of the app, with the demo scene on its turntable" width="880">
 
 </div>
 

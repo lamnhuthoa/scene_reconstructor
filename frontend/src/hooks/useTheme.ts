@@ -7,14 +7,14 @@ export type ThemeChoice = 'system' | Theme
 /** index.html reads the same entry before the first paint. */
 export const THEME_STORAGE = 'scene-reconstructor.theme'
 /** The colour of the bars, for the browser's own bars around the page. */
-const BAR_COLOUR: Record<Theme, string> = { light: '#dde7e4', dark: '#12231f' }
+const BAR_COLOUR: Record<Theme, string> = { light: '#dde7e4', dark: '#000000' }
 
 const system = window.matchMedia('(prefers-color-scheme: dark)')
 const listeners = new Set<() => void>()
 
 function getChoice(): ThemeChoice {
   const saved = local.read(THEME_STORAGE)
-  return saved === 'light' || saved === 'dark' ? saved : 'system'
+  return saved === 'light' || saved === 'system' ? saved : 'dark'
 }
 
 function getTheme(): Theme {
@@ -31,7 +31,7 @@ function apply() {
 }
 
 function setChoice(choice: ThemeChoice) {
-  if (choice === 'system') local.remove(THEME_STORAGE)
+  if (choice === 'dark') local.remove(THEME_STORAGE)
   else local.write(THEME_STORAGE, choice)
   apply()
 }
@@ -48,7 +48,7 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** The theme follows the system until the person chooses one. */
+/** The app is dark until the person chooses light, or to follow the system. */
 export function useTheme() {
   const choice = useSyncExternalStore(subscribe, getChoice)
   const theme = useSyncExternalStore(subscribe, getTheme)

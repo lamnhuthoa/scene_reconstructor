@@ -250,21 +250,25 @@ test('nobody asks for the jobs of a computer that is not connected', async () =>
   expect(listCalls()).toBe(0)
 })
 
-test('a chosen theme stays, and System follows the device again', async () => {
+test('the app is dark, a chosen theme stays, and System follows the device', async () => {
   const root = document.documentElement
   const user = userEvent.setup()
   open()
+  expect(root.dataset.theme).toBe('dark')
+
+  await user.click(screen.getByRole('button', { name: 'Use the light theme' }))
   expect(root.dataset.theme).toBe('light')
+  expect(localStorage.getItem(THEME_STORAGE)).toBe('light')
+  expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked()
 
   await user.click(screen.getByRole('button', { name: 'Use the dark theme' }))
   expect(root.dataset.theme).toBe('dark')
-  expect(localStorage.getItem(THEME_STORAGE)).toBe('dark')
-  expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
-  expect(screen.getByRole('button', { name: 'Use the light theme' })).toBeVisible()
+  expect(localStorage.getItem(THEME_STORAGE)).toBeNull()
 
+  // The device of the tests is light.
   await user.click(screen.getByRole('radio', { name: 'System' }))
   expect(root.dataset.theme).toBe('light')
-  expect(localStorage.getItem(THEME_STORAGE)).toBeNull()
+  expect(localStorage.getItem(THEME_STORAGE)).toBe('system')
 })
 
 test('the page has one title, and the way to the content is short', async () => {

@@ -44,7 +44,7 @@ The icons are cut from paper and folded at 45 degrees, like the logo. They are d
 | `tint`, `well`, `panel`, `desk` | Surfaces, from the strongest to the quietest |
 | `bad` | Failed, or something that deletes |
 
-The colours come from the lotus pond and the roof of the demo scene. Greys carry a little green, so that the colours of a scene are not judged against pure grey. All tokens are in `frontend/src/index.css`, once for the light and once for the dark theme. Text has a contrast of at least 4.5 to 1.
+The app is black, so that the scene is the brightest thing on the page. The bars are pure black, panels are a step lighter, and the stage is lit from the floor. Its greys are almost neutral, so they do not tint how a scene looks. Jade and coral come from the lotus pond and the roof of the demo scene. Light is a choice on the Computer page and in the top bar, with a little green in its greys. All tokens are in `frontend/src/index.css`, once for the light and once for the dark theme. Text has a contrast of at least 4.5 to 1.
 
 ## Type
 
