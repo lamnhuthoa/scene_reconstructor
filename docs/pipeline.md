@@ -58,4 +58,6 @@ The whole path was also run from the photos to the GLB, with Brush on the CPU: 1
 
 A second run used the 67 photos of [dataset_buddha](https://github.com/alicevision/dataset_buddha), about half of them stored sideways. All 67 were placed. With 2,500 Brush steps at 560 pixels, the whole path took 36 minutes. The splat scene is clear from all sides and stands upright. The GLB has some rough edges, and a little of the table stayed under it.
 
+The same photos were built again with an engine that was added as a file: Brush with photos of 400 pixels, also 2,500 steps. The cameras of the first build were used again, so this took 29 minutes. Both runs shared the computer with other work, so take the times as a rough guide. The two scenes are in the picture of the Compare page in the [README](../README.md#the-app).
+
 3DGUT, Stable Fast 3D and TripoSG have not been run in this repository yet. They need an NVIDIA card or, for Stable Fast 3D, an account with access to its model.
