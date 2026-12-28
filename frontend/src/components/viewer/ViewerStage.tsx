@@ -4,6 +4,7 @@ import StageTools from '../stage/StageTools'
 import StageView from '../stage/StageView'
 import { SceneStageOptions, useSceneStage } from '../stage/useSceneStage'
 import { Region, Toolbar } from '../ui'
+import ExportModel from './ExportModel'
 import ModelLooks from './ModelLooks'
 import './viewer.css'
 
@@ -60,6 +61,7 @@ export default function ViewerStage({
               {count(stage.model.info.vertices)} points
             </p>
           )}
+          {scene && stage.model && <ExportModel stage={stage} title={label} className="absolute right-pad top-3" />}
         </div>
         {scene && stage.model && <ModelLooks stage={stage} model={stage.model} />}
         {!beside && <div className="stage-dock">{shown}</div>}

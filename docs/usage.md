@@ -62,6 +62,22 @@ Under a GLB in the viewer, also one you open from your device:
 
 Models that this app makes from photos have only a base color. The photos contain their light already, so these models start unlit.
 
+## Export a model
+
+**Export** at the top right of a model writes it in another format. This happens in the browser, so nothing is uploaded, and it works for every GLB you open, also without a server.
+
+| Format | For | Contains |
+| --- | --- | --- |
+| 3MF | 3D printing | The shape, in millimetres |
+| STL | 3D printing, also with older programs | The shape. Choose millimetres if your program asks for the unit |
+| OBJ | Blender and other 3D programs | The shape, base color, roughness, metallic and normal textures, in a ZIP file |
+| USDZ | AR on iPhone and iPad | The shape and the same textures, up to 2048 pixels |
+
+- Give the **height** you want for 3MF, STL and USDZ. A GLB from photos has no real size. OBJ keeps the size of the model.
+- The side that is up in the viewer is up in the file. If the model lies on its side, press **Up** until it stands, then export.
+- For printing, the app counts the edges that do not lie between exactly two triangles. With none, the shape is closed. Models from many photos usually have some, so look at the layers in your slicer before you print.
+- A USDZ is large when the model has many triangles. For AR, 50,000 are enough.
+
 <a id="three-js"></a>
 ## Three.js
 

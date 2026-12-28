@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Part } from './export/parts'
 
 /** How a model is drawn. The last three show one picture of its material on it. */
 export type Look = 'lit' | 'unlit' | 'solid' | 'roughness' | 'metallic' | 'normal'
@@ -30,7 +31,7 @@ export interface ModelInfo {
 }
 
 type Lit = THREE.MeshStandardMaterial
-type Source = Lit | THREE.MeshBasicMaterial
+export type Source = Lit | THREE.MeshBasicMaterial
 
 const NAMES: Record<LayerId, string> = { colour: 'Base color', roughness: 'Roughness', metallic: 'Metallic', normal: 'Normal' }
 const LOOK_OF: Record<LayerId, Look> = { colour: 'unlit', roughness: 'roughness', metallic: 'metallic', normal: 'normal' }
@@ -43,35 +44,50 @@ const trianglesOf = ({ geometry }: THREE.Mesh) => (geometry.index ?? geometry.at
 /** Up to this many triangles, the edges of each can be told apart. */
 const FEW = 60_000
 
-/** The edges of a surface as pairs of points: those inside it, and those where it ends or is cut open. */
-export function edgesOf({ index, attributes }: THREE.BufferGeometry): { inner: number[]; seams: number[] } {
-  const points = attributes.position.count
-  const corners = index?.count ?? points
-  const keys = new Float64Array(Math.floor(corners / 3) * 3)
+/** Every edge of every triangle as one number. The same edges stand next to each other. */
+function edgeKeys(corners: ArrayLike<number>, points: number): Float64Array {
+  const keys = new Float64Array(Math.floor(corners.length / 3) * 3)
   for (let i = 0; i < keys.length; i++) {
-    const at = (corner: number) => (index ? index.getX(corner) : corner)
-    const [a, b] = [at(i), at(i % 3 === 2 ? i - 2 : i + 1)]
+    const [a, b] = [corners[i], corners[i % 3 === 2 ? i - 2 : i + 1]]
     keys[i] = Math.min(a, b) * points + Math.max(a, b)
   }
-  // Two triangles that share an edge now stand next to each other.
-  keys.sort()
-  const [inner, seams]: number[][] = [[], []]
+  return keys.sort()
+}
+
+function eachEdge(keys: Float64Array, tell: (key: number, triangles: number) => void) {
   for (let i = 0, next; i < keys.length; i = next) {
     next = i + 1
     while (keys[next] === keys[i]) next += 1
-    const low = Math.floor(keys[i] / points)
-    ;(next - i > 1 ? inner : seams).push(low, keys[i] - low * points)
+    tell(keys[i], next - i)
   }
+}
+
+/** How many edges lie between exactly two triangles, and how many others there are. */
+export function countEdges(corners: ArrayLike<number>, points: number): { shared: number; others: number } {
+  let [shared, others] = [0, 0]
+  eachEdge(edgeKeys(corners, points), (_, triangles) => (triangles === 2 ? shared++ : others++))
+  return { shared, others }
+}
+
+/** The edges of a surface as pairs of points: those inside it, and those where it ends or is cut open. */
+export function edgesOf({ index, attributes }: THREE.BufferGeometry): { inner: number[]; seams: number[] } {
+  const points = attributes.position.count
+  const corners = index?.array ?? Uint32Array.from({ length: points }, (_, i) => i)
+  const [inner, seams]: number[][] = [[], []]
+  eachEdge(edgeKeys(corners, points), (key, triangles) => {
+    const low = Math.floor(key / points)
+    ;(triangles > 1 ? inner : seams).push(low, key - low * points)
+  })
   return { inner, seams }
 }
 
-function textureOf(material: Source, id: LayerId): THREE.Texture | null {
+export function textureOf(material: Source, id: LayerId): THREE.Texture | null {
   if (id === 'colour') return material.map
   if (!isStandard(material)) return null
   return { roughness: material.roughnessMap, metallic: material.metalnessMap, normal: material.normalMap }[id]
 }
 
-function valueOf(material: Source, id: LayerId): number | null {
+export function valueOf(material: Source, id: LayerId): number | null {
   if (!isStandard(material)) return null
   return id === 'roughness' ? material.roughness : id === 'metallic' ? material.metalness : null
 }
@@ -123,7 +139,7 @@ function make(material: Source, look: Look): THREE.Material {
 }
 
 /** A picture of a material as a canvas, not larger than `most` on its long side. */
-function draw(texture: THREE.Texture, id: LayerId, value: number, most: number): HTMLCanvasElement | null {
+export function draw(texture: THREE.Texture, id: LayerId, value: number, most: number): HTMLCanvasElement | null {
   const image = texture.image as (CanvasImageSource & { width: number; height: number }) | null
   if (!image?.width) return null
   const scale = Math.min(1, most / Math.max(image.width, image.height))
@@ -265,6 +281,11 @@ export class ModelLooks {
       stroke(seams, size / 700, 1)
     }
     return canvas
+  }
+
+  /** The pieces with the materials of the file, whatever is shown now. */
+  get originals(): Part[] {
+    return this.parts.map(({ mesh, own }) => ({ mesh, material: [own].flat()[0] as Source }))
   }
 
   dispose() {

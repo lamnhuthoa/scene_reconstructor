@@ -107,6 +107,8 @@ React with Vite and Tailwind. [Design](design.md) explains how it looks and why.
 
 **The stage.** `useSceneStage` opens splats with GaussianSplats3D and GLB files with Three.js. The 3D code loads only where a scene is shown, and a page never keeps more graphics contexts than it shows scenes. It works without cross-origin isolation, which many static hosts cannot provide. On the Compare page a `CameraLink` lets one stage move the other. Models stand in `stage/studio.ts`, a small photo studio with soft boxes to reflect and one lamp that throws a shadow. `stage/looks.ts` draws them lit, unlit, solid, as a wireframe or with one layer of their material, and gives every mesh its own material back afterwards. Splats have no material, so they keep their soft spot of shadow and have no such choice.
 
+**Exporting.** `stage/export/` turns the loaded model into 3MF, STL, OBJ and USDZ, always with the material of the file and not with the look on the screen. For printers it joins points at the same place, because a UV map cuts the surface open there. Text is written and packed in pieces with a break after each, so the page stays usable and the work ends when the dialog closes. Only USDZ comes from Three.js; it is written in one go.
+
 **The form for `engine.toml`.** `lib/engineToml.ts` checks the same rules as `read_engine` in `backend/app/pipeline/custom.py`. Change both together.
 
 **When a new version is published.** For some seconds a static host can serve the new `index.html` while a script is not there yet, and answers for it with `index.html`. Three things deal with that:

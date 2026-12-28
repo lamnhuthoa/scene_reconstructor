@@ -7,6 +7,7 @@ import type { CameraLink } from './cameraLink'
 import { placeDial } from './Dial'
 import { Source, StageEngine } from './engine'
 import type { Colour, FloorColours } from './floor'
+import type { Exporter } from './export'
 import { explain } from './load'
 import type { LayerId, Look, ModelInfo } from './looks'
 
@@ -69,6 +70,8 @@ export interface SceneStage extends StageControls {
   /** Pictures of the material laid flat, for a dialog. */
   picture: (id: LayerId) => HTMLCanvasElement | null
   uvLines: (size: number, colour: string) => HTMLCanvasElement | null
+  /** Writes the model in other formats, standing as it does now. */
+  exporter: () => Promise<Exporter>
   onKeyDown: (event: KeyboardEvent) => void
   root: RefObject<HTMLDivElement | null>
   host: RefObject<HTMLDivElement | null>
@@ -248,6 +251,11 @@ export function useSceneStage({
     },
     picture: (id) => engine.current?.looks?.picture(id) ?? null,
     uvLines: (size, colour) => engine.current?.looks?.uvLines(size, colour) ?? null,
+    exporter: async () => {
+      const [stage, { Exporter }] = [engine.current, await import('./export')]
+      if (!stage?.looks) throw new Error('There is no model on the stage.')
+      return new Exporter(stage.looks.originals, stage.upNow)
+    },
     onKeyDown,
     root,
     host,

@@ -34,6 +34,7 @@ import { useBackend } from '../hooks/useBackend'
 import { useDesktop } from '../hooks/useMedia'
 import { adviseEngine, EngineEntry, engineToml, fileText, keptEngine } from '../lib/engineToml'
 import { REPO_URL } from '../lib/links'
+import { saveFile } from '../lib/saveFile'
 import '../components/engines/engines.css'
 
 const RELIEF_URL = `${REPO_URL}/blob/master/engines/examples/relief/relief.py`
@@ -53,15 +54,7 @@ const ENTRIES = LABELS.map(([entry]) => entry)
 
 const filled = (draft: EngineDraft) => new Set(ENTRIES.filter((entry) => String(draft[entry]).trim() !== ''))
 
-function download(text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/toml' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'engine.toml'
-  link.click()
-  // Some browsers read it only after the click is over.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
+const download = (text: string) => saveFile(new Blob([text], { type: 'application/toml' }), 'engine.toml')
 
 /** Writes `engine.toml` from a form. All of it happens in this browser. */
 export default function EngineBuilderPage() {
