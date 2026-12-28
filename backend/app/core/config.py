@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -55,6 +56,8 @@ class Settings:
     auto_clone_pipeline: bool = True
     # Refuse sexual photos. Uploads are refused altogether while this cannot run.
     photo_guard: bool = True
+    # A built web app to serve along with the API, as the Docker image does.
+    web_dir: Optional[Path] = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -65,6 +68,7 @@ class Settings:
             )
         origins = os.environ.get("ALLOWED_ORIGINS", DEFAULT_ORIGINS)
         outputs = os.environ.get("OUTPUTS_DIR", "").strip()
+        web = os.environ.get("WEB_DIR", "").strip()
         return cls(
             api_token=token,
             allowed_origins=[
@@ -78,5 +82,6 @@ class Settings:
             max_running_jobs=_positive_int("MAX_RUNNING_JOBS", 1),
             auto_clone_pipeline=_flag("AUTO_CLONE_PIPELINE", True),
             photo_guard=_flag("PHOTO_GUARD", True),
+            web_dir=Path(web).resolve() if web else None,
         )
 

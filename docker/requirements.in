@@ -1,0 +1,5 @@
+# What the image installs. After a change, write requirements.lock again:
+#   uv pip compile docker/requirements.in -o docker/requirements.lock \
+#     --generate-hashes --python-version 3.13 --python-platform x86_64-manylinux_2_28
+-r ../backend/requirements.txt
+-r ../backend/requirements-cutout.txt

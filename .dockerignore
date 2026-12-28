@@ -1,0 +1,15 @@
+# Only what the Dockerfile copies.
+*
+!LICENSE
+!NOTICE
+!THIRD_PARTY.md
+!VERSION
+!backend/app
+!docker
+!engines
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env
+**/.env.*

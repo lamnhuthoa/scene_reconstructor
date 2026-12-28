@@ -2,6 +2,8 @@
 
 The app runs without any engine: the demo and the viewer work, and the Engines page says what is missing. Install the engines you want, then choose **Check again** on the Engines page. The backend also looks for them when it starts. Restart it only after a change of `PATH` or of a setting such as `BRUSH_PATH`.
 
+> The [Docker image](docker.md) already has COLMAP, Brush and the background removal. Follow this page for 3DGUT, for models from one photo, or to run without Docker.
+
 ## 1. The app
 
 Follow the [quick start](../README.md#quick-start). Settings are environment variables, described in [`backend/.env.example`](../backend/.env.example). To load them from a file:

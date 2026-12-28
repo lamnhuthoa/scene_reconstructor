@@ -1,0 +1,4 @@
+# Read by Brush. Without it, its measurements of the graphics card go to the folder it
+# starts in, and it stops when that cannot be written.
+[autotune]
+cache = "global"

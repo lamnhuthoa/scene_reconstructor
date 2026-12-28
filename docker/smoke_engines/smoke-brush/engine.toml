@@ -1,0 +1,12 @@
+# Brush with very few steps. Only for docker/smoke_test.py.
+id = "smoke_brush"
+name = "Brush, smoke test"
+kind = "scene"
+command = [
+  "brush_app", "{dataset}",
+  "--total-steps", "300", "--max-resolution", "240",
+  "--export-every", "300", "--export-path", "{output}", "--export-name", "scene.ply",
+]
+result = "scene.ply"
+license = "Apache-2.0"
+homepage = "https://github.com/ArthurBrussee/brush"

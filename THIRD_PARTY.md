@@ -2,7 +2,7 @@
 
 This app is glue around other people's work. Its own code is under the [Apache License 2.0](LICENSE). This page lists what it uses, under which licence, and whom to credit. Checked in December 2026. The licence texts of each project are what counts, so read them before you publish or sell anything.
 
-The engines are **not** part of this repository. You download them yourself, from their owners and under their terms.
+The engines are **not** part of this repository. You download them yourself, from their owners and under their terms. The [Docker image](#the-docker-image) is the exception: it contains COLMAP and Brush.
 
 ## May I use the results commercially?
 
@@ -37,6 +37,20 @@ Your photos have owners too. Photograph your own things, or ask. A 3D model of a
 | | Pillow | MIT-CMU |
 
 None of these is under the GPL. The optional viser and rembg packages install more, under their own licences.
+
+## The Docker image
+
+It contains programs of others, unchanged:
+
+| Part | Licence | Texts in the image |
+| --- | --- | --- |
+| COLMAP 4.2.1 from [conda-forge](https://conda-forge.org/), the build without GPL parts, and the libraries it loads. Some are under the LGPL, among them Qt, FFmpeg and libheif | BSD-3-Clause, and those of the libraries | `/opt/colmap/licenses`. `packages.tsv` lists each package, its version, its licence and where it is from |
+| Brush 0.3.0 | Apache-2.0 | `/opt/brush/LICENSE` |
+| Photo check and IS-Net models | Apache-2.0 | This page |
+| Python packages | See above | `/opt/venv/lib/python3.13/site-packages/*.dist-info` |
+| Debian, with Mesa and Python | Many, also the GPL | `/usr/share/doc` |
+
+The source of the Debian packages is at [sources.debian.org](https://sources.debian.org/), and conda-forge links the source of each of its packages in the recipe at `github.com/conda-forge/NAME-feedstock`. Programs run side by side in the image. This app starts them and does not contain their code.
 
 ## Pictures
 

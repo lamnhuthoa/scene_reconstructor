@@ -1,0 +1,23 @@
+# Changelog
+
+Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
+
+## [1.0.0] - 2026-12-28
+
+The first release, with a [Docker image](docs/docker.md) that has everything for a first scene.
+
+### What it does
+
+- Builds a Gaussian splat scene from 3 to 100 photos with COLMAP and Brush or 3DGUT, and a mesh from one photo with TripoSR, Stable Fast 3D or TripoSG
+- Makes a GLB with base color, normal and estimated roughness, upright and centred
+- Runs your own trainer or image-to-3D model, described in one `engine.toml`
+- Compares two builds of the same photos from the same cameras
+- Shows PLY, SPLAT, KSPLAT and GLB files, and exports a GLB to 3MF, STL, OBJ or USDZ in the browser
+- Keeps photos and results on the computer that runs the backend
+
+### Known limits
+
+- The image is for x86-64 and has been tested on Linux. Docker Desktop on Windows, and on Macs with an Intel processor, should run it but has not been tried
+- The image has been tested on the processor only. A graphics card should work with Brush, but nobody has tried it yet
+- 3DGUT, Stable Fast 3D and TripoSG are not in the image, and have not been run in this project
+- Roughness is an estimate for each main colour, and metallic is always 0
