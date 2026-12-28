@@ -209,7 +209,7 @@ export function listJobs(): Promise<JobListResponse> {
   return request('/api/jobs', 'Could not load the scenes.')
 }
 
-export function deleteFailedJob(jobId: string): Promise<{ deleted: boolean; job_id: string }> {
+export function deleteJob(jobId: string): Promise<{ deleted: boolean; job_id: string }> {
   return request(`/api/jobs/${encodeURIComponent(jobId)}`, 'Could not delete the job.', {
     method: 'DELETE',
   })

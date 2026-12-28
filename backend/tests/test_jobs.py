@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 
 from app.container import Container
 from app.domain.engine import Engine, JobOptions
-from app.domain.job import JobStatus
+from app.domain.errors import JobConflictError
+from app.domain.job import ACTIVE_STATUSES, JobStatus
 from app.main import _close_on_signal, create_app
 
 
@@ -54,7 +55,8 @@ def test_folder_without_a_record_still_opens(local, finished_job):
     listed = local.get("/api/jobs").json()["jobs"][0]
     assert (listed["job_id"], listed["status"], listed["input_count"]) == ("old-scene", "ready", 1)
     assert local.get("/api/result/old-scene").json()["files"]["renders"]
-    assert local.delete("/api/jobs/old-scene").status_code == 400
+    assert local.delete("/api/jobs/old-scene").status_code == 200
+    assert local.get("/api/jobs").json()["jobs"] == []
 
 
 def test_damaged_record_does_not_break_the_list(local, finished_job):
@@ -244,6 +246,56 @@ def test_a_cancelled_job_can_be_deleted_once_it_stopped(local, container, ready,
     asyncio.run(container.jobs.run(job.id))
     assert local.get("/api/jobs").json()["jobs"] == []
     assert not (outputs / job.id).exists()
+
+
+def test_a_finished_scene_can_be_deleted_with_all_its_files(local, container, finished_job, outputs):
+    finished_job("other")
+    folder = finished_job()
+    assert local.delete(f"/api/jobs/{folder.name}").status_code == 200
+    assert [path.name for path in outputs.iterdir()] == ["other"]
+    for client in (local, restarted(container)):
+        assert [job["job_id"] for job in client.get("/api/jobs").json()["jobs"]] == ["other"]
+        assert client.get("/api/result/scene-1").status_code == 404
+        assert client.get("/outputs/scene-1/artifacts/scene.ply").status_code == 404
+
+
+@pytest.mark.parametrize("status", sorted(ACTIVE_STATUSES))
+def test_a_job_that_waits_or_runs_cannot_be_deleted(local, container, outputs, status):
+    job = container.repository.create_job("a.jpg", options=JobOptions())
+    container.repository.update_status(job.id, status)
+    reply = local.delete(f"/api/jobs/{job.id}")
+    assert (reply.status_code, "Cancel it first" in reply.json()["detail"]) == (400, True)
+    assert (outputs / job.id).is_dir()
+
+
+def test_a_scene_stays_while_its_model_is_made(local, container, finished_job, monkeypatch):
+    folder = finished_job()
+    replies = []
+
+    async def try_to_delete(*_):
+        with pytest.raises(JobConflictError, match="is being made"):
+            container.jobs.delete(folder.name)
+        replies.append((folder / "artifacts" / "scene.ply").exists())
+
+    monkeypatch.setattr("app.services.jobs.export_model", try_to_delete)
+    assert local.post("/api/jobs/scene-1/model", json={"detail": "light"}).status_code == 200
+    assert replies == [True]
+    assert local.delete("/api/jobs/scene-1").status_code == 200
+
+
+def test_deleting_a_scene_closes_viser_only_if_it_shows_that_scene(local, container, finished_job):
+    finished_job("other")
+    finished_job()
+    command = [sys.executable, "-c", "import time; time.sleep(60)"]
+    container.viser.start("scene-1", command, container.settings.outputs_dir, dict(os.environ), False)
+    program = container.viser._proc
+    try:
+        assert local.delete("/api/jobs/other").status_code == 200
+        assert program.poll() is None
+        assert local.delete("/api/jobs/scene-1").status_code == 200
+        assert program.poll() is not None
+    finally:
+        program.kill()
 
 
 def test_a_new_model_changes_the_triangles_of_the_job(local, container, finished_job, monkeypatch):

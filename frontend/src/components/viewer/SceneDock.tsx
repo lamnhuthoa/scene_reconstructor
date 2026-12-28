@@ -1,4 +1,5 @@
 import { CSSProperties, ReactNode, useId, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { useMedia } from '../../hooks/useMedia'
@@ -8,6 +9,7 @@ import { LossCurvePoint } from '../../types'
 import { AgainIcon, AlertIcon, ModelFileIcon } from '../icons'
 import {
   AnyJob,
+  DeleteJob,
   Downloads,
   downloadsOf,
   enginesFor,
@@ -96,7 +98,9 @@ function useDetails(job: AnyJob) {
 }
 
 /** What is known about the scene. Where there is little height, the most useful rows and a way to all of them. */
-function Details({ details: { all, short, count }, above }: { details: ReturnType<typeof useDetails>; above: number }) {
+function Details({ job, details: { all, short, count }, above }: { job: AnyJob; details: ReturnType<typeof useDetails>; above: number }) {
+  const { canManage } = useBackend()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const roomy = useRoom(above + HEADING + count * FACT_ROW)
   const folded = !roomy && all.length > short.length
@@ -106,11 +110,17 @@ function Details({ details: { all, short, count }, above }: { details: ReturnTyp
       half
       className="lg:flex-[1_1_0]"
       action={
-        folded && (
-          <Button variant="word" edge="end" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-            Show all
-          </Button>
-        )
+        <>
+          {folded && (
+            <Button variant="word" edge={canManage ? undefined : 'end'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+              Show all
+            </Button>
+          )}
+          {/* The heading moves its children, which must not happen to the dialog. */}
+          <div>
+            <DeleteJob job={job} variant="word" edge="end" className="!text-bad" onDeleted={() => void navigate('/jobs')} />
+          </div>
+        </>
       }
     >
       <div className="scene-facts" style={{ '--count': folded ? short.length : count } as CSSProperties}>
@@ -238,7 +248,7 @@ export default function SceneDock({
               </Panel>
             )}
             {photo && <ThePhoto job={job} />}
-            <Details details={details} above={above} />
+            <Details job={job} details={details} above={above} />
             {!tabs && viser}
           </>
         )}

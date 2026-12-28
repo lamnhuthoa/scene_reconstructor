@@ -136,8 +136,11 @@ class ViserManager:
 
             return self._public_payload()
 
-    def stop(self) -> bool:
+    def stop(self, job_id: Optional[str] = None) -> bool:
+        """Stop viser; with ``job_id`` only if it shows that job."""
         with self._lock:
+            if job_id and (self._session is None or self._session.job_id != job_id):
+                return False
             return self._stop_locked(reason="stop requested")
 
     def tail_log(self, lines: int = 200) -> str:

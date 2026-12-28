@@ -30,12 +30,13 @@ class Container:
     def build(cls, settings: Settings, toolbox: Optional[Toolbox] = None) -> "Container":
         toolbox = toolbox or Toolbox(ProcessRunner())
         repository = JobRepository(settings.outputs_dir)
+        viser = ViserManager(settings.outputs_dir)
         return cls(
             settings=settings,
             toolbox=toolbox,
             repository=repository,
-            jobs=JobService(settings, repository, toolbox, Builder(toolbox)),
+            jobs=JobService(settings, repository, toolbox, Builder(toolbox), viser),
             drafts=DraftStore(settings),
-            viser=ViserManager(settings.outputs_dir),
+            viser=viser,
             guard=PhotoGuard() if settings.photo_guard else None,
         )

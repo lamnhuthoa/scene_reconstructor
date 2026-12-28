@@ -49,7 +49,7 @@ Some things are outside the app's control:
 - **A link to a scene opens that scene** for anyone who can reach your backend. It does not show the photos or logs.
 - **NVIDIA's viser viewer**, while you have it open, can be reached from your local network on port 8080.
 
-To erase a finished build, delete its folder in `outputs`. Failed and cancelled builds can be deleted in the app.
+**Delete**, on the Scenes page and beside each scene, erases a build from that computer: its photos, camera positions, logs and results. Other builds of the same photos keep them.
 
 ## Features
 
@@ -166,7 +166,7 @@ The Engines page also has a form that writes `engine.toml` and checks it as you 
 
 *Left: one of 67 photos. Top right: the splat scene. Bottom right: the GLB with 50,000 triangles.*
 
-Measured on four CPU cores, without a graphics card:
+Measured on four CPU cores, without a graphics card. This is only a baseline: a GPU should be faster.
 
 | | Buddha head, 67 photos | Toy bulldozer, 48 photos |
 | --- | --- | --- |

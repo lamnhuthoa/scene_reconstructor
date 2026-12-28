@@ -339,8 +339,14 @@ function List({ onDeleted }: { onDeleted?: (id: string) => void }) {
   )
 }
 
-test('only failed and cancelled jobs can be deleted, after a question, and the list is loaded again', async () => {
-  let jobs = [SCENE, FAILED, job('x', { status: 'cancelled', original_filename: 'launch-pad.jpg' })]
+test('every job that is over can be deleted, after a question, and the list is loaded again', async () => {
+  let jobs = [
+    SCENE,
+    FAILED,
+    job('x', { status: 'cancelled', original_filename: 'launch-pad.jpg' }),
+    job('w', { status: 'uploaded', original_filename: 'waits.jpg' }),
+    job('r', { status: 'training', original_filename: 'runs.jpg' }),
+  ]
   const remove = vi.fn(() => {
     jobs = jobs.filter(({ job_id }) => job_id !== 'f')
     return { body: { deleted: true, job_id: 'f' } }
@@ -351,7 +357,7 @@ test('only failed and cancelled jobs can be deleted, after a question, and the l
   show(<List onDeleted={onDeleted} />)
   await user.click(await screen.findByRole('button', { name: 'Delete living-room' }))
   expect(screen.getByRole('button', { name: 'Delete launch-pad' })).toBeVisible()
-  expect(screen.getAllByRole('button', { name: /^Delete / })).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: /^Delete / })).toHaveLength(3)
   const dialog = screen.getByRole('alertdialog', { name: 'Delete living-room?' })
   expect(dialog).toHaveTextContent('Its photos and files are removed')
   await user.click(within(dialog).getByRole('button', { name: 'Keep it' }))
@@ -375,6 +381,16 @@ test('when a job cannot be deleted, the text of the server is shown and the job 
   await userEvent.click(screen.getByRole('button', { name: 'Keep it' }))
   await userEvent.click(screen.getByRole('button', { name: 'Delete living-room' }))
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('the question says that a finished scene is lost', async () => {
+  serve(() => [SCENE, COFFEE, LAB_SCENE])
+  show(<List />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete coffee' }))
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('The scene, its photos and files are removed from your computer. This cannot be undone.')
+  await userEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+  await userEvent.click(screen.getAllByRole('button', { name: 'Delete buddha-head' })[0])
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('The scene and its files are removed from your computer. Other scenes of the same photos stay.')
 })
 
 test('the photos of other scenes stay when a build of the same photos is deleted', async () => {
