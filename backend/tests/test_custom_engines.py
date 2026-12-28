@@ -70,7 +70,9 @@ def test_a_scene_engine_trains(toolbox, tmp_path):
     assert "0.25" in (tmp_path / "model" / "loss_curve.json").read_text()
 
 
-def test_the_example_photo_engine_works_through_the_api(local, container, toolbox, photo):
+def test_the_example_photo_engine_works_through_the_api(
+    local, jobs_run_at_once, container, toolbox, photo
+):
     shutil.copytree(EXAMPLES / "relief", toolbox.engines_dir / "relief")
     toolbox.detect()
     container.toolbox = container.jobs._tools = toolbox

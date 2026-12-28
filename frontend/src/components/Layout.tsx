@@ -1,8 +1,11 @@
 import { ReactNode, useEffect } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useBackend } from '../hooks/useBackend'
+import { getLocalPort } from '../services/backend'
 import { Logo } from './icons'
 
 export const REPO_URL = 'https://github.com/lamnhuthoa/scene_reconstructor'
+export const SETUP_URL = `${REPO_URL}/blob/master/docs/setup.md`
 
 const NAV = [
   { to: '/demo', label: 'Demo' },
@@ -16,6 +19,21 @@ const TITLES: Record<string, string> = {
   jobs: 'Scenes',
   processing: 'Job progress',
   view: 'Scene',
+}
+
+/** Shown while a published copy of the app uses the visitor's own computer. */
+function LocalConnection() {
+  const { state, disconnectLocal } = useBackend()
+  const port = getLocalPort()
+  if (port === null || state === 'checking' || state === 'offline') return null
+  return (
+    <p className="mb-3">
+      Connected to your computer on port {port}.{' '}
+      <button type="button" onClick={disconnectLocal} className="font-medium text-jade underline underline-offset-4">
+        Disconnect
+      </button>
+    </p>
+  )
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -62,6 +80,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="border-t border-line px-4 py-6 text-center text-sm text-ink-soft">
+        <LocalConnection />
         Built with COLMAP, NVIDIA 3DGRUT and GaussianSplats3D.{' '}
         <a href={REPO_URL} className="font-medium text-jade underline underline-offset-4">
           Source code

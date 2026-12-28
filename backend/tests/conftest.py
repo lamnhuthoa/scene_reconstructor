@@ -1,8 +1,10 @@
 # ruff: noqa: E402
+import asyncio
 import io
 import os
 import sys
 import tempfile
+import threading
 from dataclasses import replace
 from pathlib import Path
 
@@ -77,7 +79,19 @@ def configure(container):
 
 
 @pytest.fixture
-def ready(container):
+def jobs_run_at_once(container):
+    """An upload answers only after its job is done, so tests need not wait."""
+
+    def start(job_id):
+        worker = threading.Thread(target=lambda: asyncio.run(container.jobs.run(job_id)))
+        worker.start()
+        worker.join()
+
+    container.jobs.start = start
+
+
+@pytest.fixture
+def ready(container, jobs_run_at_once):
     """Pretend that some engines work, and record the jobs they get."""
     tools = container.toolbox
     tools.detecting = False

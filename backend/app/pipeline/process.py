@@ -42,6 +42,7 @@ class ProcessRunner:
         self._lock = threading.Lock()
         self._cancelled: set[str] = set()
         self._running: dict[str, subprocess.Popen] = {}
+        self._closed = False
 
     def cancel(self, job_id: str) -> None:
         """Stop the job's program now and refuse to start another one."""
@@ -51,6 +52,15 @@ class ProcessRunner:
         if process is not None and process.poll() is None:
             terminate(process)
 
+    def close(self) -> None:
+        """Stop every program, or they would keep the graphics card busy."""
+        with self._lock:
+            self._closed = True
+            running = list(self._running.values())
+        for process in running:
+            if process.poll() is None:
+                terminate(process)
+
     def forget(self, job_id: str) -> None:
         with self._lock:
             self._cancelled.discard(job_id)
@@ -58,6 +68,8 @@ class ProcessRunner:
     def check_cancelled(self) -> None:
         """Raise when the current job was cancelled. For work done in Python."""
         with self._lock:
+            if self._closed:
+                raise PipelineError("The server was stopped.")
             if current_job_id.get() in self._cancelled:
                 raise JobCancelledError("Cancelled by user.")
 
@@ -114,9 +126,12 @@ class ProcessRunner:
             encoding="utf-8",
             errors="replace",
         )
-        if job_id:
-            with self._lock:
+        with self._lock:
+            if job_id:
                 self._running[job_id] = process
+            closed = self._closed
+        if closed:  # the server stopped while the program was starting
+            terminate(process)
 
         step_logger = logging.getLogger(f"pipeline.{step.replace(' ', '_')}")
         # The real terminal keeps the raw output, with colours and live bars.

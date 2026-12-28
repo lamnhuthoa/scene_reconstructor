@@ -50,6 +50,7 @@ async def lifespan(app: FastAPI):
     for task in starting:
         task.cancel()
     container.viser.stop()
+    await container.jobs.stop()
 
 
 def create_app(container: Optional[Container] = None) -> FastAPI:

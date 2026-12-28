@@ -45,6 +45,7 @@ class JobService:
         self._builder = builder
         # One graphics card: jobs wait here for their turn.
         self._turns = asyncio.Semaphore(settings.max_running_jobs)
+        self._tasks: set[asyncio.Task] = set()
         self._mesh_lock = threading.Lock()
 
     # ------------------------------------------------------------------
@@ -99,7 +100,7 @@ class JobService:
             )
 
     async def submit(self, images: list[CheckedImage], options: JobOptions) -> Job:
-        """Store checked photos as a new job. Call ``run`` to process it."""
+        """Store checked photos as a new job. Call ``start`` to process it."""
         self.require_free_slot()  # others may have started during the upload
         names = [image.upload.filename or "" for image in images]
         job = self._repository.create_job(names[0], filenames=names, options=options)
@@ -116,6 +117,22 @@ class JobService:
     # ------------------------------------------------------------------
     # Running
     # ------------------------------------------------------------------
+
+    def start(self, job_id: str) -> None:
+        """Process a job in the background.
+
+        Not as a background task of the request: the server waits for those
+        when it stops, so it would hang until the training is done.
+        """
+        task = asyncio.create_task(self.run(job_id))
+        self._tasks.add(task)  # or it could be garbage collected
+        task.add_done_callback(self._tasks.discard)
+
+    async def stop(self) -> None:
+        """Stop all jobs and their programs, because the server stops."""
+        await asyncio.to_thread(self._tools.runner.close)
+        if self._tasks:
+            await asyncio.wait(set(self._tasks), timeout=5)
 
     async def run(self, job_id: str) -> None:
         """Process a submitted job from start to end. Never raises."""

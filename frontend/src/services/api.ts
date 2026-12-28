@@ -8,9 +8,8 @@ import {
   LogResponse,
   ViserStatus,
 } from '../types'
+import { backendUrl } from './backend'
 
-const BACKEND = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
-const API_BASE = `${BACKEND}/api`
 const KEY_STORAGE = 'scene-reconstructor.access-key'
 
 export class ApiError extends Error {
@@ -48,7 +47,7 @@ function errorDetail(body: unknown, fallback: string): string {
 async function request<T>(path: string, fallback: string, init: RequestInit = {}): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${BACKEND}${path}`, {
+    response = await fetch(`${backendUrl()}${path}`, {
       ...init,
       headers: { ...authHeaders(), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
     })
@@ -94,7 +93,7 @@ export function batchFiles(files: File[], limit = MAX_REQUEST_BYTES): File[][] {
 function sendForm<T>(path: string, form: FormData, onSent?: (bytes: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${API_BASE}${path}`)
+    xhr.open('POST', `${backendUrl()}/api${path}`)
     for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value)
     xhr.responseType = 'json'
     xhr.upload.onprogress = (event) => onSent?.(event.loaded)
@@ -169,7 +168,7 @@ export function getJobResult(jobId: string): Promise<JobResult> {
 }
 
 export function getDownloadUrl(jobId: string, format: ExportFormat): string {
-  return `${API_BASE}/download/${encodeURIComponent(jobId)}?format=${format}`
+  return `${backendUrl()}/api/download/${encodeURIComponent(jobId)}?format=${format}`
 }
 
 export function checkHealth(): Promise<HealthResponse> {
@@ -179,7 +178,7 @@ export function checkHealth(): Promise<HealthResponse> {
 /** Absolute or server-relative file path to a URL the browser can load. */
 export function getFileUrl(path: string): string {
   if (/^https?:/.test(path)) return path
-  return `${BACKEND}${path.startsWith('/') ? path : `/${path}`}`
+  return `${backendUrl()}${path.startsWith('/') ? path : `/${path}`}`
 }
 
 export function listJobs(): Promise<JobListResponse> {
@@ -212,7 +211,7 @@ export function getViserLog(lines = 200): Promise<{ log: string }> {
 
 /** Viser runs beside the backend, which may not be the host of this page. */
 export function getViserUrl(port: number): string {
-  const host = new URL(BACKEND || window.location.href, window.location.href)
+  const host = new URL(backendUrl() || window.location.href, window.location.href)
   return `${host.protocol}//${host.hostname}:${port}`
 }
 

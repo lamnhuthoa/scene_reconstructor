@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from starlette.datastructures import FormData
 
 from ..core.security import JobId, OperatorOnly
@@ -82,13 +82,12 @@ async def _submit(
     images: list[CheckedImage],
     options: JobOptions,
     container: ContainerDep,
-    tasks: BackgroundTasks,
 ) -> JobResponse:
     try:
         job = await container.jobs.submit(images, options)
     except OSError as exc:
         raise HTTPException(500, "The photos could not be saved.") from exc
-    tasks.add_task(container.jobs.run, job.id)
+    container.jobs.start(job.id)
     count = len(images)
     return JobResponse(
         job_id=job.id,
@@ -106,7 +105,7 @@ async def _submit(
     response_model=JobResponse,
     openapi_extra=_form_schema({"files": _FILES, **_OPTIONS}, ["files"]),
 )
-async def upload(request: Request, tasks: BackgroundTasks, container: ContainerDep):
+async def upload(request: Request, container: ContainerDep):
     """Upload photos and start a job.
 
     The form is read here rather than declared as parameters: FastAPI would
@@ -119,7 +118,7 @@ async def upload(request: Request, tasks: BackgroundTasks, container: ContainerD
         images = await asyncio.to_thread(
             check_images, form, container.settings, container.guard, *_bounds(options, container)
         )
-        return await _submit(images, options, container, tasks)
+        return await _submit(images, options, container)
 
 
 @router.post("/drafts")
@@ -144,9 +143,7 @@ async def add_photos(job_id: JobId, request: Request, container: ContainerDep) -
     response_model=JobResponse,
     openapi_extra=_form_schema(_OPTIONS, []),
 )
-async def submit_draft(
-    job_id: JobId, request: Request, tasks: BackgroundTasks, container: ContainerDep
-):
+async def submit_draft(job_id: JobId, request: Request, container: ContainerDep):
     """Start a job with the photos of a draft."""
     async with open_form(request, container.settings) as form:
         options = _read_options(form, container)
@@ -155,6 +152,6 @@ async def submit_draft(
         minimum, maximum = _bounds(options, container)
         if len(draft.images) < minimum or (maximum and len(draft.images) > maximum):
             raise HTTPException(400, f"Expected at least {minimum} photos.")
-        return await _submit(draft.images, options, container, tasks)
+        return await _submit(draft.images, options, container)
     finally:
         await container.drafts.close(draft)
