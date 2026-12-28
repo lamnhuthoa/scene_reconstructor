@@ -11,9 +11,9 @@ const LOCAL = 'http://127.0.0.1:8002'
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
 const asked = () => fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith('http://127.'))
 
-function open() {
+function open(path = '/jobs') {
   render(
-    <MemoryRouter initialEntries={['/jobs']}>
+    <MemoryRouter initialEntries={[path]}>
       <App />
     </MemoryRouter>,
   )
@@ -76,4 +76,18 @@ test('only a port can be chosen, never another host', async () => {
   }
   localStorage.setItem('scene-reconstructor.local-port', '80@evil.example')
   expect(asked()).toHaveLength(0)
+})
+
+test('disconnecting leaves the page of a job that is on that computer', async () => {
+  const status = { job_id: 'abc', status: 'training', message: 'Step 100' }
+  fetchMock.mockImplementation(async (url) => {
+    if (!url.startsWith(LOCAL)) return new Response('<!DOCTYPE html>')
+    return new Response(JSON.stringify(url.includes('/api/status/') ? status : url.includes('/api/logs') ? { cursor: 0, records: [] } : READY))
+  })
+  localStorage.setItem('scene-reconstructor.local-port', '8002')
+  open('/processing/abc')
+  expect(await screen.findByText('Step 100')).toBeVisible()
+  await userEvent.click(await screen.findByRole('button', { name: 'Disconnect' }))
+  expect(await screen.findByRole('button', { name: 'Connect' })).toBeVisible()
+  expect(screen.queryByText('Step 100')).toBeNull()
 })
