@@ -14,7 +14,7 @@ export default function FileDrop({ onFile }: { onFile: (file: File) => void }) {
       })}
     >
       <div className="corner-xl pointer-events-none flex h-full flex-col items-center justify-center gap-2 bg-key px-pad text-center text-on-key">
-        <ModelFileIcon strokeWidth={1.2} className="mb-2 h-16 w-16" />
+        <ModelFileIcon className="mb-2 h-16 w-16" />
         <p className="text-head">Drop a 3D file here</p>
         <p>PLY, SPLAT, KSPLAT or GLB. It stays on this device.</p>
       </div>

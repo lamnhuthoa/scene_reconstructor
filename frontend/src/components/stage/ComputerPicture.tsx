@@ -9,18 +9,16 @@ export function ComputerDrawing({ icon: Sign, className = '' }: { icon?: IconTyp
       viewBox="0 0 240 184"
       preserveAspectRatio="xMidYMax meet"
       aria-hidden="true"
-      className={`[&_*]:[vector-effect:non-scaling-stroke] ${className}`}
+      className={className}
     >
-      <g fill="var(--raise)" stroke="var(--tick)" strokeWidth="1.5" strokeLinejoin="round">
-        <ellipse cx="120" cy="172" rx="46" ry="9" />
-        <path d="M106 142h28l4 30h-36z" />
-        <path d="M16 4h200a12 12 0 0 1 12 12v124a4 4 0 0 1-4 4H24a12 12 0 0 1-12-12V8a4 4 0 0 1 4-4z" />
-      </g>
-      <path d="M24 14h184a10 10 0 0 1 10 10v108a2 2 0 0 1-2 2H32a10 10 0 0 1-10-10V16a2 2 0 0 1 2-2z" fill="var(--well)" />
+      {/* Two planes with a fold between them, and a foot, as in the icon. */}
+      <path d="M12 4h188a28 28 0 0 1 28 28v112H40a28 28 0 0 1-28-28z" fill="var(--ink)" />
+      <path d="M200 4a28 28 0 0 1 28 28v112H60z" fill="var(--tick)" />
+      <path d="M90 152h60l28 28H62z" fill="var(--tick)" />
       {Sign ? (
-        <Sign x="84" y="38" width="72" height="72" className="text-ink-2" />
+        <Sign x="84" y="38" width="72" height="72" className="text-panel" />
       ) : (
-        <TickRing x="96" y="50" width="48" height="48" className="text-ink-2" />
+        <TickRing x="96" y="50" width="48" height="48" className="text-panel" />
       )}
     </svg>
   )

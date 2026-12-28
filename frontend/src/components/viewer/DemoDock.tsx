@@ -110,7 +110,7 @@ export function BuildOwn() {
           to="/engines"
           picture={
             <span className={`grid place-items-center bg-well ${PICTURE}`}>
-              <EnginesIcon strokeWidth={1.4} className="h-7 w-7 text-ink-2" />
+              <EnginesIcon className="h-7 w-7 text-ink-2" />
             </span>
           }
           title="Your own engine"

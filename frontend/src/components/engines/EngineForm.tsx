@@ -148,7 +148,7 @@ export default function EngineForm({ draft, onChange, problems, advice, onFocus,
   const hint = (entry: EngineEntry, text: ReactNode) =>
     advice[entry] ? (
       <span className="flex items-start gap-1.5 text-warn">
-        <AlertIcon strokeWidth={2} className="mt-px h-4 w-4" />
+        <AlertIcon className="mt-px h-4 w-4" />
         <span className="min-w-0 break-words">{advice[entry]}</span>
       </span>
     ) : (

@@ -125,7 +125,7 @@ export function MeanwhilePanel({ build, onCancelled }: { build: Build; onCancell
         offered && (
           <Button variant="word" size="sm" edge="end" aria-pressed={on} onClick={() => void toggle()}>
             Notify me
-            {on && <CheckIcon strokeWidth={2.2} className="h-4 w-4" />}
+            {on && <CheckIcon className="h-4 w-4" />}
           </Button>
         )
       }

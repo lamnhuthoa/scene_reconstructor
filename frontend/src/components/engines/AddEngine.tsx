@@ -72,7 +72,7 @@ function CheckAgain({ health, onAdded }: { health: HealthResponse; onAdded: (ids
       <p role="status" className={`flex items-start gap-1.5 break-words text-meta ${result ? 'mt-2.5' : ''}`}>
         {result && (
           <>
-            <Sign strokeWidth={2} className={`mt-px h-4 w-4 ${result.ok ? 'text-good' : 'text-bad'}`} />
+            <Sign className={`mt-px h-4 w-4 ${result.ok ? 'text-good' : 'text-bad'}`} />
             <span className="min-w-0">{result.text}</span>
           </>
         )}

@@ -76,7 +76,7 @@ export function StartRows({ fill = false, className = '' }: { fill?: boolean; cl
       <li>
         <button type="button" onClick={() => input.current?.click()} className={ROW}>
           <Row
-            picture={<ModelFileIcon strokeWidth={1.4} className="h-7 w-7 text-ink-2" />}
+            picture={<ModelFileIcon className="h-7 w-7 text-ink-2" />}
             title="Open a 3D file"
             text="PLY, SPLAT, KSPLAT or GLB"
           />

@@ -19,7 +19,7 @@ function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) 
       className="group absolute right-0 top-0 flex h-11 w-11 justify-end outline-none lg:h-8 lg:w-8"
     >
       <span className="grid h-8 w-8 place-items-center bg-[rgb(8_24_20/0.66)] text-white transition-colors [border-radius:0_0_0_12px] group-hover:bg-[rgb(8_24_20/0.88)] group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:-outline-offset-[5px] group-focus-visible:outline-white">
-        <CloseIcon strokeWidth={2} className="h-4 w-4" />
+        <CloseIcon className="h-4 w-4" />
       </span>
     </button>
   )
@@ -55,7 +55,7 @@ function PhotoPicture({ photo: { file, preview }, onRemove, refused }: PicturePr
       )}
       {refused && (
         <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-bad-tint px-1 py-0.5 text-meta font-semibold text-bad">
-          <AlertIcon strokeWidth={2} className="h-4 w-4 max-[359px]:hidden" />
+          <AlertIcon className="h-4 w-4 max-[359px]:hidden" />
           Refused
         </span>
       )}

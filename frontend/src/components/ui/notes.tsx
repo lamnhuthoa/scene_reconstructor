@@ -78,7 +78,7 @@ export function EmptyState({
   return (
     <div className={`flex flex-1 flex-col items-center justify-center px-pad py-10 lg:py-6 ${className}`}>
       <div role={alert ? 'alert' : undefined} className="flex w-full max-w-md flex-col items-center text-center">
-        {Icon && <Icon strokeWidth={1.3} className={`mb-3 h-10 w-10 ${alert ? 'text-bad' : 'text-ink-3'}`} />}
+        {Icon && <Icon className={`mb-3 h-10 w-10 ${alert ? 'text-bad' : 'text-ink-3'}`} />}
         <Heading className="text-name">{title}</Heading>
         {children && <div className="mt-1.5 w-full space-y-2 break-words text-ink-2">{children}</div>}
         {actions && <div className="mt-5 flex flex-wrap justify-center gap-2">{actions}</div>}
