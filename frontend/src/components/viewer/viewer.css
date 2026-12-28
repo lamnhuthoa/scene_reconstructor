@@ -7,7 +7,12 @@
   .viewer-scene {
     /* On a tablet all of it: the switch, the tools, the tabs, two panels and the actions. */
     --under: 545px;
-    min-height: max(var(--stage-least), calc(100svh - var(--bar) - var(--bottom) - var(--under)));
+    min-height: max(var(--stage-least), calc(100svh - var(--bar) - var(--bottom) - var(--under) - var(--looks, 0px)));
+  }
+
+  /* The ways to draw a model and its layers stand between the stage and the tools. */
+  .viewer-scene[data-model] {
+    --looks: 118px;
   }
 
   .work:not(:has([role='tablist'])) .viewer-scene {
@@ -27,6 +32,10 @@
 }
 
 @media (max-width: 639px) {
+  .viewer-scene[data-model] {
+    --looks: 150px;
+  }
+
   .viewer-scene {
     /* Up to the heading of the downloads, and with the first of them where there is room. */
     --under: calc(171px + var(--next));
@@ -103,4 +112,12 @@
   .scene-photo {
     max-height: 248px;
   }
+}
+
+/* A sheet with a grid, for the textures laid flat. */
+.uv-sign {
+  background:
+    linear-gradient(var(--panel) 1.5px, transparent 1.5px) 0 -1px / 100% 10px,
+    linear-gradient(90deg, var(--panel) 1.5px, transparent 1.5px) -1px 0 / 10px 100%,
+    var(--tick);
 }

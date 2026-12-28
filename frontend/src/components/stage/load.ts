@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Bounds, boundsOfPoints, FALLBACK_BOUNDS, Subject, Table, Vec3 } from '../../lib/framing'
 import { SceneManifest } from '../../types'
+import { ModelLooks } from './looks'
 import { Studio } from './studio'
 
 export type SceneFormat = 'ply' | 'splat' | 'ksplat' | 'glb'
@@ -21,6 +22,8 @@ export interface Loaded {
   settle: () => Promise<void>
   /** Turns the light with the scene. */
   light: (table: Table) => void
+  /** Other ways to draw a model. Splats have only one. */
+  looks?: ModelLooks
   dispose: () => void
 }
 
@@ -73,6 +76,7 @@ export async function loadMesh(
   ).scene
   scene.add(model)
   const studio = new Studio(renderer, scene, model)
+  const looks = new ModelLooks(model)
   const bounds = boundsOf(new THREE.Box3().setFromObject(model)) ?? FALLBACK_BOUNDS
 
   const meshes: THREE.Mesh[] = []
@@ -88,6 +92,7 @@ export async function loadMesh(
     )
   })
   return {
+    looks,
     subject: { bounds, points },
     draw: (changed) => {
       if (changed) renderer.render(scene, camera)
@@ -96,6 +101,7 @@ export async function loadMesh(
     settle: () => Promise.resolve(),
     light: (table) => studio.turn(table, new THREE.Vector3(...bounds.center), bounds.radius),
     dispose: () => {
+      looks.dispose()
       studio.dispose()
       disposeModel(model)
     },

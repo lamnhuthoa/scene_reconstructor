@@ -4,7 +4,10 @@ import StageTools from '../stage/StageTools'
 import StageView from '../stage/StageView'
 import { SceneStageOptions, useSceneStage } from '../stage/useSceneStage'
 import { Region, Toolbar } from '../ui'
+import ModelLooks from './ModelLooks'
 import './viewer.css'
+
+const count = (number: number) => number.toLocaleString('en-GB')
 
 const NOTHING: SceneStageOptions = { url: '', format: 'glb' }
 
@@ -49,9 +52,16 @@ export default function ViewerStage({
       )}
       {/* Without a toolbar it takes that place too. */}
       <Region area={bar ? 'main' : 'bar-start / main-start / main-end'} aria-label="3D view" className="flex flex-col">
-        <div className="viewer-scene flex flex-1 flex-col lg:min-h-0">
+        <div className="viewer-scene relative flex flex-1 flex-col lg:min-h-0" data-model={stage.model ? '' : undefined}>
           {scene ? <StageView stage={stage} label={label} className="flex-1" /> : children}
+          {scene && stage.model && (
+            <p className="pointer-events-none absolute left-pad top-3 text-meta text-ink-2">
+              <span className="block">{count(stage.model.info.triangles)} triangles</span>
+              {count(stage.model.info.vertices)} points
+            </p>
+          )}
         </div>
+        {scene && stage.model && <ModelLooks stage={stage} model={stage.model} />}
         {!beside && <div className="stage-dock">{shown}</div>}
       </Region>
     </>
