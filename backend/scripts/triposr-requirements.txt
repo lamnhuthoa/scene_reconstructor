@@ -2,9 +2,10 @@
 # Install into ai_pipeline/triposr/.venv, after PyTorch. See docs/setup.md.
 omegaconf==2.3.0
 einops==0.7.0
-# TripoSR asks for 4.35.0, which has many known vulnerabilities. Its weights do not load in 5.
-transformers==4.57.6
-huggingface-hub<1
+# TripoSR asks for 4.35.0, which has many known vulnerabilities. run_triposr.py
+# loads its weights in this one.
+transformers==5.27.1
+huggingface-hub
 trimesh>=4.4
 rembg[cpu]>=2.0.60
 imageio[ffmpeg]

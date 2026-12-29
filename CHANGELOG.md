@@ -2,12 +2,24 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
-## Unreleased
+## [1.2.0] - 2026-12-29
+
+### New
 
 - The Computer page lists the graphics cards and the processor, and finds new ones without a restart
 - **Compute on** chooses a card or the processor for a build. Over the API it is `device`, for an upload and for building again. Own engines get the choice as `CUDA_VISIBLE_DEVICES`
 - COLMAP uses an NVIDIA card also when 3DGRUT is not installed, if it was built for CUDA
 - The details of a scene say what Brush really used, not what the backend expected
+
+### Security
+
+- TripoSR is installed with transformers 5.27.1, which has no known vulnerabilities. The results are the same as with 4.57.6. It needs Python 3.11 or 3.12, and no longer works with 3.10. To update, run the last command of its [setup](docs/setup.md#5-models-from-one-photo-optional) again
+
+### Known limits
+
+- Choosing a graphics card has not been tested with a real card. If a build fails on yours, choose **Automatic**, and please [open an issue](https://github.com/lamnhuthoa/scene_reconstructor/issues)
+- Finding cards on Windows and macOS has been tested with recorded answers only
+- Pillow 13.0.0 has a [known flaw](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) in its ImageMath part without a fix so far. The app does not use that part
 
 ## [1.1.0] - 2026-12-28
 
