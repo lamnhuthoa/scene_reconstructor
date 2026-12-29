@@ -8,6 +8,10 @@ Its background remover is rembg, whose default model is now a 1 GB download for
 non-commercial use only. The smaller IS-Net model has no such limit, but leaves
 a faint haze. TripoSR would count that as part of the object and make it small.
 
+TripoSR asks for transformers 4.35, which has many known vulnerabilities. Newer
+versions gave the parts of its photo network other names, so the names in the
+weights are changed to match.
+
 Runs in TripoSR's environment, from its folder, with the arguments of ``run.py``.
 """
 
@@ -73,9 +77,44 @@ def choose_background_model() -> None:
     )
 
 
+# What transformers 5 calls the parts of a ViT that were named differently before.
+_RENAMED = (
+    ("image_tokenizer.model.encoder.layer.", "image_tokenizer.model.layers."),
+    (".attention.attention.query.", ".attention.q_proj."),
+    (".attention.attention.key.", ".attention.k_proj."),
+    (".attention.attention.value.", ".attention.v_proj."),
+    (".attention.output.dense.", ".attention.o_proj."),
+    (".intermediate.dense.", ".mlp.fc1."),
+    (".output.dense.", ".mlp.fc2."),
+)
+
+
+def new_name(name: str) -> str:
+    if name.startswith("image_tokenizer.model.encoder.layer."):
+        for old, new in _RENAMED:
+            name = name.replace(old, new)
+    return name
+
+
+def rename_weights() -> None:
+    """Load the weights under the names that the installed transformers uses."""
+    from tsr.system import TSR
+
+    load = TSR.load_state_dict
+
+    def load_state_dict(self, weights, *args, **options):
+        if not weights.keys() <= self.state_dict().keys():
+            weights = {new_name(name): value for name, value in weights.items()}
+        # It stays strict: a name that still does not fit stops with an error.
+        return load(self, weights, *args, **options)
+
+    TSR.load_state_dict = load_state_dict
+
+
 if __name__ == "__main__":
     sys.path.insert(0, os.getcwd())
     provide_marching_cubes()
     choose_background_model()
+    rename_weights()
     sys.argv[0] = "run.py"
     runpy.run_path("run.py", run_name="__main__")
