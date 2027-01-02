@@ -28,6 +28,9 @@ export default function DifferenceTable({
   const measured = sharesCameras(a, b) && scores.every((url) => typeof url === 'string')
   const rows = useMemo(() => comparisonRows(a, b, { health, jobs, curves }), [a, b, health, jobs, curves])
 
+  // The quality is only worth saying where the engine is the same.
+  const ofEngine = [a, b].map((job) => engineName(engineOf(job) ?? '', health))
+  const names = ofEngine[0] === ofEngine[1] ? [a, b].map((job) => buildLabel(job, health) || 'Scene') : ofEngine
   return (
     <div className="px-pad pb-3 short:pb-1.5">
       <table className="w-full table-fixed border-collapse">
@@ -64,7 +67,7 @@ export default function DifferenceTable({
       )}
       {looking && measured && (
         <MeasuredPhotos
-          builds={[a, b].map((job, index) => ({ url: getFileUrl(scores[index] as string), label: buildLabel(job, health) || 'Scene' }))}
+          builds={[a, b].map((_, index) => ({ url: getFileUrl(scores[index] as string), label: `${'AB'[index]} ${names[index]}` }))}
           withPhotos={canManage}
           onClose={() => setLooking(false)}
         />

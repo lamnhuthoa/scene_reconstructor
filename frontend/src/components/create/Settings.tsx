@@ -171,7 +171,7 @@ export default function Settings({ mode, choices, disabled }: { mode: Mode; choi
   const roomy = useMedia(`(min-height: ${452 + own + settings.length * (pictures ? 206 : 118)}px)`)
 
   // A low window has no room for the lines under the settings. The same words are the tip of each option.
-  const notes = !useMedia(`(min-width: 1024px) and (max-height: ${(settings.length > 4 ? 895 : 711) + own}px)`)
+  const notes = !useMedia(`(min-width: 1024px) and (max-height: ${(settings.length > 4 ? 895 : 778) + own}px)`)
 
   return (
     <>
@@ -183,7 +183,7 @@ export default function Settings({ mode, choices, disabled }: { mode: Mode; choi
           <EngineSettingsRow engine={engine} values={ownValues} onChange={chooseOwn} disabled={disabled} />
         </div>
       )}
-      <div className="flex flex-col md:max-lg:grid md:max-lg:grid-cols-2 lg:min-h-0 lg:flex-1">
+      <div className="flex flex-col md:max-lg:grid md:max-lg:grid-cols-2 lg:min-h-fit lg:flex-1">
         {settings.map((setting) =>
           wide ? (
             <SettingBlock key={setting.id} setting={setting} pictures={pictures && setting.id !== 'device'} notes={notes} disabled={disabled} />

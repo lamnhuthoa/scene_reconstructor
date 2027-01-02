@@ -751,7 +751,7 @@ test('the photos that were kept out stand beside what the scenes show', async ()
   })
   const builds = ['a', 'b'].map((id) => ({ url: `http://pc/outputs/${id}/artifacts/score.json`, label: `Build ${id}` }))
   const { rerender } = render(<MeasuredPhotos builds={builds} withPhotos onClose={() => undefined} />)
-  const dialog = screen.getByRole('dialog', { name: 'Photos it has not seen' })
+  const dialog = screen.getByRole('dialog', { name: 'Photos they have not seen' })
   expect(await within(dialog).findByText('PSNR 26.00, SSIM 0.800')).toBeVisible()
   expect(within(dialog).getByAltText('Build b from the place of photo 2')).toHaveAttribute('src', 'http://pc/outputs/b/artifacts/score/001_scene.jpg')
   // Photos are private, so they are asked for with the key. The drawings are not.

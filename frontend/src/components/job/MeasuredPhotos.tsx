@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { countOf } from '../../lib/format'
 import { getPicture, getScore } from '../../services/api'
 import { JobScore } from '../../types'
 import { Dialog, Loading, Notice } from '../ui'
@@ -64,8 +63,8 @@ export function MeasuredPhotos({ builds, withPhotos, onClose }: { builds: Measur
       open
       size="lg"
       onClose={onClose}
-      title="Photos it has not seen"
-      description={`${countOf(first.length, 'photo')} ${first.length === 1 ? 'was' : 'were'} kept out of the training, and the scene is drawn from the same places. Higher numbers are closer to the photo.`}
+      title={builds.length > 1 ? 'Photos they have not seen' : 'Photos it has not seen'}
+      description={`${builds.length > 1 ? 'The engines did not get these photos. Both scenes are' : 'The engine did not get these photos. The scene is'} drawn from the same places, and higher numbers are closer to the photo.`}
     >
       {scores === null ? (
         <div className="px-pad py-4">
