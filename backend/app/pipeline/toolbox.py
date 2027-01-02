@@ -17,6 +17,7 @@ from typing import Callable, Optional
 
 from ..domain.device import AUTO, CPU, Device
 from ..domain.engine import CameraMethod, Engine, PhotoModel, Trainer, refusal
+from ..domain.engine_option import Values
 from ..domain.errors import PipelineError
 from ..domain.ports import CameraSolver, ModelBuilder, SceneTrainer, Segmenter
 from . import custom, devices, toolchain
@@ -52,7 +53,7 @@ class Tools:
     # Folder name and message of each engine.toml that could not be used.
     engine_problems: dict[str, str] = field(default_factory=dict)
     solver: Optional[Callable[[Optional[Device]], CameraSolver]] = None
-    parts: dict[str, Callable[[], object]] = field(default_factory=dict)
+    parts: dict[str, Callable[..., object]] = field(default_factory=dict)
 
     @property
     def engines(self) -> list[Engine]:
@@ -103,18 +104,25 @@ class Tools:
             raise PipelineError("COLMAP is not installed. Scenes need it.")
         return self.solver(device)
 
-    def trainer(self, engine: str, device: Optional[Device] = None) -> SceneTrainer:
-        return self._part(engine, self.trainers, device)  # type: ignore[return-value]
+    def trainer(
+        self, engine: str, device: Optional[Device] = None, options: Optional[Values] = None
+    ) -> SceneTrainer:
+        return self._part(engine, self.trainers, device, options)  # type: ignore[return-value]
 
-    def model_builder(self, engine: str, device: Optional[Device] = None) -> ModelBuilder:
-        return self._part(engine, self.photo_models, device)  # type: ignore[return-value]
+    def model_builder(
+        self, engine: str, device: Optional[Device] = None, options: Optional[Values] = None
+    ) -> ModelBuilder:
+        return self._part(engine, self.photo_models, device, options)  # type: ignore[return-value]
 
-    def _part(self, engine: str, choices: list[Engine], device: Optional[Device]) -> object:
+    def _part(
+        self, engine: str, choices: list[Engine], device: Optional[Device], options: Optional[Values]
+    ) -> object:
         # A job may wait for hours. By then its engine can be gone, or be one
         # for the other number of photos.
         if problem := refusal(engine, choices):
             raise PipelineError(problem)
-        return self.parts[engine](device)
+        # Only added engines have options.
+        return self.parts[engine](device, options) if options else self.parts[engine](device)
 
 
 class Toolbox:
@@ -159,7 +167,7 @@ class Toolbox:
             cards = cards or (Device("cuda:0", "NVIDIA graphics card"),)
             found = (*cards, *found)
         colmap = toolchain.find_colmap(self.pipeline_dir)
-        parts: dict[str, Callable[[Optional[Device]], object]] = {}
+        parts: dict[str, Callable[..., object]] = {}
         trainers = self._find_trainers(device, found, colmap, parts)
         photo_models = self._find_photo_models(cards, parts)
         colmap_help = self._options_of(colmap, "feature_extractor", "-h") if colmap else ""
@@ -183,8 +191,8 @@ class Toolbox:
             (trainers if scene else photo_models).append(choice)
             if choice.available:
                 part = custom.CustomTrainer if scene else custom.CustomModelBuilder
-                parts[engine.id] = lambda chosen, p=part, e=engine: p(
-                    e, self.runner, chosen.environment if chosen else {}
+                parts[engine.id] = lambda chosen, options=None, p=part, e=engine: p(
+                    e, self.runner, chosen.environment if chosen else {}, options
                 )
         logger.info(
             "Devices: %s. Ready engines: %s",

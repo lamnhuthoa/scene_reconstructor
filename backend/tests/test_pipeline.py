@@ -228,6 +228,58 @@ for step in range(0, 101, 10): print(f"\\x1b[32mstep: {step}\\x1b[0m loss: {1 / 
     assert TrainingProgress(10)("loading images") is False
 
 
+def bars(total, step=10, loss="Loss={0:.7f}"):
+    """What the trainer of 3D Gaussian Splatting prints. tqdm writes each bar over the last one."""
+    for done in range(0, total + 1, step):
+        yield f"Training progress: {100 * done // total:3}%|##   | {done}/{total} [00:01<00:02, 99.1it/s, {loss.format(1 / (done + 1))}]"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Training progress:  50%|#####     | 3500/7000 [00:01<00:02, 99.1it/s, Loss=0.0500000, Depth Loss=0.0000000]",
+        "loss=0.050| sh degree=3| :  50%|#####     | 3500/7000 [01:02<01:02, 55.9it/s]",
+        "train: 3.50k/7.00k [00:01<00:02, 99.1it/s, loss=5.0e-02]",
+        "step: 3500 loss: 0.05",
+        "[x] Step: 3500, Loss: 5e-2",
+    ],
+)
+def test_progress_is_understood_in_every_form(line):
+    progress = TrainingProgress(7000)
+    assert progress(line) is True
+    assert progress.points == [{"step": 3500, "loss": 0.05}]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Reading camera: 100%|##########| 67/67 [00:01<00:00]",  # loading, not training
+        "Training progress: 100%|#####| 30000/30000 [00:01<00:02, Loss=0.05]",  # not these steps
+        "Evaluating 7/7000", "https://example.com/1/7000 [x]", "loss=0.05", "",
+    ],
+)
+def test_other_bars_are_not_the_training(line):
+    progress = TrainingProgress(7000)
+    assert progress(line) is False and not progress.points
+
+
+def test_a_bar_draws_the_chart(tmp_path, program, caplog):
+    trainer = program(tmp_path, "trainer", f"""
+import sys
+for bar in {["Loading: 100%|#| 99/99 [00:01<00:00]", *bars(3000)]!r}:
+    sys.stderr.write("\\r" + bar)
+    sys.stderr.flush()
+""")
+    progress = TrainingProgress(3000)
+    with caplog.at_level("INFO"):
+        asyncio.run(ProcessRunner().run([trainer], "training", on_line=progress))
+    progress.save(tmp_path / "loss_curve.json")
+    points = json.loads((tmp_path / "loss_curve.json").read_text())["points"]
+    assert [p["step"] for p in points[:3]] == [0, 30, 60] and points[-1]["step"] == 3000
+    assert points[1]["loss"] == pytest.approx(1 / 31, abs=1e-6)
+    assert "step 1000/3000" in caplog.text and "step 3000/3000" in caplog.text
+
+
 def test_programs_stop_with_the_server(program, tmp_path):
     sleeper = program(tmp_path, "sleeper", "import time\nprint('on', flush=True)\ntime.sleep(60)")
     runner = ProcessRunner()

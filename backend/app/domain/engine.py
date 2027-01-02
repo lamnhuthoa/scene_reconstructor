@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional, Sequence
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .device import AUTO
+from .engine_option import EngineOption, Value
 
 
 class CameraMethod(str, Enum):
@@ -107,6 +108,8 @@ class Engine:
     custom: Optional[EngineInfo] = None
     # Ids of the devices it can be told to use, the best first.
     devices: tuple[str, ...] = ()
+    # Settings of its own, which only added engines have.
+    options: tuple[EngineOption, ...] = ()
 
     @property
     def available(self) -> bool:
@@ -138,5 +141,7 @@ class JobOptions(BaseModel):
     photo_angle: PhotoAngle = PhotoAngle.LEVEL
     # The id of a device, or "auto".
     device: str = AUTO
+    # Values for the settings that an added engine has of its own, all of them.
+    engine_options: dict[str, Value] = Field(default_factory=dict)
     # The engine builds from a single photo, without finding cameras.
     one_photo: bool = False

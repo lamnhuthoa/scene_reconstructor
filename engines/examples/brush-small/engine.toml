@@ -3,16 +3,25 @@
 # otherwise write its full path in the command.
 id = "brush_small"
 name = "Brush, small photos"
-description = "Trains on photos of 800 pixels. Quicker and softer."
+description = "Trains on smaller photos. Quicker and softer."
 kind = "scene"
 command = [
   "brush_app", "{dataset}",
   "--total-steps", "{steps}",
-  "--max-resolution", "800",
+  "--max-resolution", "{max_resolution}",
   "--export-every", "{steps}",
   "--export-path", "{output}",
-  "--export-name", "scene.ply",
+  "--export-name", "scene_{steps}.ply",
 ]
-result = "scene.ply"
+result = "scene_{steps}.ply"
 license = "Apache-2.0"
 homepage = "https://github.com/ArthurBrussee/brush"
+
+[[options]]
+name = "max_resolution"
+label = "Longest side of a photo"
+description = "In pixels. Smaller is quicker and softer."
+type = "integer"
+min = 400
+max = 1600
+default = 800

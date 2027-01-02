@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 from fastapi import APIRouter, HTTPException, Request
 from starlette.datastructures import FormData
@@ -18,6 +19,7 @@ from ..domain.engine import (
     PhotoModel,
     Trainer,
 )
+from ..domain.errors import BadOptionsError
 from ..domain.job import JobResponse
 from ..services.uploads import CheckedImage, check_images, open_form
 from .deps import ContainerDep
@@ -35,6 +37,8 @@ _OPTIONS = {
     "photo_angle": {"type": "string", "enum": [a.value for a in PhotoAngle], "default": "level"},
     # One that the engine lists in /health.
     "device": {"type": "string", "default": AUTO, "examples": [AUTO, "cuda:0", "gpu:0", "cpu"]},
+    # A JSON object with values for the options that the engine lists in /health.
+    "engine_options": {"type": "string", "default": "{}", "examples": ['{"sh_degree": 2}']},
 }
 
 
@@ -60,7 +64,18 @@ def _read_options(form: FormData, container: ContainerDep) -> JobOptions:
         detail=text("detail", Detail.BALANCED.value),
         photo_angle=text("photo_angle", PhotoAngle.LEVEL.value),
         device=text("device") or AUTO,
+        engine_options=_read_engine_options(text("engine_options")),
     )
+
+
+def _read_engine_options(raw: str) -> dict:
+    try:
+        values = json.loads(raw or "{}")
+    except (ValueError, RecursionError):
+        values = None
+    if not isinstance(values, dict):
+        raise BadOptionsError("engine_options must be a JSON object.")
+    return values
 
 
 async def _submit(

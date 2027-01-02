@@ -5,7 +5,29 @@ id = "relief"
 name = "Photo relief"
 description = "Bright parts stand out, dark parts sink in. An example engine."
 kind = "photo"
-command = ["{python}", "relief.py", "{photo}", "{output}/model.glb", "{triangles}"]
+command = [
+  "{python}", "relief.py", "{photo}", "{output}/model.glb",
+  "--triangles", "{triangles}",
+  "--depth", "{depth}",
+  "{invert}",
+]
 result = "model.glb"
 license = "Apache-2.0"
 homepage = "https://github.com/lamnhuthoa/scene_reconstructor"
+
+# Settings of this engine, which people see on the Create page.
+[[options]]
+name = "depth"
+label = "Depth"
+description = "As a part of the height of the photo."
+type = "number"
+min = 0.02
+max = 0.5
+default = 0.1
+
+[[options]]
+name = "invert"
+label = "Dark parts stand out"
+type = "switch"
+flag = "--invert"
+default = false

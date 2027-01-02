@@ -23,6 +23,7 @@ from ..domain.engine import (
     PhotoAngle,
     refusal,
 )
+from ..domain.engine_option import EngineOption, keep_valid, resolve
 from ..domain.errors import (
     BadOptionsError,
     JobCancelledError,
@@ -98,6 +99,7 @@ class JobService:
         detail: str = Detail.BALANCED.value,
         photo_angle: str = PhotoAngle.LEVEL.value,
         device: str = AUTO,
+        engine_options: Optional[dict[str, Any]] = None,
     ) -> JobOptions:
         """Fill in the best available engines; refuse what cannot run.
 
@@ -121,10 +123,14 @@ class JobService:
             tools.chosen_device(engine, device)
         except PipelineError as exc:
             raise BadOptionsError(str(exc)) from exc
+        try:
+            own = resolve(self._options_of(engine), engine_options or {})
+        except ValueError as exc:
+            raise BadOptionsError(f"{tools.engine_name(engine)}: {exc}") from exc
         if engine in {e.id for e in tools.photo_models}:
             return JobOptions(
                 engine=engine, detail=Detail(detail), photo_angle=PhotoAngle(photo_angle),
-                device=device, one_photo=True,
+                device=device, engine_options=own, one_photo=True,
             )
         camera_method = camera_method or CameraMethod.SIFT.value
         self._require(camera_method, tools.camera_methods, "camera method")
@@ -137,7 +143,11 @@ class JobService:
             cutout=cutout,
             detail=Detail(detail),
             device=device,
+            engine_options=own,
         )
+
+    def _options_of(self, engine: str) -> tuple[EngineOption, ...]:
+        return next((e.options for e in self._toolbox.current.engines if e.id == engine), ())
 
     @staticmethod
     def _require(engine: str, choices: list[Engine], kind: str = "engine") -> None:
@@ -180,6 +190,10 @@ class JobService:
         wanted = {**self._chosen(old), **changes}
         if "device" not in changes and not self._can_use(wanted):
             wanted["device"] = AUTO  # the card is gone, or the new engine cannot use it
+        # The settings of one engine mean nothing to another one.
+        same = old.options is not None and wanted.get("engine") == old.options.engine
+        before = keep_valid(self._options_of(old.options.engine), old.options.engine_options) if same else {}
+        wanted["engine_options"] = {**before, **(changes.get("engine_options") or {})}
         options = self.resolve_options(**wanted)
         self._require_photo_count(options, len(photos))
         names, source_id = old.input_filenames, old.source_id

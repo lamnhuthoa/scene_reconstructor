@@ -31,8 +31,16 @@ LR_SCALE = 1.0
 EXPORT_NAME = "export_last.ply"
 # How the graphics library of Brush says what it uses.
 _ADAPTER_RE = re.compile(r'Using adapter AdapterInfo \{ name: "([^"]*)".*? device_type: (\w+)')
+# Trainers write "step: 100 loss: 0.05", or a progress bar of tqdm: "50%|###   | 3500/7000 [00:01<00:01".
 _STEP_RE = re.compile(r"\bstep:\s*(\d+)\b", re.IGNORECASE)
-_LOSS_RE = re.compile(r"\bloss:\s*([0-9]*\.?[0-9]+)\b", re.IGNORECASE)
+_COUNT = r"(\d+(?:\.\d+)?)([kM]?)"
+_BAR_RE = re.compile(rf"(?<![\w./]){_COUNT}/{_COUNT} ?\[")
+_LOSS_RE = re.compile(r"\bloss\s*[:=]\s*(\d*\.?\d+(?:e[-+]?\d+)?)\b", re.IGNORECASE)
+
+
+def _number(digits: str, unit: str) -> int:
+    """A count of tqdm, which writes 7000 or, with unit_scale, 7.00k."""
+    return round(float(digits) * {"": 1, "k": 1_000, "M": 1_000_000}[unit])
 
 
 class TrainingProgress:
@@ -47,10 +55,9 @@ class TrainingProgress:
         self._logged = 0
 
     def __call__(self, line: str) -> bool:
-        match = _STEP_RE.search(line)
-        if not match:
+        step = self._step(line)
+        if step is None:
             return False
-        step = int(match[1])
         loss = _LOSS_RE.search(line)
         if loss and (not self.points or step - self.points[-1]["step"] >= self.SAMPLE_EVERY):
             self.points.append({"step": step, "loss": float(loss[1])})
@@ -58,6 +65,16 @@ class TrainingProgress:
             logger.info("Training progress: step %s/%s", step, self.total)
             self._logged = step
         return True
+
+    def _step(self, line: str) -> Optional[int]:
+        if match := _STEP_RE.search(line):
+            return int(match[1])
+        for match in _BAR_RE.finditer(line):
+            step, total = _number(match[1], match[2]), _number(match[3], match[4])
+            # Loading photos or saving has a bar too, but not one of this length.
+            if total == self.total and step <= total:
+                return step
+        return None
 
     def save(self, path: Path) -> None:
         if self.points:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.routing import APIRoute
@@ -57,6 +57,8 @@ class RebuildRequest(BaseModel):
     detail: Optional[str] = None
     photo_angle: Optional[str] = None
     device: Optional[str] = None
+    # Changes to the options of an added engine, by their names.
+    engine_options: Optional[dict[str, Any]] = None
 
 
 @router.get("/status/{job_id}", response_model=JobResponse)

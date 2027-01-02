@@ -161,6 +161,37 @@ def test_results_outside_the_output_folder_are_refused(tmp_path):
         engine.find_result(tmp_path / "output")
 
 
+@pytest.mark.parametrize(
+    ("result", "file"),
+    [
+        ("point_cloud/iteration_{steps}/point_cloud.ply", "point_cloud/iteration_7000/point_cloud.ply"),
+        ("ply/point_cloud_{last_step}.ply", "ply/point_cloud_6999.ply"),
+    ],
+)
+def test_the_result_can_depend_on_the_steps(toolbox, tmp_path, result, file):
+    text = BASE.replace("out/scene.ply", result) + '[env]\nMODE = "fast"\n'
+    add(toolbox.engines_dir, text=text, train=TRAIN.replace(
+        '(out / "out").mkdir()\nsynthetic.write_ply(out / "out" / "scene.ply")',
+        f'(out / "{file}").parent.mkdir(parents=True)\nsynthetic.write_ply(out / "{file}")',
+    ))
+    engine = find_engines(toolbox.engines_dir)[0][0]
+    synthetic.write_dataset(tmp_path / "work" / "dataset")
+    asyncio.run(CustomTrainer(engine, toolbox.runner).train(tmp_path / "work" / "dataset", tmp_path / "model", 7000))
+    assert (tmp_path / "model" / "scene" / "export_last.ply").is_file()
+    with pytest.raises(PipelineError, match="15000|14999"):  # and the message names the real file
+        engine.find_result(tmp_path / "model" / "custom", 15000)
+
+
+@pytest.mark.parametrize("word", ["output", "dataset", "step", "triangles"])
+def test_other_words_in_the_result_are_refused(tmp_path, word):
+    text = BASE.replace("out/scene.ply", f"{{{word}}}/a.ply")
+    with pytest.raises(ValueError, match=f"result may not use {{{word}}}. The app fills in {{last_step}}, {{steps}} there"):
+        read_engine(add(tmp_path, text=text) / "engine.toml")
+    photo = BASE.replace('"scene"', '"photo"').replace("{dataset}", "{photo}").replace("{steps}", "1")
+    with pytest.raises(ValueError, match="fills in nothing there"):
+        read_engine(add(tmp_path, "b", photo.replace("out/scene.ply", "{steps}.glb")) / "engine.toml")
+
+
 def test_a_wrong_file_name_is_easy_to_find(tmp_path):
     engine = read_engine(add(tmp_path) / "engine.toml")
     (tmp_path / "output" / "out").mkdir(parents=True)
