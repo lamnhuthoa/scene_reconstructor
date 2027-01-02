@@ -2,7 +2,7 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
-## Unreleased
+## [1.4.0] - 2027-01-02
 
 ### New
 
@@ -15,6 +15,13 @@ Changes that matter to people who use the app or write engines for it. The versi
 ### For your own engines
 
 - The result has to keep the coordinates of the dataset, and a trainer should use every photo it gets. [Add your own engine](engines/README.md#what-your-program-must-write) explains both
+
+### Known limits
+
+- Measuring has been tried with short trainings of Brush on a processor only. Its renderer was compared with the pictures that Brush draws itself. 3DGUT with its new setting and gsplat have not been run
+- Measuring takes some seconds for each photo, and about 2.5 GB of memory for 1.5 million splats
+- LPIPS is [not there yet](https://github.com/lamnhuthoa/scene_reconstructor/issues/54)
+- The limits of 1.3.0 still hold. Nothing has been tested with a real graphics card. If a build fails on yours, choose **Automatic**, and please [open an issue](https://github.com/lamnhuthoa/scene_reconstructor/issues)
 
 ## [1.3.0] - 2027-01-02
 
