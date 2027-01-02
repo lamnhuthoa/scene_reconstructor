@@ -13,7 +13,7 @@
 
 **[Try the demo](https://scene-reconstructor.hoalamnhut.workers.dev/demo)** | **[Latest release](https://github.com/lamnhuthoa/scene_reconstructor/releases/latest)** | **[Docker image](https://github.com/lamnhuthoa/scene_reconstructor/pkgs/container/scene_reconstructor)**
 
-[Privacy](#privacy) | [Quick start](#quick-start) | [The app](#the-app) | [Your own engine](#add-your-own-engine) | [Results](#results) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation)
+[Privacy](#privacy) | [Quick start](#quick-start) | [The app](#the-app) | [Your own engine](#add-your-own-engine) | [Results](#results) | [Three.js](#use-a-model-in-threejs) | [Documentation](#documentation) | [Help wanted](#help-wanted)
 
 <img src="docs/images/home.webp" alt="The first page of the app, with the demo scene on its turntable" width="880">
 
@@ -244,6 +244,12 @@ Found a problem? Please [report it privately](SECURITY.md).
 CI runs the same checks on every push, and builds a scene in the Docker image before it can be merged. [Releasing](docs/releasing.md) explains how a version is published. The tests use stand-ins for COLMAP and the trainers. They show that the steps work together, not how good a scene looks.
 
 See [Contributing](CONTRIBUTING.md) before you open a pull request.
+
+## Help wanted
+
+Nobody has measured this app on a real graphics card yet. **If you have one, build a scene and [tell us how it went](https://github.com/lamnhuthoa/scene_reconstructor/issues/new?template=card.yml).** That helps more than any code right now.
+
+There are also [good first issues](https://github.com/lamnhuthoa/scene_reconstructor/labels/good%20first%20issue) that need no graphics card, and a [roadmap](ROADMAP.md).
 
 ## Licence and credits
 
