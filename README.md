@@ -100,7 +100,7 @@ Open <http://localhost:8002> and enter the access key that the terminal shows. W
 
 ### From source
 
-For 3DGUT, for TripoSR, or to change the code. You need Python 3.11 or newer and Node.js 22 or newer.
+For 3DGUT, for TripoSR, or to change the code. You need Python 3.11 or newer and Node.js 22.12 or newer.
 
 ```bash
 git clone https://github.com/lamnhuthoa/scene_reconstructor.git

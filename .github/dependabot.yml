@@ -6,12 +6,12 @@ updates:
     groups:
       web-app: { patterns: ["*"], update-types: [minor, patch] }
     ignore:
-      # Each needs a migration by hand: Tailwind 4 has another configuration,
-      # and this plugin needs a newer Vite.
+      # Tailwind 4 has another configuration and needs a migration by hand.
       - dependency-name: tailwindcss
         update-types: ["version-update:semver-major"]
-      - dependency-name: "@vitejs/plugin-react"
-        update-types: ["version-update:semver-major"]
+      # typescript-eslint does not work with TypeScript 7 yet.
+      - dependency-name: typescript
+        versions: [">=6.1"]
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
