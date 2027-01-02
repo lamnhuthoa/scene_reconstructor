@@ -133,12 +133,21 @@ def main() -> None:
     print("One photo to a model")
     check_glb(build(pictures[:1], trainer="relief"))
 
-    print("Twelve photos to a scene: COLMAP, Brush, GLB")
-    job = build(pictures, trainer="smoke_brush", detail="light")
+    print("Twelve photos to a scene: COLMAP, Brush, GLB, and two photos to measure it with")
+    job = build(pictures, trainer="smoke_brush", detail="light", measure="true")
     status, scene = call(f"/api/download/{job}?format=ply")
     assert status == 200 and scene.startswith(b"ply")
     material = check_glb(job)["materials"][0]
     assert "normalTexture" in material and "baseColorTexture" in material["pbrMetallicRoughness"]
+
+    status, score = call(f"/outputs/{job}/artifacts/score.json")
+    assert status == 200, status
+    score = json.loads(score)
+    print(f"  PSNR {score['psnr']}, SSIM {score['ssim']}")
+    assert [len(score["photos"]), score["trained_on"]] == [2, 10] and score["psnr"] > 5
+    drawing, photo = (f"/outputs/{job}/artifacts/{score['photos'][0][part]}" for part in ("scene", "photo"))
+    assert call(drawing)[0] == 200 and call(photo)[0] == 200
+    assert call(photo, key=None)[0] in (401, 404)
 
     print("Background removal")
     sys.path.insert(0, "/app/backend")

@@ -1,9 +1,12 @@
 name: CI
 
+# A branch is tested once, in its pull request. Running it for the push as well asked GitHub for
+# a second macOS computer, and while those are scarce a job that gets none counts as failed.
 on:
   pull_request:
   push:
-    branches: [master, "claude/**"]
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,11 +36,12 @@ jobs:
         working-directory: backend
 
   # Stopping a program with all it started works differently on each system.
+  # macos-latest is the same macOS on Apple chips, and GitHub is often short of those computers.
   programs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
