@@ -21,9 +21,12 @@ Changes that matter to people who use the app or write engines for it. The versi
 
 ### Known limits
 
-- Settings, `{steps}` and the tqdm bar have been tested with a program that prints and writes like the trainer of 3D Gaussian Splatting, not with a real training of it or of gsplat
-- Ending everything an engine started has been tested on Linux, Windows and macOS with small programs, not with a real `torchrun`. A container that an engine starts with `docker run -d` goes on
-- A real graphics card has still not been tried
+- Nobody has trained with the original code of 3D Gaussian Splatting or with gsplat here. Settings, `{steps}` and the tqdm bar have been tested with a program that prints and writes like such a trainer
+- Ending everything an engine started has been tested with small programs on Linux, Windows and macOS, not with a real `conda run` or `torchrun`. Programs that an engine starts with `docker run -d` are not stopped
+- The whole app has been tested on Linux only. On Windows and macOS that is only the stopping of programs
+- Nothing has been tested with a real graphics card. If a build fails on yours, choose **Automatic**, and please [open an issue](https://github.com/lamnhuthoa/scene_reconstructor/issues)
+- Finding cards on Windows and macOS has been tested with recorded answers only
+- Pillow 13.0.0 has a [known flaw](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) in its ImageMath part without a fix so far. The app does not use that part
 
 ## [1.2.0] - 2026-12-29
 
