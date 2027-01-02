@@ -30,13 +30,20 @@ def _close_on_signal(runner: ProcessRunner) -> None:
     """
     if threading.current_thread() is not threading.main_thread():
         return  # signals only arrive there
-    for number in (signal.SIGINT, signal.SIGTERM):
+    numbers = [signal.SIGINT, signal.SIGTERM]
+    # The programs have sessions of their own, so a terminal that closes only tells the server.
+    hangup = getattr(signal, "SIGHUP", None)
+    if hangup is not None and signal.getsignal(hangup) is not signal.SIG_IGN:  # as with nohup
+        numbers.append(hangup)
+    for number in numbers:
         before = signal.getsignal(number)
 
         def close(*args, before=before) -> None:
             threading.Thread(target=runner.close).start()
             if callable(before):
                 before(*args)
+            elif args[0] == hangup:
+                signal.raise_signal(signal.SIGTERM)  # the server ends in the usual way
 
         signal.signal(number, close)
 

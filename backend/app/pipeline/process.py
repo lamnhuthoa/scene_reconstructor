@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -12,10 +13,11 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Callable, Optional, Sequence, Union
+from typing import IO, Callable, Optional, Sequence, Union
 
 from ..core.logs import current_job_id
 from ..domain.errors import JobCancelledError, PipelineError, ProgramFailedError
+from .process_tree import ProgramTree
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +29,45 @@ Command = Union[Sequence[str], str]
 LineHandler = Callable[[str], bool]
 
 
-def terminate(process: subprocess.Popen) -> None:
-    try:
-        process.terminate()
-        process.wait(timeout=5)
-    except Exception:  # noqa: BLE001 - already gone, or it ignores the signal
-        process.kill()
+# A program that failed can leave others behind that keep its output open.
+_LEFTOVER_SECONDS = 2.0
+
+
+class _Output:
+    """The lines of a program, read on the side.
+
+    Reading waits until something is written, and a silent program would keep
+    the job from noticing that it was cancelled.
+    """
+
+    def __init__(self, stream: IO[str]) -> None:
+        self._lines: queue.Queue[Optional[str]] = queue.Queue(maxsize=10_000)
+        self._unwanted = threading.Event()
+        threading.Thread(target=self._read, args=(stream,), daemon=True).start()
+
+    def _read(self, stream: IO[str]) -> None:
+        try:
+            with stream:
+                for line in stream:
+                    self._put(line)
+        except (OSError, ValueError):
+            logger.exception("The output of a program could not be read")
+        finally:
+            self._put(None)
+
+    def _put(self, line: Optional[str]) -> None:
+        while not self._unwanted.is_set():
+            try:
+                return self._lines.put(line, timeout=1)
+            except queue.Full:
+                continue
+
+    def next(self, timeout: float) -> Optional[str]:
+        """The next line, or ``None`` at the end. ``queue.Empty`` when there is none yet."""
+        return self._lines.get(timeout=timeout)
+
+    def close(self) -> None:
+        self._unwanted.set()
 
 
 class ProcessRunner:
@@ -41,25 +76,28 @@ class ProcessRunner:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._cancelled: set[str] = set()
-        self._running: dict[str, subprocess.Popen] = {}
+        self._running: dict[str, ProgramTree] = {}
         self._closed = False
 
     def cancel(self, job_id: str) -> None:
-        """Stop the job's program now and refuse to start another one."""
+        """Stop the job's program now, with all it started, and refuse to start another one."""
         with self._lock:
             self._cancelled.add(job_id)
-            process = self._running.get(job_id)
-        if process is not None and process.poll() is None:
-            terminate(process)
+            program = self._running.get(job_id)
+        if program is not None:
+            program.stop()
 
     def close(self) -> None:
         """Stop every program, or they would keep the graphics card busy."""
         with self._lock:
             self._closed = True
             running = list(self._running.values())
-        for process in running:
-            if process.poll() is None:
-                terminate(process)
+        # All at once, because each of them may take some seconds.
+        stopping = [threading.Thread(target=program.stop) for program in running]
+        for thread in stopping:
+            thread.start()
+        for thread in stopping:
+            thread.join()
 
     def forget(self, job_id: str) -> None:
         with self._lock:
@@ -114,10 +152,10 @@ class ProcessRunner:
         self.check_cancelled()
         # Engines are other people's programs and must not learn the access key.
         env = {k: v for k, v in (env or os.environ).items() if k != "API_TOKEN"}
-        process = subprocess.Popen(
+        program = ProgramTree(
             command,
-            cwd=cwd,
             env=env,
+            cwd=cwd,
             shell=isinstance(command, str),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -128,10 +166,7 @@ class ProcessRunner:
         )
         with self._lock:
             if job_id:
-                self._running[job_id] = process
-            closed = self._closed
-        if closed:  # the server stopped while the program was starting
-            terminate(process)
+                self._running[job_id] = program
 
         step_logger = logging.getLogger(f"pipeline.{step.replace(' ', '_')}")
         # The real terminal keeps the raw output, with colours and live bars.
@@ -139,10 +174,23 @@ class ProcessRunner:
         if terminal is not None and hasattr(terminal, "reconfigure"):
             terminal.reconfigure(encoding="utf-8", errors="replace")
         last_progress = 0.0
+        process = program.process
         assert process.stdout is not None
+        output = _Output(process.stdout)
+        failed_at = None
         try:
-            for raw in process.stdout:
+            while True:
                 self.check_cancelled()
+                try:
+                    raw = output.next(0.25)
+                except queue.Empty:
+                    if process.poll():  # it failed, but something it started still runs
+                        failed_at = failed_at or time.monotonic()
+                        if time.monotonic() - failed_at > _LEFTOVER_SECONDS:
+                            break
+                    continue
+                if raw is None:
+                    break
                 lines = [
                     line
                     for part in raw.replace("\r", "\n").split("\n")
@@ -164,14 +212,20 @@ class ProcessRunner:
                             continue
                         last_progress = time.monotonic()
                     step_logger.info(line)
-        except JobCancelledError:
-            terminate(process)
+            while (code := process.poll()) is None:  # it closed its output and goes on
+                self.check_cancelled()
+                time.sleep(0.05)
+            # A script that has ended well says nothing about the trainer it left running.
+            self.check_cancelled()
+            if code != 0:
+                program.stop()
+            return code
+        except BaseException:
+            program.stop()
             raise
         finally:
-            code = process.wait()
+            output.close()
+            program.release()
             with self._lock:
-                if job_id and self._running.get(job_id) is process:
+                if job_id and self._running.get(job_id) is program:
                     del self._running[job_id]
-        if code != 0:
-            self.check_cancelled()
-        return code
