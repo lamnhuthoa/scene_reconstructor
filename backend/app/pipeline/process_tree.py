@@ -4,9 +4,8 @@ Engines are often a shell script, ``conda run`` or ``torchrun`` around the real
 trainer. Stopping only the first program leaves the trainer on the graphics card.
 
 Linux and macOS: the program gets a session of its own, and all programs of that
-session and their children are found again when it has to stop. Linux also knows
-them by a mark in their environment, for those that left the session and lost
-their parent. Windows: a job object, which every child belongs to by itself.
+session and their children are found again when it has to stop. A mark in their
+environment tells those that left the session and lost their parent. Windows: a job object, which every child belongs to by itself.
 """
 
 from __future__ import annotations
@@ -110,7 +109,7 @@ class ProgramTree:
 
 def _running_programs(mark: str) -> dict[int, _Entry]:
     if not sys.platform.startswith("linux"):
-        return _from_ps()
+        return _from_ps(mark)
     wanted = f"{MARK}={mark}".encode()
     found = {}
     for folder in Path("/proc").iterdir():
@@ -133,20 +132,26 @@ def _running_programs(mark: str) -> dict[int, _Entry]:
     return found
 
 
-def _from_ps() -> dict[int, _Entry]:
+def _from_ps(mark: str) -> dict[int, _Entry]:
     """For macOS, which has no /proc."""
     try:
         lines = subprocess.run(
-            ["ps", "-axo", "pid=,ppid=,pgid=,stat="], capture_output=True, text=True, timeout=10
+            # -E adds the environment to the command, as far as the system lets us see it.
+            ["ps", "-axEww", "-o", "pid=,ppid=,pgid=,stat=,command="],
+            capture_output=True, text=True, errors="replace", timeout=10,
         ).stdout.splitlines()
     except (OSError, subprocess.SubprocessError):
         logger.exception("The running programs could not be listed")
         return {}
     found = {}
     for line in lines:
-        pid, parent, group, state = line.split(None, 3)
+        try:
+            pid, parent, group, state = line.split(None, 4)[:4]
+            entry = _Entry(int(parent), int(group), f"{MARK}={mark}" in line)
+        except ValueError:
+            continue  # a command with a line break goes on in the next line
         if not state.startswith("Z"):
-            found[int(pid)] = _Entry(int(parent), int(group), False)
+            found[int(pid)] = entry
     return found
 
 
