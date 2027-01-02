@@ -60,13 +60,13 @@ if args[0] == "image_undistorter":
 '''
 
 FAKE_BRUSH = f'''
-import pathlib, sys
+import os, pathlib, sys
 sys.path.insert(0, {str(HERE)!r})
 if "--help" in sys.argv: print("--total-train-iters <N>"); sys.exit()
 args = sys.argv[1:]
 data, options = pathlib.Path(args[0]), dict(zip(args[1::2], args[2::2]))
 assert not (data / "input").exists()
-assert len(list((data / "images").iterdir())) == 12
+assert len(list((data / "images").iterdir())) == int(os.environ.get("EXPECTED_PHOTOS", 12))
 assert (data / "sparse/0/cameras.bin").exists()
 assert options["--total-train-iters"] == "7000"
 import synthetic

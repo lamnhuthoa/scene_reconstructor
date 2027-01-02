@@ -12,7 +12,7 @@ import { Detail } from '../../types'
 import { AlertIcon } from '../icons'
 import { Button, ButtonSize, ButtonVariant, Dialog, DockedAction, EngineLicence, EnginePicker, EngineRow, EngineSettingsRow, Notice, Segmented, TextLink } from '../ui'
 import { AnyJob, engineName, engineOf, findEngine, isOnePhoto, photoCount } from './facts'
-import { CameraPlan, changesOf, Choices, enginesFor, engineValues, planCameras, rebuildProblem, RebuildProblem, startChoices, useRebuildable } from './rebuild'
+import { CameraPlan, canMeasure, changesOf, Choices, enginesFor, engineValues, planCameras, rebuildProblem, RebuildProblem, startChoices, useRebuildable } from './rebuild'
 import { useHere } from './useHere'
 import { ANGLES, hasAngle, KEEPS, MATCHING, QUALITIES } from '../../lib/choices'
 
@@ -191,6 +191,21 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false }: Omit<RebuildDia
           options={devices.map(({ value, label, description }) => ({ value, label, title: description }))}
           value={chosen.device}
           onChange={(device) => choose({ device })}
+        />
+      </Setting>
+    ),
+  )
+  settings.push(
+    canMeasure(job, health) && (
+      <Setting key="measure" title="Measure the scene" note={chosen.measure ? 'With every eighth photo, which the engine does not get.' : 'The engine gets all photos.'}>
+        <Segmented
+          label="Measure the scene"
+          options={[
+            { value: 'no', label: 'No' },
+            { value: 'yes', label: 'Yes' },
+          ]}
+          value={chosen.measure ? 'yes' : 'no'}
+          onChange={(measure) => choose({ measure: measure === 'yes' })}
         />
       </Setting>
     ),

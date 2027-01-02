@@ -6,6 +6,7 @@ import {
   JobListResponse,
   JobResponse,
   JobResult,
+  JobScore,
   LogResponse,
   RebuildOptions,
   ViserStatus,
@@ -67,11 +68,27 @@ async function request<T>(path: string, fallback: string, init: RequestInit = {}
   return body as T
 }
 
+/** The numbers of a measured scene, by the address of its `score.json`. */
+export async function getScore(url: string): Promise<JobScore> {
+  const response = await fetch(url)
+  const score = response.ok && ((await response.json()) as JobScore)
+  if (!score || !Array.isArray(score.photos)) throw new ApiError('The numbers could not be loaded.', response.status)
+  return score
+}
+
+/** A picture that only its owner may see. The browser does not send the access key for an `<img>`. */
+export async function getPicture(url: string): Promise<Blob> {
+  const response = await fetch(url, { headers: authHeaders() })
+  if (!response.ok) throw new ApiError('The picture could not be loaded.', response.status)
+  return response.blob()
+}
+
 export interface UploadOptions {
   iterations: number
   trainer?: string
   cameraMethod?: string
   cutout?: boolean
+  measure?: boolean
   photoAngle?: string
   detail?: Detail
   /** Left out when the computer chooses. */
@@ -126,6 +143,7 @@ function optionsForm(options: UploadOptions): FormData {
   if (options.trainer) form.append('trainer', options.trainer)
   if (options.cameraMethod) form.append('camera_method', options.cameraMethod)
   if (options.cutout) form.append('cutout', 'true')
+  if (options.measure) form.append('measure', 'true')
   if (options.photoAngle) form.append('photo_angle', options.photoAngle)
   if (options.detail) form.append('detail', options.detail)
   if (options.device) form.append('device', options.device)

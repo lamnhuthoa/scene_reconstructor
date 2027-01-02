@@ -15,13 +15,15 @@ import {
   enginesFor,
   isOnePhoto,
   JobPicture,
+  MeasuredPhotos,
   photoCount,
+  psnrText,
   RebuildDialog,
   sameScenes,
   useJobFacts,
   useRebuildable,
 } from '../job'
-import { Button, Column, Dialog, DockedAction, Fact, FactRows, Panel, Segmented, TickRing } from '../ui'
+import { Button, Column, Dialog, DockedAction, Fact, FactRows, Panel, RowButton, Segmented, TickRing } from '../ui'
 import CompareAction from './CompareAction'
 import { ModelState } from './model'
 import RenderedViews from './RenderedViews'
@@ -41,6 +43,7 @@ const FACT_ROW = 33
 const PHOTO = 296
 const VIEWS = 124
 const VISER = 112
+const MEASURED = 58
 /** The chart at its lowest, with three numbers under it. */
 const CHART = HEADING + 156 + 108
 
@@ -197,10 +200,13 @@ export default function SceneDock({
   const { renders } = job.files
   const views = Array.isArray(renders) ? renders.map(getFileUrl) : []
   const chart = points.length > 1
-  const tabs = chart || views.length > 0
+  const { canManage } = useBackend()
+  const [looking, setLooking] = useState(false)
+  const score = typeof job.files.score === 'string' ? getFileUrl(job.files.score) : null
+  const tabs = chart || views.length > 0 || score !== null
   const training = tabs && tab === 'training'
   const viewsRoom = views.length > 0 ? VIEWS : 0
-  const numbersFit = useMedia(`(max-width: 1023px), (min-height: ${AROUND + TABS + CHART + viewsRoom + (viser ? VISER : 0)}px)`)
+  const numbersFit = useMedia(`(max-width: 1023px), (min-height: ${AROUND + TABS + CHART + viewsRoom + (viser ? VISER : 0) + (score ? MEASURED : 0)}px)`)
   const files = downloadsOf(job, jobs).length + (onMake ? 1 : 0)
   const above = AROUND + (tabs ? TABS : 0) + (files > 0 ? HEADING + files * FILE_ROW : 0)
   const details = useDetails(job)
@@ -235,6 +241,18 @@ export default function SceneDock({
       >
         {training ? (
           <>
+            {score && (
+              <Panel label="Measured">
+                <RowButton
+                  label={`Against ${countOf(job.metrics?.measured_photos ?? 0, 'photo')} it has not seen`}
+                  value={job.metrics?.psnr != null ? psnrText(job.metrics.psnr) : 'See them'}
+                  onClick={() => setLooking(true)}
+                />
+              </Panel>
+            )}
+            {looking && score && (
+              <MeasuredPhotos builds={[{ url: score, label: 'The scene' }]} withPhotos={canManage} onClose={() => setLooking(false)} />
+            )}
             {chart && <TrainingChart points={points} facts={numbersFit} more={viewsRoom} />}
             <RenderedViews views={views} />
             {viser}

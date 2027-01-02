@@ -21,6 +21,7 @@ from ..domain.engine import TILT, TRIANGLES, Detail, JobOptions, PhotoModel
 from ..domain.errors import JobCancelledError, PipelineError, ProgramFailedError
 from ..domain.ports import Report
 from . import artifacts as files
+from . import hold_out
 from .colmap_model import View, estimate_focus, estimate_up, first_camera, read_views
 from .cutout import cut_out
 from .glb import copy_glb
@@ -28,6 +29,7 @@ from .mesh import finish_triposr, splat_to_glb
 from .photos import normalize_photos, prepare_photo
 from .process import ProcessRunner
 from .reuse import read_camera_method, save_camera_method
+from .score import Score, measure_scene
 from .toolbox import Toolbox, Tools
 from .trainers import find_exported_ply
 
@@ -41,6 +43,7 @@ class BuildResult:
     camera_method: Optional[str] = None
     registered_views: Optional[int] = None
     device_name: Optional[str] = None
+    score: Optional[Score] = None
 
 
 class Builder:
@@ -74,10 +77,21 @@ class Builder:
 
         name = tools.engine_name(options.engine)
         views = await asyncio.to_thread(read_views, dataset / "sparse" / "0")
-        used = f" on {len(views)} of {len(photos)} photos" if views else ""
+        held = hold_out.choose(views) if options.measure else []
+        used = f" on {len(views) - len(held)} of {len(photos)} photos" if views else ""
         report("training", f"Training with {name} for {options.iterations:,} steps{used}...")
         try:
-            said = await trainer.train(dataset, model_dir, options.iterations)
+            training = dataset
+            if held:
+                training = workspace / "training_dataset"
+                await asyncio.to_thread(shutil.rmtree, training, True)
+                await asyncio.to_thread(hold_out.without, dataset, {v.name for v in held}, training)
+            elif options.measure:
+                logger.warning(
+                    "Only %d photos were placed, and measuring needs %d. All were used for the training.",
+                    len(views), hold_out.FEWEST,
+                )
+            said = await trainer.train(training, model_dir, options.iterations)
         finally:
             await asyncio.to_thread(_remove_copies, workspace)
 
@@ -88,6 +102,11 @@ class Builder:
             shutil.copy2(curve, output / files.LOSS_CURVE)
 
         # The scene is usable from here on, so later steps may fail.
+        score = None
+        if held:
+            # Before the background goes, which is in the photos too.
+            report("training", f"Comparing the scene with the {len(held)} photos it has not seen...")
+            score = await self._optional("Measuring", measure_scene(self._toolbox.runner, job_dir))
         if options.cutout:
             report("training", "Removing the background...")
             await self._optional("Background removal", self._cut_out(tools, scene, dataset))
@@ -112,7 +131,7 @@ class Builder:
             "GLB export", export_model(self._toolbox.runner, job_dir, options.detail)
         )
         return BuildResult(
-            used.id, "gaussian_ply", method, len(views) or len(photos), tools.name_of(used)
+            used.id, "gaussian_ply", method, len(views) or len(photos), tools.name_of(used), score
         )
 
     async def _cut_out(self, tools: Tools, scene: Path, dataset: Path) -> None:
@@ -122,15 +141,15 @@ class Builder:
             cut_out, scene, dataset, tools.segmenter, self._toolbox.runner.check_cancelled
         )
 
-    async def _optional(self, step: str, work) -> None:
-        """Run a step the result can do without."""
+    async def _optional(self, step: str, work):
+        """Run a step the result can do without, and return what it found."""
         try:
             self._toolbox.runner.check_cancelled()
         except PipelineError:  # cancelled, or the server stops
             work.close()
             raise
         try:
-            await work
+            return await work
         except JobCancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the scene itself is fine

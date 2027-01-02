@@ -10,12 +10,12 @@ The order can change. There are no dates, because one person works on this in th
 | --- | --- | --- |
 | Builds on real graphics cards, 3DGUT above all | The default engine has never been measured here | [#48](https://github.com/lamnhuthoa/scene_reconstructor/issues/48) |
 | The whole app on Windows and macOS | Only the stopping of programs is tested there | [#49](https://github.com/lamnhuthoa/scene_reconstructor/issues/49) |
-| Numbers for the comparison: PSNR, SSIM and LPIPS with photos kept out of the training | Two scenes side by side do not say which one is closer to the photos | [#54](https://github.com/lamnhuthoa/scene_reconstructor/issues/54) |
 
 ## Next
 
 | What | Why | Issue |
 | --- | --- | --- |
+| LPIPS beside PSNR and SSIM | It agrees better with what people see, but needs a neural network, whose licence and size have to fit | [#54](https://github.com/lamnhuthoa/scene_reconstructor/issues/54) |
 | gsplat as an example engine | Much research builds on it | [#53](https://github.com/lamnhuthoa/scene_reconstructor/issues/53) |
 | Another splat viewer | The one in use is no longer developed | [#55](https://github.com/lamnhuthoa/scene_reconstructor/issues/55) |
 | Point out blurred photos before a build | People learn about them only after it | [#52](https://github.com/lamnhuthoa/scene_reconstructor/issues/52) |

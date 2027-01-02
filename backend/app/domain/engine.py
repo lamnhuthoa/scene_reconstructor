@@ -139,6 +139,8 @@ class JobOptions(BaseModel):
     cutout: bool = False
     detail: Detail = Detail.BALANCED
     photo_angle: PhotoAngle = PhotoAngle.LEVEL
+    # Keep some photos out of the training, and compare them with the scene afterwards.
+    measure: bool = False
     # The id of a device, or "auto".
     device: str = AUTO
     # Values for the settings that an added engine has of its own, all of them.

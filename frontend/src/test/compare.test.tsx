@@ -582,3 +582,16 @@ test('settings that only the engines have are compared too', () => {
   expect(row(build('a', 0.1), build('b'))).toMatchObject({ b: { text: 'No such setting', empty: true } })
   expect(row(build('a'), build('b'))).toBeUndefined()
 })
+
+test('the numbers are compared only when both used the same photos', () => {
+  const build = (id: string, psnr: number | null, from = 'scene') =>
+    job(id, { source_id: 'scene', cameras_from: id === from ? null : from, metrics: metrics({ psnr, ssim: psnr && 0.8 }) })
+  const names = (a: JobSummary, b: JobSummary) => comparisonRows(result(a), result(b), { health: HEALTH, jobs: [a, b] }).filter(({ name }) => /PSNR|SSIM/.test(name))
+  expect(names(build('scene', 20), build('b', 24.5))).toMatchObject([
+    { name: 'PSNR', a: { text: '20.00 dB' }, b: { text: '24.50 dB' }, differs: true },
+    { name: 'SSIM', differs: false },
+  ])
+  expect(names(build('scene', 20), build('b', null))[0]).toMatchObject({ name: 'PSNR', b: { text: 'Not measured', empty: true } })
+  expect(names(build('scene', 20), build('b', 24, 'b')).map(({ name }) => name)).toEqual(['PSNR, other photos', 'SSIM, other photos'])
+  expect(names(build('scene', null), build('b', null))).toEqual([])
+})

@@ -15,8 +15,10 @@ router = APIRouter(tags=["files"])
 # The only files the viewer needs. Photos, checkpoints and logs stay private.
 _PUBLIC_FILE_RE = re.compile(
     r"thumbnail\.webp"
-    r"|artifacts/(scene\.ply|model\.glb|scene_manifest\.json|loss_curve\.json)"
+    r"|artifacts/(scene\.ply|model\.glb|scene_manifest\.json|loss_curve\.json|score\.json)"
     r"|artifacts/renders/[A-Za-z0-9_-]+\.png"
+    # What was drawn, but not the photo beside it.
+    r"|artifacts/score/[0-9]+_scene\.jpg"
 )
 
 

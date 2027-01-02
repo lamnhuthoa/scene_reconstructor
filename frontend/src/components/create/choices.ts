@@ -46,6 +46,7 @@ interface Choices {
   matching?: string
   quality: string
   keep: string
+  measure: boolean
   angle: string
   detail: string
   /** Kept when the engine cannot use it, for the next engine that can. */
@@ -69,6 +70,7 @@ function readChoices(): Choices {
     matching: text(saved.matching),
     quality: oneOf(QUALITY_OPTIONS, saved.quality, USUAL.quality),
     keep: oneOf(KEEP_OPTIONS, saved.keep, USUAL.keep),
+    measure: saved.measure === true,
     angle: oneOf(ANGLE_OPTIONS, saved.angle, USUAL.angle),
     detail: oneOf(DETAIL_OPTIONS, saved.detail, USUAL.detail),
     device: savedDevice(),
@@ -120,6 +122,9 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
     const engine = usable(engines, choices[mode])
     const matching = usable(camera_methods, choices.matching)
     const canCut = Boolean(health?.cutout)
+    /** The fewest photos for it, or nothing where it cannot be done. */
+    const measurable = mode === 'many' ? health?.limits?.min_images_to_measure : undefined
+    const measure = Boolean(measurable && choices.measure)
     /** Remembered at once, so that a look at another page does not lose it. */
     const choose = (change: Partial<Choices>) => {
       setChoices({ ...choices, ...change })
@@ -194,7 +199,7 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
       engineOptions: own.length ? ownValues : undefined,
       ...(mode === 'one'
         ? { photoAngle: hasAngle(engine?.id) ? choices.angle : undefined }
-        : { cutout: canCut && choices.keep === 'object', cameraMethod: matching?.id }),
+        : { cutout: canCut && choices.keep === 'object', measure, cameraMethod: matching?.id }),
     }
 
     return {
@@ -205,6 +210,9 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
       ownValues,
       chooseOwn: (values: EngineValues) => engine && choose({ own: { ...choices.own, [engine.id]: values } }),
       upload,
+      measurable,
+      measure,
+      chooseMeasure: (now: boolean) => choose({ measure: now }),
       /** Without one, a backend that knows engines cannot build this way. */
       canBuild: Boolean(engine) || (mode === 'many' && !health?.engines),
       chooseEngine: (id: string) => choose({ [mode]: id }),

@@ -198,6 +198,7 @@ class JobRepository:
             mesh_glb=relative(artifacts / "model.glb"),
             scene_manifest=relative(artifacts / "scene_manifest.json"),
             loss_curve=relative(artifacts / "loss_curve.json"),
+            score=relative(artifacts / "score.json"),
             renders=[
                 path.relative_to(self.outputs_dir).as_posix()
                 for path in sorted((artifacts / "renders").glob("*.png"))

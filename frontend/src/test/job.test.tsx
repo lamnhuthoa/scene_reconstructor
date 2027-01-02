@@ -21,6 +21,7 @@ import {
   sharesCameras,
   useJobFacts,
   useRebuildable,
+  MeasuredPhotos,
 } from '../components/job'
 import type { AnyJob } from '../components/job'
 import { startChoices } from '../components/job/rebuild'
@@ -702,4 +703,63 @@ test('the picture of a job is its first photo, and a sign when that is gone', as
   fireEvent.error(photo)
   expect(screen.queryByRole('img')).toBeNull()
   expect(container.querySelector('main svg')).toBeInTheDocument()
+})
+
+const MEASURABLE: HealthResponse = { ...HEALTH, limits: { min_images: 3, max_images: 100, max_image_bytes: 1, max_upload_bytes: 1, min_images_to_measure: 12 } }
+
+test('a build can be repeated with measuring, when there are enough photos', async () => {
+  serve(() => [SCENE], { 'POST /api/jobs/a/rebuild': () => ({ body: { job_id: 'new', status: 'uploaded', message: '' } }) }, MEASURABLE)
+  const user = userEvent.setup()
+  const { unmount } = show(<BuildAgain job={SCENE} />)
+  await user.click(await buildAgain())
+  const choice = within(screen.getByRole('radiogroup', { name: 'Measure the scene' }))
+  expect(choice.getByRole('radio', { name: 'No' })).toBeChecked()
+  await user.click(choice.getByRole('radio', { name: 'Yes' }))
+  await user.click(start())
+  await waitFor(() => expect(sent('/api/jobs/a/rebuild')).toEqual({ measure: true }))
+  unmount()
+
+  const few = job('few', { input_count: 8, metrics: metrics({ input_count: 8 }), options: { ...OPTIONS, measure: true } })
+  serve(() => [few], {}, MEASURABLE)
+  show(<BuildAgain job={few} />)
+  await user.click(await buildAgain())
+  expect(screen.queryByRole('radiogroup', { name: 'Measure the scene' })).toBeNull()
+})
+
+test('the numbers of a measured scene are facts', () => {
+  const measured = job('m', { metrics: metrics({ psnr: 24.314, ssim: 0.81249, measured_photos: 9 }) })
+  for (const short of [true, false]) {
+    const rows = new Map(jobFacts(measured, { health: HEALTH, short }))
+    expect([rows.get('PSNR'), rows.get('SSIM')]).toEqual(['24.31 dB', '0.812'])
+  }
+  expect(jobFacts(SCENE, { health: HEALTH }).map(([name]) => name)).not.toContain('PSNR')
+})
+
+const SCORE = (psnr: number) => ({
+  psnr,
+  ssim: 0.8,
+  photos: [0, 1].map((index) => ({ name: `view_${index}.jpg`, psnr: psnr + index, ssim: 0.8, scene: `score/00${index}_scene.jpg`, photo: `score/00${index}_photo.jpg` })),
+})
+
+test('the photos that were kept out stand beside what the scenes show', async () => {
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:mine', revokeObjectURL: () => undefined }))
+  sessionStorage.setItem('scene-reconstructor.access-key', 'secret')
+  const asked: [string, string | undefined][] = []
+  fetchMock.mockImplementation(async (url, init) => {
+    asked.push([url, (init?.headers as Record<string, string> | undefined)?.Authorization])
+    return new Response(JSON.stringify(url.includes('/a/') ? SCORE(20) : SCORE(25)))
+  })
+  const builds = ['a', 'b'].map((id) => ({ url: `http://pc/outputs/${id}/artifacts/score.json`, label: `Build ${id}` }))
+  const { rerender } = render(<MeasuredPhotos builds={builds} withPhotos onClose={() => undefined} />)
+  const dialog = screen.getByRole('dialog', { name: 'Photos they have not seen' })
+  expect(await within(dialog).findByText('PSNR 26.00, SSIM 0.800')).toBeVisible()
+  expect(within(dialog).getByAltText('Build b from the place of photo 2')).toHaveAttribute('src', 'http://pc/outputs/b/artifacts/score/001_scene.jpg')
+  // Photos are private, so they are asked for with the key. The drawings are not.
+  expect(await within(dialog).findByAltText('Photo 1')).toHaveAttribute('src', 'blob:mine')
+  expect(asked).toContainEqual(['http://pc/outputs/a/artifacts/score/000_photo.jpg', 'Bearer secret'])
+  sessionStorage.clear()
+
+  rerender(<MeasuredPhotos builds={builds.slice(0, 1)} withPhotos={false} onClose={() => undefined} />)
+  await waitFor(() => expect(within(dialog).queryByText('Build b')).toBeNull())
+  expect(within(dialog).queryByAltText('Photo 1')).toBeNull()
 })

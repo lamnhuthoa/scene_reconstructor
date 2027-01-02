@@ -40,6 +40,8 @@ Photos are hard links (`pipeline/reuse.py`), or copies where the disk has no lin
 
 **Explicit wiring** (`container.py`). Nothing is a global, so each test builds its own app with stand-ins.
 
+**Measuring without the engines.** Engines do not know that they are measured. The app takes photos out of their dataset (`hold_out.py`) and draws every scene with the same code (`splat_render.py`). That code runs on the processor, so it also works where no engine has a card, and it has a test that compares it with the formulas one pixel at a time. Drawn pictures are open to whoever has the link of a scene. The photos beside them stay with the operator.
+
 **A queue of one.** Two trainings on one card slow each other down or run out of memory, so jobs take turns (`MAX_RUNNING_JOBS`). More than `MAX_ACTIVE_JOBS` waiting or running are refused.
 
 **External programs as processes.** Engines need conflicting versions of CUDA and PyTorch, so each has its own environment. A process can be cancelled, and a crash does not take the server down. The GLB export is a process of its own too, because it takes minutes and can only be stopped from outside. An engine is often a script around the real trainer, so `pipeline/process_tree.py` ends a program together with everything it started: on Linux and macOS through a session of its own, on Windows through a job object. When the server is told to stop, all running programs end at once.

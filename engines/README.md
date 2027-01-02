@@ -140,6 +140,8 @@ People can choose a card or the processor for a build. Your program gets that ch
 ## What your program must write
 
 - **Scene:** a PLY file of Gaussian splats, with the usual fields `x y z f_dc_* opacity scale_* rot_*`. The app then removes the background, makes the GLB and shows the scene, as for the built-in engines.
+  - **Keep the coordinates of the dataset.** The app uses its cameras again, to remove the background, to measure the scene and to compare it with others. Some trainers move or scale a scene by default, and need an option against that: for gsplat's `simple_trainer.py` it is `--no-normalize_world_space`.
+  - **Train on every photo you get.** When somebody wants to measure the scene, the app has already taken some photos out. Many trainers leave out every eighth one by themselves, which then are missing twice.
 - **Photo:** a GLB file, with Y up and the front facing +Z. Give it a material: a mesh with colours but no material looks almost black.
 
 The output counts the steps in the job log and draws the training error chart. Two forms are understood:

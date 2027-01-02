@@ -2,6 +2,20 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
+## Unreleased
+
+### New
+
+- **Measure the scene** keeps every eighth photo out of the training and compares it with the result. The details and the comparison show PSNR and SSIM, and each photo can be seen beside the scene. Every engine is measured in the same way, without having to support it. Over the API it is `measure`, and the numbers are in `metrics` and `score.json`. [How it works](docs/pipeline.md#many-photos-to-a-scene)
+
+### Fixed
+
+- 3DGUT now trains on all photos. By default it leaves out every eighth one, and the app did not know that
+
+### For your own engines
+
+- The result has to keep the coordinates of the dataset, and a trainer should use every photo it gets. [Add your own engine](engines/README.md#what-your-program-must-write) explains both
+
 ## [1.3.0] - 2027-01-02
 
 ### New

@@ -7,11 +7,29 @@
 | Prepare | Pillow | Upright JPEGs of one size. Photos in the other orientation are turned, not stretched |
 | Find cameras | COLMAP | Camera positions and undistorted photos |
 | Train | 3DGUT or Brush | `scene.ply` |
+| Measure (optional) | NumPy, scikit-image | PSNR and SSIM against photos that the engine did not get |
 | Remove background (optional) | rembg | Only the splats that lie on the object |
 | Render (3DGRUT only) | 3DGRUT | Pictures from the camera positions |
 | Export | scikit-image, xatlas | `model.glb` |
 
 **Cameras.** COLMAP runs with relaxed settings for phone photos, and once more with looser ones if that fails. The optional methods fall back to the original one if they fail. When the same photos are built again with the same method, the cameras of the earlier build are used, so different engines train on the same data. If the learned method failed the first time, a rebuild uses the cameras that SIFT found, unless you ask for the learned method again. This also holds for builds that were queued before the first one had its cameras.
+
+**Measuring.** With **Measure the scene**, every eighth photo stays out of the training, in the order of their names. This needs 12 placed photos. The engine gets a dataset without them, so it does not have to support this, and every engine is measured with the same photos (`hold_out.py`). Afterwards the scene is drawn from the place of each of these photos, at most 1,200 pixels wide, and compared with it (`score.py`):
+
+- **PSNR** tells how far the single pixels are off, in decibels. More is better.
+- **SSIM** compares the structure around each pixel, from 0 to 1.
+
+The app draws all scenes itself (`splat_render.py`), on the processor, from the PLY file alone. So a difference comes from the scene and not from the renderer of an engine. This was checked with Brush, which can also measure itself: on nine photos at 480 pixels it reported a PSNR of 17.38, and the app 17.34. Their pictures differ by half a step of 255 on average.
+
+Keep in mind:
+
+- Compare only builds of the same photos with the same cameras. The Compare page says so when that is not the case.
+- Do not compare the numbers with those in papers, which use other photos and sizes.
+- The scene gets fewer photos, so it is a little worse than without measuring. Build again without it for the best result.
+- Photos with different exposure lower the numbers of every engine.
+- LPIPS, which many papers also report, is missing. It needs a neural network.
+
+It takes about 10 seconds for each photo on four CPU cores, also with 1.5 million splats, which need 2.5 GB of memory.
 
 **Background removal.** The scene is trained with its background, because COLMAP needs that texture. Then each splat is projected into up to 48 photos, and stays only if it lies on the object in at least 75% of the photos that show it. If fewer than three photos have a clear object, the scene is left as it is.
 

@@ -25,6 +25,7 @@ class JobFiles(BaseModel):
     scene_manifest: Optional[str] = None
     renders: list[str] = []
     loss_curve: Optional[str] = None
+    score: Optional[str] = None
 
 
 class JobMetrics(BaseModel):
@@ -37,6 +38,10 @@ class JobMetrics(BaseModel):
     camera_method: Optional[str] = None
     device: str = "cpu"
     device_name: Optional[str] = None
+    # From the photos that were kept out of the training.
+    psnr: Optional[float] = None
+    ssim: Optional[float] = None
+    measured_photos: Optional[int] = None
 
 
 class Job(BaseModel):
