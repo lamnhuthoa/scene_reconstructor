@@ -258,6 +258,8 @@ def training_overrides(dataset: Path, model_dir: Path, iterations: int) -> list[
     # - validate_first=false, val_frequency stays at 999999.
     return [
         f"path={dataset}",
+        # By default it leaves every eighth photo out. The app decides about that, in hold_out.py.
+        "dataset.test_split_interval=0",
         f"out_dir={model_dir}",
         "experiment_name=scene",
         f"n_iterations={iters}",

@@ -74,6 +74,12 @@ The choice has been tested on the processor. With graphics cards, only the comma
 - The small picture of the scene is removed from this browser. Another browser that showed the scene keeps its own until its site data is cleared.
 - On Windows, a build can be deleted only while no other program or running build uses its files.
 
+## Measure a scene
+
+**Measure the scene** keeps every eighth photo out of the training, and compares it with the finished scene. The details then show PSNR and SSIM, where higher is better. The **Training** tab opens each of these photos beside what the scene shows from the same place. It is a choice on the Create page and in **Build again**, needs at least 12 photos, and takes about 10 seconds for each of them.
+
+To find the better engine, build the same photos with both, and switch this on for both. [Pipeline](pipeline.md#many-photos-to-a-scene) explains what the numbers mean and what they do not.
+
 ## Compare two scenes
 
 **Compare** puts two scenes side by side, and turning one turns the other. A table below shows what differs: time, steps, size, photos placed and the licence of each engine.
@@ -155,7 +161,7 @@ Interactive documentation: <http://localhost:8002/docs>. With `API_TOKEN` set, s
 | `GET /api/status/{id}` | id | Status and message |
 | `GET /api/result/{id}` | id | File links, metrics, chosen options |
 | `GET /api/download/{id}?format=ply\|glb\|manifest` | id | Download a file |
-| `GET /outputs/{id}/…` | id | Scene, model, renders and preview. Other files: operator |
+| `GET /outputs/{id}/…` | id | Scene, model, renders, preview, and `score.json` with the drawn pictures. Other files, such as photos: operator |
 | `GET /api/jobs` | operator | Every job |
 | `POST /api/jobs/{id}/rebuild` | operator | Build the same photos again as a new job: `{"engine": "brush"}` |
 | `POST /api/jobs/{id}/model` | operator | Make the GLB again: `{"detail": "light"}` |
@@ -172,7 +178,7 @@ curl -X POST http://localhost:8002/api/upload \
   -F "training_iterations=7000" -F "cutout=true" -F "detail=light"
 ```
 
-`training_iterations`, `trainer`, `camera_method`, `cutout`, `detail`, `photo_angle` and `device` are optional. `device` is `auto` or one that `/health` lists for the engine, such as `cuda:0` or `cpu`. An engine with settings of its own lists them there as `options`, and takes values as JSON: `-F 'engine_options={"sh_degree": 2}'`. Settings that are left out have their usual value.
+`training_iterations`, `trainer`, `camera_method`, `cutout`, `detail`, `photo_angle`, `measure` and `device` are optional. `measure=true` needs at least 12 photos. `device` is `auto` or one that `/health` lists for the engine, such as `cuda:0` or `cpu`. An engine with settings of its own lists them there as `options`, and takes values as JSON: `-F 'engine_options={"sh_degree": 2}'`. Settings that are left out have their usual value.
 
 To run the same photos through several engines, build the first job again. Every value can be left out, and is then taken from the old job:
 

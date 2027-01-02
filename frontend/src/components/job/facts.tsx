@@ -129,6 +129,9 @@ function trianglesFact(job: AnyJob): string | null {
   return most ? `Up to ${most}` : null
 }
 
+/** Decibels, which grow as a scene comes closer to the photos. */
+export const psnrText = (psnr: number) => `${psnr.toFixed(2)} dB`
+
 export interface FactContext {
   health?: Health
   /** The list from useJobs, for the size and for the scene whose cameras were used again. */
@@ -180,6 +183,8 @@ export function jobFacts(job: AnyJob, { health, jobs, short = false, own = true 
     !onePhoto && ['Quality', stepsFact(job)],
     ...(short || !own ? [] : ownFacts(job, health)),
     ['Photos', photosFact(job)],
+    !onePhoto && job.metrics?.psnr != null && ['PSNR', psnrText(job.metrics.psnr)],
+    !onePhoto && job.metrics?.ssim != null && ['SSIM', job.metrics.ssim.toFixed(3)],
     !short && !onePhoto && matching && ['Photo matching', engineName(matching, health)],
     !short && !onePhoto && cutout != null && ['Kept', KEEPS.find((keep) => keep.cutout === cutout)?.name],
     !short && onePhoto && hasAngle(id) && ['Camera angle', ANGLES.find((angle) => angle.id === job.options?.photo_angle)?.name],

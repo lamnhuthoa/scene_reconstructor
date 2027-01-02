@@ -3,6 +3,7 @@ from fastapi import APIRouter, Request
 from ..core.security import access_mode
 from ..domain.device import Device
 from ..domain.engine import Engine
+from ..pipeline.hold_out import FEWEST
 from .deps import ContainerDep
 
 router = APIRouter(tags=["health"])
@@ -86,5 +87,7 @@ def health(request: Request, container: ContainerDep) -> dict:
             "max_images": settings.max_images,
             "max_image_bytes": settings.max_image_bytes,
             "max_upload_bytes": settings.max_upload_bytes,
+            # For the option ``measure``.
+            "min_images_to_measure": max(settings.min_images, FEWEST),
         },
     }

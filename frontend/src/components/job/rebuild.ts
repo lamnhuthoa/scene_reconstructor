@@ -1,7 +1,7 @@
 import { BackendState, useBackend } from '../../hooks/useBackend'
 import { ApiError } from '../../services/api'
 import { Detail, EngineOption, HealthResponse, JobSummary, RebuildOptions } from '../../types'
-import { AnyJob, engineOf, findEngine, isOnePhoto, sameScenes, sharesCameras } from './facts'
+import { AnyJob, engineOf, findEngine, isOnePhoto, photoCount, sameScenes, sharesCameras } from './facts'
 import { hasAngle, QUALITIES } from '../../lib/choices'
 import { AUTO } from '../../lib/devices'
 import { settingsOf, valuesFor } from '../../lib/engineOptions'
@@ -51,6 +51,7 @@ const USUAL: Omit<Choices, 'engine'> = {
   camera_method: 'sift',
   iterations: 30000,
   cutout: false,
+  measure: false,
   detail: 'balanced' as Detail,
   photo_angle: 'level',
   device: AUTO,
@@ -69,11 +70,18 @@ function kept(job: AnyJob, health: HealthResponse | null): Partial<Choices> {
     camera_method: method && findEngine(method, health) ? method : USUAL.camera_method,
     iterations: options.iterations ?? USUAL.iterations,
     cutout: options.cutout ?? USUAL.cutout,
+    measure: options.measure ?? USUAL.measure,
     detail: options.detail ?? USUAL.detail,
     photo_angle: options.photo_angle ?? USUAL.photo_angle,
     device: options.device ?? USUAL.device,
     engine_options: options.engine_options ?? USUAL.engine_options,
   }
+}
+
+/** It has enough photos to keep some out, and the backend knows how. */
+export function canMeasure(job: AnyJob, health: HealthResponse | null): boolean {
+  const least = health?.limits?.min_images_to_measure
+  return least !== undefined && !isOnePhoto(job) && photoCount(job) >= least
 }
 
 /** The settings of the old job, as far as this computer can still do them. */
@@ -93,6 +101,7 @@ export function startChoices(job: AnyJob, health: HealthResponse | null): Choice
     camera_method: methods.includes(method) ? method : (methods[0] ?? USUAL.camera_method),
     iterations: QUALITIES.some(({ iterations }) => iterations === steps) ? (steps as number) : USUAL.iterations,
     cutout: Boolean(before.cutout && health?.cutout),
+    measure: Boolean(before.measure && canMeasure(job, health)),
     device: before.device ?? USUAL.device,
     engine_options: USUAL.engine_options,
   }
@@ -109,7 +118,7 @@ export function changesOf(job: AnyJob, health: HealthResponse | null, chosen: Ch
   const before = kept(job, health)
   const used: (keyof Choices)[] = isOnePhoto(job)
     ? ['engine', 'detail', 'device', ...(hasAngle(chosen.engine) ? (['photo_angle'] as const) : [])]
-    : ['engine', 'camera_method', 'iterations', 'cutout', 'detail', 'device']
+    : ['engine', 'camera_method', 'iterations', 'cutout', 'detail', 'device', ...(canMeasure(job, health) ? (['measure'] as const) : [])]
   const changes = Object.fromEntries(used.filter((key) => chosen[key] !== before[key]).map((key) => [key, chosen[key]]))
   const usual = engineValues(job, health, chosen.engine)
   const own = Object.entries(chosen.engine_options).filter(([name, value]) => name in usual && value !== usual[name])

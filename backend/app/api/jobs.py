@@ -54,6 +54,7 @@ class RebuildRequest(BaseModel):
     camera_method: Optional[str] = None
     iterations: Optional[int] = None
     cutout: Optional[bool] = None
+    measure: Optional[bool] = None
     detail: Optional[str] = None
     photo_angle: Optional[str] = None
     device: Optional[str] = None

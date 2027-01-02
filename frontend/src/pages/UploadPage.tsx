@@ -119,7 +119,8 @@ function CreateForm() {
   const refusedOne = refusedPhoto(draft.error, photos)
   const totalBytes = photos.reduce((sum, { file }) => sum + file.size, 0)
   const most = mode === 'one' ? 1 : limits.max_images
-  const missing = (mode === 'one' ? 1 : limits.min_images) - photos.length
+  const least = Math.max(limits.min_images, choices.measure ? (choices.measurable ?? 0) : 0)
+  const missing = (mode === 'one' ? 1 : least) - photos.length
   const words = mode === 'one' ? 'one photo' : 'many photos'
   const rules = `JPG, PNG or WebP, up to ${formatBytes(limits.max_image_bytes)}${mode === 'one' ? '' : ' each'}`
 
@@ -207,7 +208,7 @@ function CreateForm() {
         {photos.length > 0 && (
           <div className="flex min-w-0 items-center gap-3 max-sm:w-full lg:gap-5">
             {mode === 'many' && (
-              <ScaleMeter value={photos.length} min={limits.min_images} max={limits.max_images} className="!w-52 max-xl:hidden" />
+              <ScaleMeter value={photos.length} min={least} max={limits.max_images} className="!w-52 max-xl:hidden" />
             )}
             {mode === 'one' ? (
               <p title={photos[0].file.name} className="flex min-w-0 gap-2 max-sm:flex-1">
@@ -311,7 +312,7 @@ function CreateForm() {
               rules,
               mode === 'one'
                 ? 'The sides that it does not show are guessed.'
-                : `${limits.min_images} to ${limits.max_images} photos become one scene.`,
+                : `${least} to ${limits.max_images} photos become one scene.`,
             ]}
             picture={<Prints mode={mode} />}
             onAdd={zone.open}

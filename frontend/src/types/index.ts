@@ -16,6 +16,10 @@ export interface JobMetrics {
   artifact_format: string
   pipeline_mode: string
   camera_method?: string | null
+  /** In decibels, from the photos that were kept out of the training. */
+  psnr?: number | null
+  ssim?: number | null
+  measured_photos?: number | null
   /** `cpu`, `cuda:N`, `gpu:N` or `unknown`. */
   device: string
   device_name?: string | null
@@ -27,6 +31,8 @@ export interface JobOptions {
   camera_method?: string | null
   iterations?: number | null
   cutout?: boolean | null
+  /** Some photos were kept out of the training, to measure the scene with them. */
+  measure?: boolean | null
   detail?: Detail | null
   photo_angle?: string | null
   device?: string | null
@@ -129,6 +135,8 @@ export interface UploadLimits {
   max_images: number
   max_image_bytes: number
   max_upload_bytes: number
+  /** The fewest photos for measuring a scene. Missing when the backend cannot do that yet. */
+  min_images_to_measure?: number
 }
 
 /** How many triangles a GLB model gets. */
@@ -157,6 +165,7 @@ export interface RebuildOptions {
   camera_method?: string
   iterations?: number
   cutout?: boolean
+  measure?: boolean
   detail?: Detail
   photo_angle?: string
   device?: string
@@ -206,6 +215,13 @@ export interface LossCurve {
   schema_version: number
   metric: string
   points: LossCurvePoint[]
+}
+
+/** `score.json`. The pictures lie beside it. */
+export interface JobScore {
+  psnr: number
+  ssim: number
+  photos: { name: string; psnr: number; ssim: number; scene: string; photo: string }[]
 }
 
 export type ExportFormat = 'ply' | 'glb' | 'manifest'

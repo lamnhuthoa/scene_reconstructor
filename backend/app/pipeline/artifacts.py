@@ -19,6 +19,9 @@ MODEL = "model.glb"
 MANIFEST = "scene_manifest.json"
 LOSS_CURVE = "loss_curve.json"
 RENDERS = "renders"
+SCORE = "score.json"
+SCORE_PICTURES = "score"
+_MOST_RENDERS = 12
 # Splats fainter than this (of 255) only slow the browser down.
 ALPHA_THRESHOLD = 5
 
@@ -86,6 +89,8 @@ def copy_renders(model_dir: Path, artifacts: Path) -> int:
     found = sorted((model_dir / "eval").rglob("renders/*.png"))
     if found:
         (artifacts / RENDERS).mkdir(exist_ok=True)
+    # 3DGRUT draws every photo it trained on, and a few are enough to look at.
+    found = found[:: max(1, -(-len(found) // _MOST_RENDERS))]
     for index, path in enumerate(found):
         shutil.copy2(path, artifacts / RENDERS / f"view_{index:03d}.png")
     return len(found)

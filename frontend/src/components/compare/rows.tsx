@@ -101,6 +101,13 @@ export function comparisonRows(a: JobResult, b: JobResult, { health, jobs, curve
   for (const name of new Set(sides.flatMap(({ own }) => [...own.keys()]))) {
     add(name, ({ own }) => plain(own.get(name) as string | undefined, none('No such setting')))
   }
+  // Only the same photos give numbers that can be compared, and they are the same with shared cameras.
+  const both = [a, b].every((job) => job.metrics?.psnr != null)
+  for (const name of ['PSNR', 'SSIM']) {
+    add(both && !shared ? `${name}, other photos` : name, ({ job, fact, missing }) =>
+      plain(fact(name), job.status === 'ready' ? none('Not measured') : missing),
+    )
+  }
   // The row about the cameras tells who got them for free, and was faster because of that.
   add('Time taken', ({ seconds, missing }) => (seconds == null ? missing : { text: formatDuration(seconds) }), {
     amount: ({ seconds }) => seconds,

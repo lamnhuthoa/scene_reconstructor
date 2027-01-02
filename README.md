@@ -64,6 +64,7 @@ Some things are outside the app's control:
 
 - Add a trainer or an image-to-3D model with one `engine.toml`. A form in the app writes it for you
 - Build the same photos again with another engine, from the same cameras, and turn both results side by side
+- Measure a scene with photos that its engine did not get: PSNR, SSIM, and each photo beside what the scene shows
 - See the licence of every engine, with a warning when it forbids commercial use
 
 **View and export**

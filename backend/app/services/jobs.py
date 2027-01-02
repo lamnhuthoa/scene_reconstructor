@@ -39,6 +39,7 @@ from ..domain.job import ACTIVE_STATUSES, Job, JobStatus
 from ..domain.ports import Report
 from ..pipeline import artifacts
 from ..pipeline.builder import Builder, export_model
+from ..pipeline.hold_out import FEWEST
 from ..pipeline.photos import make_thumbnail
 from ..pipeline.reuse import read_camera_method, reuse_cameras
 from ..pipeline.toolbox import Toolbox
@@ -96,6 +97,7 @@ class JobService:
         camera_method: str = "",
         iterations: int = 30000,
         cutout: bool = False,
+        measure: bool = False,
         detail: str = Detail.BALANCED.value,
         photo_angle: str = PhotoAngle.LEVEL.value,
         device: str = AUTO,
@@ -141,6 +143,7 @@ class JobService:
             camera_method=camera_method,
             iterations=iterations,
             cutout=cutout,
+            measure=measure,
             detail=Detail(detail),
             device=device,
             engine_options=own,
@@ -156,7 +159,9 @@ class JobService:
 
     def photo_limits(self, options: JobOptions) -> tuple[int, Optional[int]]:
         """The fewest and most photos the chosen engine takes."""
-        return (1, 1) if options.one_photo else (self._settings.min_images, None)
+        if options.one_photo:
+            return 1, 1
+        return max(self._settings.min_images, FEWEST if options.measure else 0), None
 
     async def submit(self, images: list[CheckedImage], options: JobOptions) -> Job:
         """Store checked photos as a new job. Call ``start`` to process it."""
@@ -234,7 +239,8 @@ class JobService:
         if maximum and count > maximum:
             raise BadOptionsError(f"{name} builds from one photo. {has}")
         if count < minimum:
-            raise BadOptionsError(f"{name} needs at least {minimum} photos. {has}")
+            who = "Measuring" if options.measure and count >= self._settings.min_images else name
+            raise BadOptionsError(f"{who} needs at least {minimum} photos. {has}")
 
     async def _create(
         self,
@@ -336,6 +342,9 @@ class JobService:
         job.metrics.artifact_format = result.artifact_format
         job.metrics.registered_views = result.registered_views
         job.metrics.camera_method = result.camera_method
+        if result.score:
+            job.metrics.psnr, job.metrics.ssim = result.score.psnr, result.score.ssim
+            job.metrics.measured_photos = result.score.photos
         self._repository.refresh_files(job_id)
         self._repository.update_status(
             job_id, JobStatus.READY, message="Ready for viewing and download."
@@ -503,7 +512,7 @@ def file_urls(job: Job) -> dict[str, object]:
     """Public URLs of the files a job has."""
     urls: dict[str, object] = {
         key: f"/outputs/{relative}"
-        for key in ("gaussian_ply", "mesh_glb", "scene_manifest", "loss_curve")
+        for key in ("gaussian_ply", "mesh_glb", "scene_manifest", "loss_curve", "score")
         if (relative := getattr(job.files, key))
     }
     if job.files.renders:

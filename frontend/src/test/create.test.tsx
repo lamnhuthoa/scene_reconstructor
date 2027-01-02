@@ -640,3 +640,33 @@ test('on a phone the settings are rows with a sheet, and all photos have one too
   expect(screen.getByRole('button', { name: /^Quality/ })).toHaveTextContent('Ultra')
   expect(start()).toHaveTextContent('23 photos, Ultra, 3DGUT')
 })
+
+test('a scene is measured with photos that are kept out, when the computer can do that', async () => {
+  const before = open()
+  await screen.findByText('3DGUT')
+  expect(screen.queryByText('Measure the scene')).toBeNull()
+  before.unmount()
+
+  health = { ...READY, limits: { min_images: 3, max_images: 100, max_image_bytes: 1e7, max_upload_bytes: 1e9, min_images_to_measure: 12 } } as typeof health
+  const one = open('/upload?mode=one')
+  expect(await screen.findByText('GLB model')).toBeVisible()
+  expect(screen.queryByText('Measure the scene')).toBeNull()
+  one.unmount()
+
+  const { unmount } = open()
+  const user = userEvent.setup()
+  const box = await screen.findByRole('checkbox', { name: /Measure the scene/ })
+  expect(box).not.toBeChecked()
+  expect(screen.getByText('3 to 100 photos become one scene.')).toBeVisible()
+  await user.click(box)
+  expect(screen.getByText('12 to 100 photos become one scene.')).toBeVisible()
+  await add(photos(11))
+  expect(screen.getByText('Add at least 1 more photo')).toBeVisible()
+  await add([photo('last.jpg')])
+  await user.click(start())
+  expect(sent[0].form.get('measure')).toBe('true')
+  unmount()
+  // It is remembered.
+  open()
+  expect(await screen.findByRole('checkbox', { name: /Measure the scene/ })).toBeChecked()
+})

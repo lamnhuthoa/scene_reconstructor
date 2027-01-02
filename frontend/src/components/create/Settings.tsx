@@ -4,6 +4,7 @@ import { EngineOption } from '../../types'
 import { AlertIcon } from '../icons'
 import {
   ButtonLink,
+  Check,
   EngineLicence,
   EngineName,
   EnginePicker,
@@ -159,8 +160,9 @@ function SettingRow({ setting, pictures, disabled }: { setting: Setting; picture
 /** The engine first, because it decides about the rest. Then only what it can use. */
 export default function Settings({ mode, choices, disabled }: { mode: Mode; choices: CreateChoices; disabled: boolean }) {
   const [picking, setPicking] = useState(false)
-  const { engine, engines, settings, chooseEngine, ownValues, chooseOwn } = choices
-  const own = engine?.options?.length ? 57 : 0
+  const { engine, engines, settings, chooseEngine, ownValues, chooseOwn, measurable, measure, chooseMeasure } = choices
+  // The rows that only some engines and backends have.
+  const own = (engine?.options?.length ? 57 : 0) + (measurable ? 61 : 0)
   const wide = useWide()
   const desktop = useDesktop()
   // One photo has few settings, so there is room to draw them.
@@ -176,7 +178,7 @@ export default function Settings({ mode, choices, disabled }: { mode: Mode; choi
       {engine && (
         <EngineRow engine={engine} disabled={disabled} onChange={() => setPicking(true)} className="border-t px-pad py-3 short:py-2" />
       )}
-      {own > 0 && (
+      {Boolean(engine?.options?.length) && (
         <div className="border-t">
           <EngineSettingsRow engine={engine} values={ownValues} onChange={chooseOwn} disabled={disabled} />
         </div>
@@ -192,6 +194,14 @@ export default function Settings({ mode, choices, disabled }: { mode: Mode; choi
         {/* On a tablet it takes the place that is free when the number of settings is odd. */}
         {wide && !desktop && settings.length % 2 > 0 && <OwnEngine className="border-t px-pad py-3.5" />}
       </div>
+      {measurable && (
+        <div className="border-t px-pad pb-2.5 pt-1.5">
+          <Check checked={measure} disabled={disabled} onChange={(event) => chooseMeasure(event.target.checked)} className="w-full font-semibold lg:!min-h-7">
+            Measure the scene
+          </Check>
+          <p className="text-meta text-ink-2">With every eighth photo, which the engine does not get.</p>
+        </div>
+      )}
       {desktop && roomy && <OwnEngine className="border-t px-pad py-4" />}
       <EnginePicker
         open={picking}

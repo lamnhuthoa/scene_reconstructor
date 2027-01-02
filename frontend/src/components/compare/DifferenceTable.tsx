@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { JobResult } from '../../types'
+import { getFileUrl } from '../../services/api'
 import { SwapIcon } from '../icons'
-import { engineIsYours, engineName, engineOf } from '../job'
+import { buildLabel, engineIsYours, engineName, engineOf, MeasuredPhotos, sharesCameras } from '../job'
 import { Button, Tag } from '../ui'
 import { Cell, comparisonRows, Row } from './rows'
 import { Curve, Letter } from './sides'
@@ -20,8 +21,11 @@ export default function DifferenceTable({
   curves: Record<string, Curve | null>
   onSwap: () => void
 }) {
-  const { health } = useBackend()
+  const { health, canManage } = useBackend()
   const { jobs } = useJobs()
+  const [looking, setLooking] = useState(false)
+  const scores = [a, b].map(({ files }) => files?.score)
+  const measured = sharesCameras(a, b) && scores.every((url) => typeof url === 'string')
   const rows = useMemo(() => comparisonRows(a, b, { health, jobs, curves }), [a, b, health, jobs, curves])
 
   return (
@@ -51,6 +55,20 @@ export default function DifferenceTable({
           ))}
         </tbody>
       </table>
+      {measured && (
+        <p className="border-t pt-1.5 text-center">
+          <Button variant="word" aria-haspopup="dialog" onClick={() => setLooking(true)}>
+            See the photos they have not seen
+          </Button>
+        </p>
+      )}
+      {looking && measured && (
+        <MeasuredPhotos
+          builds={[a, b].map((job, index) => ({ url: getFileUrl(scores[index] as string), label: buildLabel(job, health) || 'Scene' }))}
+          withPhotos={canManage}
+          onClose={() => setLooking(false)}
+        />
+      )}
     </div>
   )
 }

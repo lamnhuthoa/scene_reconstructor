@@ -33,6 +33,8 @@ _OPTIONS = {
     "trainer": {"type": "string", "examples": [e.value for e in (*Trainer, *PhotoModel)]},
     "camera_method": {"type": "string", "enum": [m.value for m in CameraMethod]},
     "cutout": {"type": "boolean", "default": False},
+    # Keeps every eighth photo out of the training, and compares it with the scene. For scenes.
+    "measure": {"type": "boolean", "default": False},
     "detail": {"type": "string", "enum": [d.value for d in Detail], "default": "balanced"},
     "photo_angle": {"type": "string", "enum": [a.value for a in PhotoAngle], "default": "level"},
     # One that the engine lists in /health.
@@ -61,6 +63,7 @@ def _read_options(form: FormData, container: ContainerDep) -> JobOptions:
         # Zero is refused like any other wrong number.
         iterations=int(raw) if raw.isascii() and raw.isdigit() else 0,
         cutout=text("cutout").lower() in {"1", "true"},
+        measure=text("measure").lower() in {"1", "true"},
         detail=text("detail", Detail.BALANCED.value),
         photo_angle=text("photo_angle", PhotoAngle.LEVEL.value),
         device=text("device") or AUTO,
