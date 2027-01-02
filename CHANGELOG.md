@@ -2,7 +2,7 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
-## Unreleased
+## [1.3.0] - 2027-01-02
 
 ### New
 
@@ -18,6 +18,12 @@ Changes that matter to people who use the app or write engines for it. The versi
 
 - Words in braces in `result` other than these two are refused. Before, they were taken as a part of the name
 - The example engine `relief` has two settings, and its script takes its values by name. A copy of the old one works as before
+
+### Known limits
+
+- Settings, `{steps}` and the tqdm bar have been tested with a program that prints and writes like the trainer of 3D Gaussian Splatting, not with a real training of it or of gsplat
+- Ending everything an engine started has been tested on Linux, Windows and macOS with small programs, not with a real `torchrun`. A container that an engine starts with `docker run -d` goes on
+- A real graphics card has still not been tried
 
 ## [1.2.0] - 2026-12-29
 
