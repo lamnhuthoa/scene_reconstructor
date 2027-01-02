@@ -65,7 +65,7 @@ async function make(jobId: string, detail: Detail, again: boolean): Promise<stri
   } catch (cause) {
     if (!isCut(cause)) throw cause
     // Nothing tells the new model from the old one.
-    if (again) throw new Error('The connection ended before the model was done. Look at it again in a few minutes.')
+    if (again) throw new Error('The connection ended before the model was done. Look at it again in a few minutes.', { cause })
     const path = await lookFor(jobId)
     if (!path) throw cause
     return path
