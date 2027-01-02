@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { DETAILS } from '../../lib/detail'
+import { changedTexts, settingsOf, valueText } from '../../lib/engineOptions'
 import { engineText, ONE_PHOTO_ENGINES } from '../../lib/engines'
 import { computedOn } from '../../lib/devices'
 import { countOf, formatBytes, formatDate, formatDateShort, formatDuration, formatElapsed } from '../../lib/format'
@@ -71,16 +72,26 @@ export function compareLink(a: Id, b: Id): string {
   return `/compare?a=${idOf(a)}&b=${idOf(b)}`
 }
 
+/** What was chosen for the settings that only this engine has, with their names when the engine still has them. */
+export function ownFacts(job: AnyJob, health: Health): Fact[] {
+  const settings = settingsOf(findEngine(engineOf(job), health))
+  return Object.entries(job.options?.engine_options ?? {}).map(([name, value]) => [
+    settings.find((setting) => setting.name === name)?.label ?? name,
+    valueText(value),
+  ])
+}
+
 /**
  * Tells scenes of the same photos apart, which all have the same name: "Lab splats, High quality",
- * and for one photo "TripoSR, Balanced".
+ * and for one photo "TripoSR, Balanced". Settings that only the engine has are told when they are not the usual ones.
  */
 export function buildLabel(job: AnyJob, health: Health): string {
   const engine = engineOf(job)
   const second = isOnePhoto(job)
     ? DETAILS.find(({ id }) => id === job.options?.detail)?.name
     : qualityName(job.metrics?.iterations ?? job.options?.iterations)
-  return [engine && engineName(engine, health), second].filter(Boolean).join(', ')
+  const own = changedTexts(settingsOf(findEngine(engine, health)), job.options?.engine_options ?? {})
+  return [engine && engineName(engine, health), second, ...own.slice(0, 2)].filter(Boolean).join(', ')
 }
 
 /** One line for a tile: "67 photos, Lab splats, 22 min 2 s". */
@@ -124,10 +135,12 @@ export interface FactContext {
   jobs?: JobSummary[] | null
   /** Only engine, quality, photos, time taken, size and date. */
   short?: boolean
+  /** Without the settings that only its engine has. */
+  own?: boolean
 }
 
 /** What is known about a job, as rows for FactRows. What is not known is left out. */
-export function jobFacts(job: AnyJob, { health, jobs, short = false }: FactContext = {}): Fact[] {
+export function jobFacts(job: AnyJob, { health, jobs, short = false, own = true }: FactContext = {}): Fact[] {
   const id = engineOf(job)
   const engine = findEngine(id, health)
   const onePhoto = isOnePhoto(job)
@@ -165,6 +178,7 @@ export function jobFacts(job: AnyJob, { health, jobs, short = false }: FactConte
       ],
     !short && engine?.non_commercial && ['Use', 'Non-commercial only'],
     !onePhoto && ['Quality', stepsFact(job)],
+    ...(short || !own ? [] : ownFacts(job, health)),
     ['Photos', photosFact(job)],
     !short && !onePhoto && matching && ['Photo matching', engineName(matching, health)],
     !short && !onePhoto && cutout != null && ['Kept', KEEPS.find((keep) => keep.cutout === cutout)?.name],

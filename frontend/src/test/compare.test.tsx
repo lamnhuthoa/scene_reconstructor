@@ -570,3 +570,15 @@ test('amounts: only values of the same kind are drawn as bars', () => {
   expect(amounts(SCENE, COFFEE)).toEqual(['Time taken'])
   expect(amounts(SCENE, RUNNING)).toEqual([])
 })
+
+test('settings that only the engines have are compared too', () => {
+  const settings: EngineOption['options'] = [{ name: 'rate', label: 'Learning rate', type: 'number', min: 0, max: 1, default: 0.1 }]
+  const health = { ...HEALTH, engines: { ...HEALTH.engines!, trainers: [engine('3dgut'), engine('lab', { options: settings })] } }
+  const build = (id: string, rate?: number) =>
+    job(id, { metrics: metrics({ pipeline_mode: rate === undefined ? '3dgut' : 'lab' }), options: { ...OPTIONS, engine_options: rate === undefined ? {} : { rate } } })
+  const row = (a: JobSummary, b: JobSummary) => comparisonRows(result(a), result(b), { health, jobs: [a, b] }).find(({ name }) => name === 'Learning rate')
+  expect(row(build('a', 0.1), build('b', 0.00001))).toMatchObject({ a: { text: '0.1' }, b: { text: '0.00001' }, differs: true })
+  expect(row(build('a', 0.1), build('b', 0.1))).toMatchObject({ differs: false })
+  expect(row(build('a', 0.1), build('b'))).toMatchObject({ b: { text: 'No such setting', empty: true } })
+  expect(row(build('a'), build('b'))).toBeUndefined()
+})

@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { ANGLES, hasAngle, KEEPS, MATCHING, QUALITIES } from '../../lib/choices'
 import { DETAILS } from '../../lib/detail'
 import { AUTO, CHOICES_STORAGE, deviceChoices, readSaved, savedDevice, usableDevice } from '../../lib/devices'
+import { settingsOf, valuesFor } from '../../lib/engineOptions'
 import { engineText } from '../../lib/engines'
 import { local } from '../../lib/storage'
 import { UploadOptions } from '../../services/api'
-import { Detail, EngineOption, HealthResponse } from '../../types'
+import { Detail, EngineOption, EngineValues, HealthResponse } from '../../types'
 import { Mode } from './draft'
 
 export { CHOICES_STORAGE }
@@ -49,6 +50,8 @@ interface Choices {
   detail: string
   /** Kept when the engine cannot use it, for the next engine that can. */
   device: string
+  /** The settings that engines have of their own, by the id of the engine. */
+  own: Record<string, unknown>
 }
 
 const USUAL = { quality: '30000', keep: 'scene', angle: 'level', detail: 'balanced' }
@@ -69,6 +72,7 @@ function readChoices(): Choices {
     angle: oneOf(ANGLE_OPTIONS, saved.angle, USUAL.angle),
     detail: oneOf(DETAIL_OPTIONS, saved.detail, USUAL.detail),
     device: savedDevice(),
+    own: Object(saved.own),
   }
 }
 
@@ -178,6 +182,8 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
       detail,
       device,
     ]
+    const own = settingsOf(engine)
+    const ownValues = valuesFor(own, engine && choices.own[engine.id])
     const settings = (mode === 'one' ? one : many).filter((setting) => setting != null)
 
     const upload: UploadOptions = {
@@ -185,6 +191,7 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
       detail: choices.detail as Detail,
       trainer: engine?.id,
       device: device && device.value !== AUTO ? device.value : undefined,
+      engineOptions: own.length ? ownValues : undefined,
       ...(mode === 'one'
         ? { photoAngle: hasAngle(engine?.id) ? choices.angle : undefined }
         : { cutout: canCut && choices.keep === 'object', cameraMethod: matching?.id }),
@@ -194,6 +201,9 @@ export function useChoices(mode: Mode, health: HealthResponse | null, request: R
       engines,
       engine,
       settings,
+      /** The settings that only this engine has. */
+      ownValues,
+      chooseOwn: (values: EngineValues) => engine && choose({ own: { ...choices.own, [engine.id]: values } }),
       upload,
       /** Without one, a backend that knows engines cannot build this way. */
       canBuild: Boolean(engine) || (mode === 'many' && !health?.engines),

@@ -308,6 +308,7 @@ test.each<[string, Reply, RegExp]>([
 
 const file = () => screen.getByLabelText('The file').textContent
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label, { selector: 'input, textarea' })
+const field2 = (label: string) => screen.getByLabelText(label, { selector: 'select' })
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } })
 
 async function describeIt() {
@@ -462,6 +463,39 @@ test('starts from an example, and asks before it replaces what you wrote', async
   expect(field('Name')).toHaveValue('Photo relief')
   await user.click(screen.getByRole('radio', { name: 'Small Brush' }))
   expect(field('Name')).toHaveValue('Brush, small photos')
+})
+
+test('a setting is added to the file, and to the command with one click', async () => {
+  await describeIt()
+  fillIn()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Add a setting' }))
+  expect(field('Label')).toHaveFocus()
+  expect(screen.queryByRole('alert')).toBeNull()
+  await user.keyboard('Colour detail')
+  expect(field('Word')).toHaveValue('colour_detail')
+  type('Smallest', '0')
+  type('Largest', '3')
+  type('Usual value', '5')
+  await user.click(screen.getByRole('button', { name: 'Put it in the command' }))
+  expect(field('Command')).toHaveValue('{python}\ntrain.py\n{dataset}\n{output}\n{steps}\n--colour_detail\n{colour_detail}')
+  expect(screen.getByRole('button', { name: '{colour_detail}' })).toBeVisible()
+  expect(screen.getByRole('row', { name: /{colour_detail}.*chosen for “Colour detail”/ })).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: /^Show what to fix/ }))
+  expect(screen.getByRole('alert')).toHaveTextContent('The usual value does not fit. Write a whole number from 0 to 3.')
+  await waitFor(() => expect(field('Label')).toHaveFocus())
+  type('Usual value', '2')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(file()).toContain('[[options]]\nname = "colour_detail"\nlabel = "Colour detail"\ntype = "integer"\nmin = 0\nmax = 3\ndefault = 2')
+  expect(screen.getByRole('button', { name: /^Download/ })).toBeVisible()
+  expect(screen.getByText('Engine settings: Colour detail')).toBeVisible()
+
+  await user.selectOptions(field2('Kind of value'), 'switch')
+  expect(field('When it is on')).toHaveValue('--colour_detail')
+  await user.click(screen.getByRole('button', { name: /^Remove ?Colour detail/ }))
+  expect(file()).not.toContain('[[options]]')
+  expect(screen.getByRole('button', { name: 'Add a setting' })).toHaveFocus()
 })
 
 test('the draft is there again after leaving the page', async () => {

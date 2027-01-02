@@ -548,6 +548,48 @@ test('a device that is gone is not sent', async () => {
   expect(sent[0].form.has('device')).toBe(false)
 })
 
+const OWN = [
+  { name: 'sh_degree', label: 'Colour detail', type: 'integer', min: 0, max: 3, default: 2, description: 'More takes more memory.' },
+  { name: 'mode', label: 'Strategy', type: 'choice', choices: ['default', 'mcmc'], default: 'default' },
+  { name: 'masks', label: 'Use masks', type: 'switch', default: false },
+]
+
+test('the settings of an own engine are checked, sent and remembered', async () => {
+  const [first, , lab] = READY.engines.trainers
+  health = { ...READY, engines: { ...READY.engines, trainers: [first, { ...lab, options: OWN }] } } as typeof health
+  const builtIn = open()
+  expect(await screen.findByText('3DGUT')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^Engine settings/ })).toBeNull()
+  builtIn.unmount()
+
+  const { unmount } = open('/upload?engine=lab')
+  const user = userEvent.setup()
+  const row = await screen.findByRole('button', { name: /^Engine settings/ })
+  expect(row).toHaveTextContent('Usual')
+  await user.click(row)
+  const dialog = screen.getByRole('dialog', { name: 'Engine settings' })
+  const detail = within(dialog).getByLabelText('Colour detail')
+  await user.clear(detail)
+  await user.type(detail, '2 --x{Enter}')
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('Write a whole number from 0 to 3.')
+  await waitFor(() => expect(detail).toHaveFocus())
+  await user.clear(detail)
+  await user.type(detail, '3')
+  await user.click(within(dialog).getByRole('checkbox', { name: /Use masks/ }))
+  await user.click(within(dialog).getByRole('button', { name: 'Use them' }))
+  expect(row).toHaveTextContent('Colour detail 3, Use masks On')
+
+  await add(photos(3))
+  await user.click(start())
+  expect(JSON.parse(String(sent[0].form.get('engine_options')))).toEqual({ sh_degree: 3, mode: 'default', masks: true })
+  unmount()
+
+  // Another day the engine has lost a setting, and takes less of another one.
+  health = { ...READY, engines: { ...READY.engines, trainers: [first, { ...lab, options: [{ ...OWN[0], max: 2 }, OWN[1]] }] } } as typeof health
+  open('/upload?engine=lab')
+  expect(await screen.findByRole('button', { name: /^Engine settings/ })).toHaveTextContent('Usual')
+})
+
 test('settings that this computer does not offer are left out', async () => {
   health = {
     ...READY,

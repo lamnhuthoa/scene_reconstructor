@@ -62,7 +62,7 @@ class Builder:
         output.mkdir(parents=True, exist_ok=True)
         # Fails now, not after an hour of finding cameras, when the engine is gone.
         chosen = tools.chosen_device(options.engine, options.device)
-        trainer = tools.trainer(options.engine, chosen)
+        trainer = tools.trainer(options.engine, chosen, options.engine_options)
 
         # They are already there when an earlier build of these photos had them.
         method = await asyncio.to_thread(read_camera_method, dataset)
@@ -148,7 +148,8 @@ class Builder:
         report("training", f"Building the model with {tools.engine_name(options.engine)}...")
         triangles = TRIANGLES[options.detail]
         chosen = tools.chosen_device(options.engine, options.device)
-        built = await tools.model_builder(options.engine, chosen).build(prepared, work, triangles)
+        builder = tools.model_builder(options.engine, chosen, options.engine_options)
+        built = await builder.build(prepared, work, triangles)
         if options.engine == PhotoModel.TRIPOSR:
             report("training", "Painting the model...")
             await asyncio.to_thread(

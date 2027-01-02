@@ -23,6 +23,7 @@ def _describe(choices: list[Engine], access: str) -> list[dict]:
             "non_commercial": engine.info.non_commercial,
             "custom": engine.custom is not None,
             "devices": list(engine.devices) if access == "granted" else [],
+            "options": [option.describe() for option in engine.options],
         }
         for engine in choices
     ]

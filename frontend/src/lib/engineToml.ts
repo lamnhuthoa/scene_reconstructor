@@ -3,6 +3,8 @@
  * backend/app/pipeline/custom.py. Both have to agree, so change them together.
  */
 
+import { FileOption, numberText, optionProblems } from './engineOptions'
+
 export type EngineKind = 'scene' | 'photo'
 
 /** The entries of the file, under the names they have there. */
@@ -21,6 +23,8 @@ export interface EngineFile {
   homepage: string
   /** Pairs and not an object, so that a name that is there twice is noticed. */
   env: [name: string, value: string][]
+  /** Settings of its own, which people can change for a build. */
+  options: FileOption[]
 }
 
 export type EngineEntry = keyof EngineFile
@@ -31,6 +35,12 @@ export const PLACEHOLDERS: Record<EngineKind, { words: string[]; needed: string[
   scene: { words: ['dataset', 'output', 'steps', 'python', 'folder'], needed: ['dataset', 'output'] },
   photo: { words: ['photo', 'output', 'triangles', 'python', 'folder'], needed: ['photo', 'output'] },
 }
+
+/** The words that the app replaces in the name of the result. */
+export const RESULT_WORDS: Record<EngineKind, string[]> = { scene: ['steps', 'last_step'], photo: [] }
+
+/** No option can have one of these names. */
+const TAKEN = [...new Set([...PLACEHOLDERS.scene.words, ...PLACEHOLDERS.photo.words, ...RESULT_WORDS.scene])]
 
 /** Built-in engines, also those that are no longer offered. */
 export const RESERVED_IDS = [
@@ -99,6 +109,24 @@ function tomlList(texts: string[]): string {
   return line.length <= 46 ? line : `[\n${items.map((item) => `  ${item},\n`).join('')}]`
 }
 
+function optionTable(option: FileOption): string {
+  const lines = [`name = ${tomlString(option.name)}`, `label = ${tomlString(option.label)}`]
+  if (option.description) lines.push(`description = ${tomlString(option.description)}`)
+  lines.push(`type = ${tomlString(option.type)}`)
+  const add = (key: string, value: FileOption['default']) => {
+    if (value === undefined) return
+    lines.push(`${key} = ${typeof value === 'string' ? tomlString(value) : typeof value === 'number' ? numberText(value) : value}`)
+  }
+  if (option.type === 'integer' || option.type === 'number') {
+    add('min', option.min)
+    add('max', option.max)
+  }
+  if (option.type === 'choice') lines.push(`choices = ${tomlList(option.choices ?? [])}`)
+  if (option.type === 'switch') add('flag', option.flag)
+  add('default', option.default)
+  return `\n[[options]]\n${lines.join('\n')}`
+}
+
 export interface FilePart {
   /** What it is about, so that the form and the file can point at each other. */
   entry: EngineEntry | null
@@ -120,7 +148,8 @@ export function engineToml(engine: EngineFile, comment?: string): FilePart[] {
   add('license', tomlString(engine.license))
   if (engine.non_commercial) add('non_commercial', 'true')
   add('homepage', tomlString(engine.homepage))
-  // A table takes in every line after it, so it has to be the last one.
+  // A table takes in every line after it, so these have to be the last ones.
+  if (engine.options.length) parts.push({ entry: 'options', text: engine.options.map(optionTable).join('\n') })
   if (engine.env.length) {
     const lines = engine.env.map(([name, value]) => `${tomlKey(name)} = ${tomlString(value)}`)
     parts.push({ entry: 'env', text: `\n[env]\n${lines.join('\n')}` })
@@ -146,12 +175,12 @@ const TELLS: Record<string, string> = {
   output: 'where to write',
 }
 
-function commandProblem({ command, kind }: EngineFile): string | undefined {
+function commandProblem({ command, kind, options }: EngineFile): string | undefined {
   if (!command.length) return 'Write the program and its arguments, one per line.'
   const known = PLACEHOLDERS[kind]
   if (!known) return
   const used = usedWords(command)
-  const unknown = [...used].filter((word) => !known.words.includes(word))
+  const unknown = [...used].filter((word) => !known.words.includes(word) && !options.some(({ name }) => name === word))
   if (unknown.length) {
     const [other, source] = kind === 'scene' ? (['photo', 'one photo'] as const) : (['scene', 'many photos'] as const)
     return unknown.every((word) => PLACEHOLDERS[other].words.includes(word))
@@ -168,6 +197,18 @@ function commandProblem({ command, kind }: EngineFile): string | undefined {
   }
 }
 
+function resultProblem({ result, kind }: EngineFile): string | undefined {
+  if (!strip(result)) return 'Name the file that your program writes.'
+  const known = RESULT_WORDS[kind] ?? []
+  const unknown = [...usedWords([result])].filter((word) => !known.includes(word))
+  if (!unknown.length) return
+  const fills = known.length ? `The app only fills in ${words(known)} here.` : 'The app fills in nothing here.'
+  return unknown.includes('output') ? `Write the part after {output}/. ${fills}` : `${fills} ${words(unknown)} is for the command.`
+}
+
+/** What is wrong with each setting of an engine, in their order. */
+export const checkOptions = ({ options, command }: EngineFile) => optionProblems(options, TAKEN, command)
+
 /** What the backend would refuse, in the words of the form. Empty when it can read the file. */
 export function checkEngine(engine: EngineFile): Messages {
   const problems: Messages = {}
@@ -175,6 +216,8 @@ export function checkEngine(engine: EngineFile): Messages {
   const names = env.map(([name]) => wellFormed(name))
   const twice = names.find((name, index) => names.indexOf(name) !== index)
   const command = commandProblem(engine)
+  const result = resultProblem(engine)
+  const option = checkOptions(engine).find(Boolean)
 
   if (!strip(id)) problems.id = 'Give it an id.'
   else if (!ID.test(id)) problems.id = 'Use 2 to 40 small letters, digits and underscores.'
@@ -182,7 +225,8 @@ export function checkEngine(engine: EngineFile): Messages {
   if (!strip(engine.name)) problems.name = 'Give it a name.'
   if (!PLACEHOLDERS[engine.kind]) problems.kind = 'Choose what it builds from.'
   if (command) problems.command = command
-  if (!strip(engine.result)) problems.result = 'Name the file that your program writes.'
+  if (result) problems.result = result
+  if (option) problems.options = option
   if (!strip(engine.license)) problems.license = 'Name the licence. If there is none, write "No licence".'
   if (!strip(homepage)) problems.homepage = 'Say where it comes from.'
   else if (!/^https?:\/\//.test(homepage)) problems.homepage = 'Start with https:// or http://.'
@@ -202,6 +246,7 @@ export function keptEngine(engine: EngineFile): EngineFile {
     command: engine.command.map(wellFormed),
     result: wellFormed(engine.result),
     env: engine.env.map(([name, value]) => [wellFormed(name), wellFormed(value)]),
+    options: engine.options.map((option) => ({ ...option, label: kept(option.label, 40), description: kept(option.description, 120) })),
   }
 }
 
@@ -232,7 +277,6 @@ function commandAdvice({ command, kind }: EngineFile): string | undefined {
 }
 
 function resultAdvice({ result, kind }: EngineFile): string | undefined {
-  if (result.includes('{')) return 'Words in braces are only replaced in the command. Write the part after {output}/.'
   if (isAbsolute(result) || result.split(/[/\\]/).includes('..')) return 'The app only looks inside {output}.'
   const ending = kind === 'scene' ? 'ply' : 'glb'
   if (!result.toLowerCase().endsWith(`.${ending}`)) {

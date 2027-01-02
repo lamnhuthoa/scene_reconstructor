@@ -1,5 +1,6 @@
 import {
   Detail,
+  EngineValues,
   ExportFormat,
   HealthResponse,
   JobListResponse,
@@ -75,6 +76,8 @@ export interface UploadOptions {
   detail?: Detail
   /** Left out when the computer chooses. */
   device?: string
+  /** Values for the settings that only this engine has. */
+  engineOptions?: EngineValues
 }
 
 // Cloudflare refuses requests over 100 MB on its free plan, so larger sets are
@@ -126,6 +129,7 @@ function optionsForm(options: UploadOptions): FormData {
   if (options.photoAngle) form.append('photo_angle', options.photoAngle)
   if (options.detail) form.append('detail', options.detail)
   if (options.device) form.append('device', options.device)
+  if (options.engineOptions) form.append('engine_options', JSON.stringify(options.engineOptions))
   return form
 }
 

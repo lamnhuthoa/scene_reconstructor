@@ -42,7 +42,7 @@ Photos are hard links (`pipeline/reuse.py`), or copies where the disk has no lin
 
 **A queue of one.** Two trainings on one card slow each other down or run out of memory, so jobs take turns (`MAX_RUNNING_JOBS`). More than `MAX_ACTIVE_JOBS` waiting or running are refused.
 
-**External programs as processes.** Engines need conflicting versions of CUDA and PyTorch, so each has its own environment. A process can be cancelled, and a crash does not take the server down. The GLB export is a process of its own too, because it takes minutes and can only be stopped from outside. When the server is told to stop, all running programs end at once.
+**External programs as processes.** Engines need conflicting versions of CUDA and PyTorch, so each has its own environment. A process can be cancelled, and a crash does not take the server down. The GLB export is a process of its own too, because it takes minutes and can only be stopped from outside. An engine is often a script around the real trainer, so `pipeline/process_tree.py` ends a program together with everything it started: on Linux and macOS through a session of its own, on Windows through a job object. When the server is told to stop, all running programs end at once.
 
 ## Life of a job
 
@@ -110,7 +110,7 @@ React with Vite and Tailwind. [Design](design.md) explains how it looks and why.
 
 **Exporting.** `stage/export/` turns the loaded model into 3MF, STL, OBJ and USDZ, always with the material of the file and not with the look on the screen. For printers it joins points at the same place, because a UV map cuts the surface open there. Text is written and packed in pieces with a break after each, so the page stays usable and the work ends when the dialog closes. Only USDZ comes from Three.js; it is written in one go.
 
-**The form for `engine.toml`.** `lib/engineToml.ts` checks the same rules as `read_engine` in `backend/app/pipeline/custom.py`. Change both together.
+**The form for `engine.toml`.** `lib/engineToml.ts` checks the same rules as `read_engine` in `backend/app/pipeline/custom.py`. The settings of an engine are checked by `lib/engineOptions.ts` and `backend/app/pipeline/engine_options.py`. Change both sides together.
 
 **When a new version is published.** For some seconds a static host can serve the new `index.html` while a script is not there yet, and answers for it with `index.html`. Three things deal with that:
 

@@ -58,6 +58,7 @@ The choice has been tested on the processor. With graphics cards, only the comma
 **Build again** makes a new scene from the photos of an old one, with another engine or other options, without sending the photos again. This also works for failed and cancelled builds, as long as their photos are on your computer.
 
 - Options that you do not change stay as they were.
+- An engine can have settings of its own, under **Engine settings**. They stay as they were too, as long as the engine is the same.
 - If the photo matching stays the same, the cameras of the first build are used. That saves time, and both scenes lie in the same place, so they can be compared directly.
 - With another photo matching, the cameras are found again, and the scenes do not line up.
 - An engine for one photo needs a job with one photo. An engine for many photos needs at least three.
@@ -171,7 +172,7 @@ curl -X POST http://localhost:8002/api/upload \
   -F "training_iterations=7000" -F "cutout=true" -F "detail=light"
 ```
 
-`training_iterations`, `trainer`, `camera_method`, `cutout`, `detail`, `photo_angle` and `device` are optional. `device` is `auto` or one that `/health` lists for the engine, such as `cuda:0` or `cpu`.
+`training_iterations`, `trainer`, `camera_method`, `cutout`, `detail`, `photo_angle` and `device` are optional. `device` is `auto` or one that `/health` lists for the engine, such as `cuda:0` or `cpu`. An engine with settings of its own lists them there as `options`, and takes values as JSON: `-F 'engine_options={"sh_degree": 2}'`. Settings that are left out have their usual value.
 
 To run the same photos through several engines, build the first job again. Every value can be left out, and is then taken from the old job:
 
@@ -180,6 +181,8 @@ curl -X POST http://localhost:8002/api/jobs/JOB_ID/rebuild \
   -H "Content-Type: application/json" \
   -d '{"engine": "brush", "camera_method": "sift", "iterations": 7000, "cutout": false, "detail": "light", "photo_angle": "level", "device": "auto"}'
 ```
+
+`"engine_options": {"sh_degree": 2}` changes one setting of an own engine and keeps the others. They are forgotten when the engine changes.
 
 It answers like the upload. An empty text counts as left out. A 409 means that the photos are gone. The new job may wait in the queue while the first one still runs, and takes its cameras when its turn comes.
 

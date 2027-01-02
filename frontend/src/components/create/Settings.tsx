@@ -8,6 +8,7 @@ import {
   EngineName,
   EnginePicker,
   EngineRow,
+  EngineSettingsRow,
   OptionList,
   RowButton,
   Segmented,
@@ -158,21 +159,27 @@ function SettingRow({ setting, pictures, disabled }: { setting: Setting; picture
 /** The engine first, because it decides about the rest. Then only what it can use. */
 export default function Settings({ mode, choices, disabled }: { mode: Mode; choices: CreateChoices; disabled: boolean }) {
   const [picking, setPicking] = useState(false)
-  const { engine, engines, settings, chooseEngine } = choices
+  const { engine, engines, settings, chooseEngine, ownValues, chooseOwn } = choices
+  const own = engine?.options?.length ? 57 : 0
   const wide = useWide()
   const desktop = useDesktop()
   // One photo has few settings, so there is room to draw them.
   const pictures = mode === 'one'
   // The bars, the start cell, the headings and this block itself need 452 px, and then each setting its share.
-  const roomy = useMedia(`(min-height: ${452 + settings.length * (pictures ? 206 : 118)}px)`)
+  const roomy = useMedia(`(min-height: ${452 + own + settings.length * (pictures ? 206 : 118)}px)`)
 
   // A low window has no room for the lines under the settings. The same words are the tip of each option.
-  const notes = !useMedia(`(min-width: 1024px) and (max-height: ${settings.length > 4 ? 811 : 711}px)`)
+  const notes = !useMedia(`(min-width: 1024px) and (max-height: ${(settings.length > 4 ? 895 : 711) + own}px)`)
 
   return (
     <>
       {engine && (
         <EngineRow engine={engine} disabled={disabled} onChange={() => setPicking(true)} className="border-t px-pad py-3 short:py-2" />
+      )}
+      {own > 0 && (
+        <div className="border-t">
+          <EngineSettingsRow engine={engine} values={ownValues} onChange={chooseOwn} disabled={disabled} />
+        </div>
       )}
       <div className="flex flex-col md:max-lg:grid md:max-lg:grid-cols-2 lg:min-h-0 lg:flex-1">
         {settings.map((setting) =>

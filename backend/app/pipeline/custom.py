@@ -23,7 +23,9 @@ from typing import Iterable, Optional
 
 from ..domain.device import CPU, Device
 from ..domain.engine import RESERVED_IDS, Engine, EngineInfo
+from ..domain.engine_option import EngineOption, Values, as_text, resolve
 from ..domain.errors import PipelineError
+from .engine_options import read_options
 from .ply import read_points
 from .process import ProcessRunner
 from .toolchain import venv_python
@@ -40,8 +42,11 @@ PLACEHOLDERS = {
     "scene": (_ALWAYS | {"dataset", "steps"}, {"dataset", "output"}),
     "photo": (_ALWAYS | {"photo", "triangles"}, {"photo", "output"}),
 }
+# The name of the result can depend on the steps. Some trainers count them from zero.
+RESULT_PLACEHOLDERS = {"scene": {"steps", "last_step"}, "photo": set()}
+_BUILTIN = {"last_step"}.union(*(allowed for allowed, _ in PLACEHOLDERS.values()))
 _TEXTS = {"id", "name", "kind", "result", "license", "homepage"}
-_KNOWN = _TEXTS | {"description", "command", "needs_cuda", "non_commercial", "env"}
+_KNOWN = _TEXTS | {"description", "command", "needs_cuda", "non_commercial", "env", "options"}
 
 
 @dataclass(frozen=True)
@@ -54,16 +59,33 @@ class CustomEngine:
     result: str
     needs_cuda: bool = False
     env: dict[str, str] = field(default_factory=dict)
+    options: tuple[EngineOption, ...] = ()
 
-    def arguments(self, values: dict[str, object]) -> list[str]:
-        """The command with its placeholders filled in. No shell is involved."""
+    def arguments(self, values: dict[str, object], chosen: Optional[Values] = None) -> list[str]:
+        """The command with its placeholders filled in. No shell is involved.
+
+        ``chosen`` are values for the options of this engine. They are checked
+        again, because the job may have waited while the file was changed.
+        """
+        try:
+            own_values = resolve(self.options, chosen or {})
+        except ValueError as exc:
+            raise PipelineError(f"{self.info.name}: {exc}") from exc
+        switches = {f"{{{o.name}}}": o for o in self.options if o.type == "switch"}
         own = venv_python(self.folder)
         known = {
             "python": own if own.exists() else sys.executable,
             "folder": self.folder,
             **values,
+            **{name: as_text(value) for name, value in own_values.items()},
         }
-        return [_PLACEHOLDER.sub(lambda m: str(known[m[1]]), part) for part in self.command]
+        arguments = []
+        for part in self.command:
+            if switch := switches.get(part):
+                arguments += [switch.flag] if own_values[switch.name] else []
+            else:
+                arguments.append(_PLACEHOLDER.sub(lambda m: str(known[m[1]]), part))
+        return arguments
 
     def problem(self, has_card: bool) -> Optional[str]:
         """Why this engine cannot run here, or ``None``."""
@@ -79,13 +101,16 @@ class CustomEngine:
                 return f"{self.info.name}: the file {others[0]} was not found in its folder."
         return None
 
-    def find_result(self, output: Path) -> Path:
-        path = (output / self.result).resolve()
+    def find_result(self, output: Path, steps: int = 0) -> Path:
+        """The file the engine wrote. Never one outside ``output``."""
+        words = {"steps": steps, "last_step": steps - 1}
+        result = _PLACEHOLDER.sub(lambda m: str(words[m[1]]), self.result)
+        path = (output / result).resolve()
         if not path.is_relative_to(output.resolve()) or not path.is_file():
             files = sorted(p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file())
             more = f" and {len(files) - 5} more" if len(files) > 5 else ""
             wrote = f"It wrote {', '.join(files[:5])}{more}." if files else "It wrote no files."
-            raise PipelineError(f"{self.info.name} did not write {self.result}. {wrote}")
+            raise PipelineError(f"{self.info.name} did not write {result}. {wrote}")
         return path
 
 
@@ -119,10 +144,12 @@ def read_engine(manifest: Path) -> CustomEngine:
     command = data.get("command")
     if not isinstance(command, list) or not command or not all(isinstance(c, str) for c in command):
         raise ValueError("command must be a list of texts")
+    options = read_options(data.get("options", []), _BUILTIN, command)
     allowed, required = PLACEHOLDERS[data["kind"]]
+    own = {option.name for option in options}
     used = {name for part in command for name in _PLACEHOLDER.findall(part)}
-    if used - allowed:
-        unknown = ", ".join(sorted(used - allowed))
+    if used - allowed - own:
+        unknown = ", ".join(sorted(used - allowed - own))
         raise ValueError(f"unknown placeholders: {unknown}. The app fills in {_words(allowed)}.")
     if required - used:
         raise ValueError(f"command must use {_words(required - used)}")
@@ -130,6 +157,10 @@ def read_engine(manifest: Path) -> CustomEngine:
         raise ValueError(
             f"command starts with the program. Write {_words(late)} as entries of their own."
         )
+    in_result = RESULT_PLACEHOLDERS[data["kind"]]
+    if unknown := set(_PLACEHOLDER.findall(data["result"])) - in_result:
+        fills = f"fills in {_words(in_result)} there" if in_result else "fills in nothing there"
+        raise ValueError(f"result may not use {_words(unknown)}. The app {fills}.")
     for key in ("needs_cuda", "non_commercial"):
         if not isinstance(data.get(key, False), bool):
             raise ValueError(f"{key} must be true or false")
@@ -153,6 +184,7 @@ def read_engine(manifest: Path) -> CustomEngine:
         result=data["result"],
         needs_cuda=data.get("needs_cuda", False),
         env=env,
+        options=options,
     )
 
 
@@ -197,9 +229,11 @@ class CustomTrainer:
     """The SceneTrainer for an engine of kind ``scene``."""
 
     def __init__(
-        self, engine: CustomEngine, runner: ProcessRunner, environment: Optional[dict[str, str]] = None
+        self, engine: CustomEngine, runner: ProcessRunner,
+        environment: Optional[dict[str, str]] = None, options: Optional[Values] = None,
     ) -> None:
         self._engine = engine
+        self._options = options
         self._runner = runner
         self._environment = environment or {}
 
@@ -210,14 +244,16 @@ class CustomTrainer:
         staged = (await asyncio.to_thread(stage_dataset, dataset, target)).resolve()
         progress = TrainingProgress(iterations)
         await self._runner.run(
-            self._engine.arguments({"dataset": staged, "output": output, "steps": iterations}),
+            self._engine.arguments(
+                {"dataset": staged, "output": output, "steps": iterations}, self._options
+            ),
             f"{self._engine.info.name} training",
             cwd=self._engine.folder,
             env=_environment(self._engine, self._environment),
             on_line=progress,
         )
         progress.save(model_dir / "loss_curve.json")
-        result = self._engine.find_result(output)
+        result = self._engine.find_result(output, iterations)
         try:
             names = read_points(result).dtype.names
         except ValueError as exc:
@@ -236,9 +272,11 @@ class CustomModelBuilder:
     """The ModelBuilder for an engine of kind ``photo``."""
 
     def __init__(
-        self, engine: CustomEngine, runner: ProcessRunner, environment: Optional[dict[str, str]] = None
+        self, engine: CustomEngine, runner: ProcessRunner,
+        environment: Optional[dict[str, str]] = None, options: Optional[Values] = None,
     ) -> None:
         self._engine = engine
+        self._options = options
         self._runner = runner
         self._environment = environment or {}
 
@@ -247,7 +285,7 @@ class CustomModelBuilder:
         output.mkdir(parents=True, exist_ok=True)
         await self._runner.run(
             self._engine.arguments(
-                {"photo": photo.resolve(), "output": output, "triangles": triangles}
+                {"photo": photo.resolve(), "output": output, "triangles": triangles}, self._options
             ),
             f"{self._engine.info.name} model",
             cwd=self._engine.folder,
@@ -259,7 +297,7 @@ class CustomModelBuilder:
 def as_choice(engine: CustomEngine, devices: tuple[Device, ...]) -> Engine:
     cards = tuple(device.id for device in devices if device.has_cuda)
     usable = cards if engine.needs_cuda else (*cards, CPU)
-    return Engine(engine.id, engine.problem(bool(cards)), engine.info, usable)
+    return Engine(engine.id, engine.problem(bool(cards)), engine.info, usable, engine.options)
 
 
 def _main() -> int:

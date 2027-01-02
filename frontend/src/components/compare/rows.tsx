@@ -1,7 +1,7 @@
 import { ReactNode } from 'react'
 import { formatBytes, formatDuration } from '../../lib/format'
 import { HealthResponse, JobResult, JobSummary } from '../../types'
-import { engineOf, findEngine, isOnePhoto, jobFacts, sharesCameras } from '../job'
+import { engineOf, findEngine, isOnePhoto, jobFacts, ownFacts, sharesCameras } from '../job'
 import { TextLink } from '../ui'
 import { Curve } from './sides'
 
@@ -62,9 +62,10 @@ function cameras(job: JobResult, other: JobResult, shared: boolean): Cell {
  */
 export function comparisonRows(a: JobResult, b: JobResult, { health, jobs, curves = {} }: Context): Row[] {
   const sides = [a, b].map((job) => {
-    const facts = new Map(jobFacts(job, { health, jobs }))
+    const facts = new Map(jobFacts(job, { health, jobs, own: false }))
     return {
       job,
+      own: new Map(ownFacts(job, health)),
       fact: (name: string) => facts.get(name) as string | undefined,
       // A build that runs, failed or was cancelled has no results.
       missing: none(job.status === 'ready' ? 'Not known' : 'Not finished'),
@@ -96,6 +97,10 @@ export function comparisonRows(a: JobResult, b: JobResult, { health, jobs, curve
 
   add('Licence', ({ job }) => licence(job, health))
   add('Quality', ({ job, fact }) => (isOnePhoto(job) ? none('No training') : plain(fact('Quality'), none('Not known'))))
+  // Settings that only the engines have. Two engines with one of the same name share its row.
+  for (const name of new Set(sides.flatMap(({ own }) => [...own.keys()]))) {
+    add(name, ({ own }) => plain(own.get(name) as string | undefined, none('No such setting')))
+  }
   // The row about the cameras tells who got them for free, and was faster because of that.
   add('Time taken', ({ seconds, missing }) => (seconds == null ? missing : { text: formatDuration(seconds) }), {
     amount: ({ seconds }) => seconds,

@@ -31,6 +31,23 @@ export interface JobOptions {
   photo_angle?: string | null
   device?: string | null
   one_photo?: boolean | null
+  /** Values for the settings that an added engine has of its own. */
+  engine_options?: EngineValues | null
+}
+
+export type EngineValue = string | number | boolean
+export type EngineValues = Record<string, EngineValue>
+
+/** A setting that an added engine declares in its `engine.toml`. */
+export interface EngineSetting {
+  name: string
+  label: string
+  type: 'integer' | 'number' | 'choice' | 'switch'
+  default: EngineValue
+  description?: string
+  min?: number
+  max?: number
+  choices?: string[]
 }
 
 /** Sent by newer backends only. */
@@ -130,6 +147,8 @@ export interface EngineOption {
   custom?: boolean
   /** Ids of the devices that it can be told to use. */
   devices?: string[]
+  /** Settings of its own. Only added engines have them. */
+  options?: EngineSetting[]
 }
 
 /** Build the same photos again. What is left out stays as it was. */
@@ -141,6 +160,7 @@ export interface RebuildOptions {
   detail?: Detail
   photo_angle?: string
   device?: string
+  engine_options?: EngineValues
 }
 
 export interface SceneBounds {
