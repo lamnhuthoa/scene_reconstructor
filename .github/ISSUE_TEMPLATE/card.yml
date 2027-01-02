@@ -1,0 +1,47 @@
+name: It ran on my computer
+description: Tell us how a build went on your graphics card or system, also when it failed
+title: "Tried on: "
+labels: [hardware report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        So far builds have only been measured on a processor with Linux, so every report helps. Please do not attach photos of people who did not agree.
+  - type: input
+    id: computer
+    attributes:
+      label: Graphics card, memory of the card, operating system
+      placeholder: RTX 3060 with 12 GB, Windows 11
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version, and how you installed it
+      placeholder: 1.3.0 with Docker, or from source
+    validations: { required: true }
+  - type: input
+    id: build
+    attributes:
+      label: Engine, quality and number of photos
+      placeholder: Brush, Standard, 42 photos
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it go?
+      options:
+        - It worked
+        - It worked, but something was wrong
+        - It failed
+    validations: { required: true }
+  - type: input
+    id: time
+    attributes:
+      label: Time taken, and "Computed on"
+      description: Both are in the details of the finished scene.
+      placeholder: 14 min, RTX 3060
+  - type: textarea
+    id: more
+    attributes:
+      label: What did you notice?
+      description: The last lines of the job log if it failed. A picture of the scene if you like. Remove access keys and private paths.
