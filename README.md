@@ -157,6 +157,8 @@ To see how your engine compares, build the photos of an earlier scene again. To 
 cp -r engines/examples/relief engines/relief
 ```
 
+Engines can have settings of their own, for example a learning rate. Declare them in the file, and people can change them for each build and compare the results.
+
 The Engines page also has a form that writes `engine.toml` and checks it as you type. All entries are in [Add your own engine](engines/README.md).
 
 ## Results

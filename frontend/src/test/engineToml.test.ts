@@ -4,16 +4,19 @@ import {
   changeKind,
   checkDraft,
   folderName,
+  NEW_OPTION,
   readDraft,
   RELIEF,
   saveDraft,
   SMALL_BRUSH,
   suggestId,
   toFile,
+  withOption,
 } from '../components/engines/draft'
 import {
   adviseEngine,
   checkEngine,
+  checkOptions,
   EngineFile,
   engineToml,
   fileText,
@@ -22,6 +25,8 @@ import {
   splitCommand,
   tomlString,
 } from '../lib/engineToml'
+import { FileOption, readNumber, settingsSummary, valuesFor } from '../lib/engineOptions'
+import { EngineSetting } from '../types'
 
 /** A file of the repository. The types of Node are not installed, so its name is not a literal. */
 const fs: string = 'node:fs'
@@ -40,6 +45,7 @@ const GOOD: EngineFile = {
   non_commercial: false,
   homepage: 'https://example.com',
   env: [],
+  options: [],
 }
 const toml = (change: Partial<EngineFile> = {}) => fileText(engineToml({ ...GOOD, ...change }))
 
@@ -182,7 +188,6 @@ test.each<[Partial<EngineFile>, keyof EngineFile, RegExp]>([
   [{ command: ['x', '{dataset}', '{output}', '{steps}', '&&', 'y'] }, 'command', /There is no shell/],
   [{ command: ['x', '{dataset}', '{output}'] }, 'command', /Without {steps}/],
   [{ command: ['x', '--in={dataset}{output}', '{steps}'] }, 'command', /--in={dataset}{output} goes to the program as one argument/],
-  [{ result: '{output}/scene.ply' }, 'result', /after {output}/],
   [{ result: '../scene.ply' }, 'result', /only looks inside {output}/],
   [{ result: 'C:\\out\\scene.ply' }, 'result', /only looks inside {output}/],
   [{ result: 'mesh.glb' }, 'result', /PLY file/],
@@ -249,4 +254,125 @@ test('keeps the draft, and survives what somebody else saved', () => {
     expect(readDraft().draft).toEqual({ ...BLANK, id: broken.includes('ok') ? 'ok' : '' })
     expect(readDraft().from).toBe('blank')
   }
+})
+
+/* Settings of an engine */
+
+const DEPTH: FileOption = { name: 'depth', label: 'Depth', description: '', type: 'number', min: 0, max: 1, default: 0.1 }
+const MODE: FileOption = { name: 'mode', label: 'Mode', description: '', type: 'choice', choices: ['a', 'configs/b'], default: 'a' }
+const MASKS: FileOption = { name: 'masks', label: 'Masks', description: '', type: 'switch', flag: '--masks', default: false }
+const withOptions = (...options: FileOption[]): EngineFile => ({
+  ...GOOD,
+  command: [...GOOD.command, ...options.map(({ name }) => `{${name}}`)],
+  options,
+})
+
+test('settings are tables after everything else, and before the variables', () => {
+  const engine = withOptions({ ...DEPTH, description: 'How deep.', default: 0.00001 }, MODE, MASKS)
+  expect(checkEngine(engine)).toEqual({})
+  expect(fileText(engineToml({ ...engine, env: [['A', '1']] }))).toContain(
+    `homepage = "https://example.com"
+
+[[options]]
+name = "depth"
+label = "Depth"
+description = "How deep."
+type = "number"
+min = 0
+max = 1
+default = 0.00001
+
+[[options]]
+name = "mode"
+label = "Mode"
+type = "choice"
+choices = ["a", "configs/b"]
+default = "a"
+
+[[options]]
+name = "masks"
+label = "Masks"
+type = "switch"
+flag = "--masks"
+default = false
+
+[env]
+`,
+  )
+})
+
+test.each<[FileOption, RegExp]>([
+  [{ ...DEPTH, label: ' ' }, /Give it a label/],
+  [{ ...DEPTH, name: '' }, /Give it a word/],
+  [{ ...DEPTH, name: 'Depth' }, /small letters/],
+  [{ ...DEPTH, name: '2d' }, /letter first/],
+  [{ ...DEPTH, name: 'photo' }, /{photo} is already a word/],
+  [{ ...DEPTH, name: 'last_step' }, /already a word/],
+  [{ ...DEPTH, min: undefined }, /smallest value/],
+  [{ ...DEPTH, max: 0 }, /smaller than the largest/],
+  [{ ...DEPTH, max: 1e300 }, /too large/],
+  [{ ...DEPTH, type: 'integer', max: 1.5 }, /largest value as a whole number/],
+  [{ ...DEPTH, default: undefined }, /usual value/],
+  [{ ...DEPTH, default: 2 }, /does not fit. Write a number from 0 to 1/],
+  [{ ...DEPTH, type: 'integer', default: 0.5 }, /whole number from 0 to 1/],
+  [{ ...MODE, choices: ['a'] }, /2 to 20 choices/],
+  [{ ...MODE, choices: ['a', 'a'] }, /a is there twice/],
+  [{ ...MODE, choices: ['a', '--help'] }, /may not start with -/],
+  [{ ...MODE, choices: ['a', '/etc/passwd'] }, /lead out of the folder/],
+  [{ ...MODE, choices: ['a', 'b/../../c'] }, /lead out of the folder/],
+  [{ ...MODE, choices: ['a', 'C:\\b'] }, /lead out of the folder/],
+  [{ ...MODE, choices: ['a', 'x'.repeat(61)] }, /60 characters/],
+  [{ ...MASKS, flag: '' }, /one word/],
+  [{ ...MASKS, flag: '--a b' }, /one word/],
+])('a setting like %j is refused', (option, message) => {
+  const engine = withOptions(option)
+  expect(checkOptions(engine)[0]).toMatch(message)
+  expect(checkEngine(engine).options).toMatch(message)
+})
+
+test('a setting has to be in the command, a switch on its own, and only once in the list', () => {
+  expect(checkEngine({ ...withOptions(DEPTH), command: GOOD.command }).options).toMatch(/does not use {depth} yet/)
+  expect(checkEngine({ ...withOptions(MASKS), command: [...GOOD.command, '--x={masks}'] }).options).toMatch(/line of its own/)
+  expect(checkOptions(withOptions(DEPTH, MODE, DEPTH))).toEqual([undefined, undefined, 'The word depth is there twice.'])
+  // The command knows the word only while there is a setting for it.
+  expect(checkEngine({ ...withOptions(DEPTH), options: [] }).command).toMatch(/does not know {depth}/)
+})
+
+test('the name of the result can depend on the steps', () => {
+  const result = (name: string, more: Partial<EngineFile> = {}) => checkEngine({ ...GOOD, result: name, ...more }).result
+  expect(result('point_cloud/iteration_{steps}/point_cloud.ply')).toBeUndefined()
+  expect(result('ply/point_cloud_{last_step}.ply')).toBeUndefined()
+  expect(result('{output}/scene.ply')).toBe('Write the part after {output}/. The app only fills in {steps} and {last_step} here.')
+  expect(result('{dataset}/scene.ply')).toMatch(/{dataset} is for the command/)
+  expect(result('{steps}.glb', { kind: 'photo', command: ['x', '{photo}', '{output}'] })).toMatch(/fills in nothing here/)
+  const draft = { ...SMALL_BRUSH, result: 'out/scene_{last_step}.ply' }
+  expect(checkDraft(draft)).toEqual({})
+  expect(checkDraft(changeKind(draft, 'photo'))).toEqual({})
+})
+
+test('settings in the form are text, and stay in the draft', () => {
+  const draft = { ...BLANK, options: [{ ...NEW_OPTION, label: 'Rate', name: 'rate', type: 'number' as const, min: '0', max: '1', usual: '0,5' }] }
+  expect(toFile(draft).options[0]).toMatchObject({ min: 0, max: 1, default: 0.5 })
+  expect(withOption('train.py\n', draft.options[0])).toBe('train.py\n--rate\n{rate}')
+  expect(withOption('', { ...NEW_OPTION, name: 'masks', type: 'switch' })).toBe('{masks}')
+  saveDraft('blank', draft)
+  expect(readDraft().draft).toEqual(draft)
+  localStorage.setItem('scene-reconstructor.engine-draft', '{"options": [{"type": "toString", "name": 7, "label": "x"}, null, "a"]}')
+  expect(readDraft().draft.options).toEqual([{ ...NEW_OPTION, label: 'x' }, NEW_OPTION, NEW_OPTION])
+  localStorage.setItem('scene-reconstructor.engine-draft', '{"options": {"length": 3}}')
+  expect(readDraft().draft.options).toEqual([])
+})
+
+test('values that no longer fit are replaced by the usual ones', () => {
+  const settings = [DEPTH, MODE, MASKS] as EngineSetting[]
+  const usual = { depth: 0.1, mode: 'a', masks: false }
+  for (const broken of [undefined, null, 'x', 7, [], { depth: '0.5', mode: 'c', masks: 1, gone: 2 }, { depth: 7 }]) {
+    expect(valuesFor(settings, broken)).toEqual(usual)
+  }
+  expect(settingsSummary(settings, usual)).toBe('Usual')
+  expect(settingsSummary(settings, { ...usual, depth: 0.00002, masks: true })).toBe('Depth 0.00002, Masks On')
+  expect(settingsSummary(settings, { depth: 0, mode: 'configs/b', masks: true })).toBe('3 changed')
+  expect(['1', '-0.5', ' .5 ', '1e-3', '0,25', '', '-', '1.2.3', '0x10', 'Infinity', '1 --a'].map(readNumber)).toEqual([
+    1, -0.5, 0.5, 0.001, 0.25, undefined, undefined, undefined, undefined, undefined, undefined,
+  ])
 })

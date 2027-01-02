@@ -11,9 +11,9 @@ command = [
   "--max-resolution", "{max_resolution}",
   "--export-every", "{steps}",
   "--export-path", "{output}",
-  "--export-name", "scene_{steps}.ply",
+  "--export-name", "scene.ply",
 ]
-result = "scene_{steps}.ply"
+result = "scene.ply"
 license = "Apache-2.0"
 homepage = "https://github.com/ArthurBrussee/brush"
 

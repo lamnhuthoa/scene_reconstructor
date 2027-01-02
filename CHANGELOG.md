@@ -2,6 +2,23 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
+## Unreleased
+
+### New
+
+- Engines can have [settings of their own](engines/README.md#settings-of-your-own), declared as `[[options]]` in `engine.toml`. People change them on the Create page and in **Build again**, and see them in the details and the comparison. Over the API they are `engine_options`. The form for `engine.toml` writes them too
+- `result` in `engine.toml` can hold `{steps}` and `{last_step}`, for trainers that put the number of steps into the name of their file
+- The progress bar of tqdm counts the steps and draws the training error chart, as `step: 100 loss: 0.05` did before
+
+### Fixed
+
+- Cancelling a build and stopping the server now end everything an engine started, also behind a shell script, `conda run` or `torchrun`. Before, the real trainer could stay on the graphics card, and the next build waited for it
+
+### Changed
+
+- Words in braces in `result` other than these two are refused. Before, they were taken as a part of the name
+- The example engine `relief` has two settings, and its script takes its values by name. A copy of the old one works as before
+
 ## [1.2.0] - 2026-12-29
 
 ### New

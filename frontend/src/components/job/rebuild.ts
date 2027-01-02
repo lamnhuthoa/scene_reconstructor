@@ -4,6 +4,7 @@ import { Detail, EngineOption, HealthResponse, JobSummary, RebuildOptions } from
 import { AnyJob, engineOf, findEngine, isOnePhoto, sameScenes, sharesCameras } from './facts'
 import { hasAngle, QUALITIES } from '../../lib/choices'
 import { AUTO } from '../../lib/devices'
+import { settingsOf, valuesFor } from '../../lib/engineOptions'
 
 /** Every engine for this number of photos, also those that are not ready. */
 export function enginesFor(job: AnyJob, health: HealthResponse | null): EngineOption[] {
@@ -53,6 +54,7 @@ const USUAL: Omit<Choices, 'engine'> = {
   detail: 'balanced' as Detail,
   photo_angle: 'level',
   device: AUTO,
+  engine_options: {},
 }
 
 /** What the server takes for everything that is not sent to it. */
@@ -70,6 +72,7 @@ function kept(job: AnyJob, health: HealthResponse | null): Partial<Choices> {
     detail: options.detail ?? USUAL.detail,
     photo_angle: options.photo_angle ?? USUAL.photo_angle,
     device: options.device ?? USUAL.device,
+    engine_options: options.engine_options ?? USUAL.engine_options,
   }
 }
 
@@ -91,7 +94,14 @@ export function startChoices(job: AnyJob, health: HealthResponse | null): Choice
     iterations: QUALITIES.some(({ iterations }) => iterations === steps) ? (steps as number) : USUAL.iterations,
     cutout: Boolean(before.cutout && health?.cutout),
     device: before.device ?? USUAL.device,
+    engine_options: USUAL.engine_options,
   }
+}
+
+/** What the server takes for the settings of this engine: those of the old build, when it was the same one. */
+export function engineValues(job: AnyJob, health: HealthResponse | null, engine: string) {
+  const before = kept(job, health)
+  return valuesFor(settingsOf(findEngine(engine, health)), before.engine === engine ? before.engine_options : undefined)
 }
 
 /** What to send: only what differs from what the server takes by itself. */
@@ -100,7 +110,10 @@ export function changesOf(job: AnyJob, health: HealthResponse | null, chosen: Ch
   const used: (keyof Choices)[] = isOnePhoto(job)
     ? ['engine', 'detail', 'device', ...(hasAngle(chosen.engine) ? (['photo_angle'] as const) : [])]
     : ['engine', 'camera_method', 'iterations', 'cutout', 'detail', 'device']
-  return Object.fromEntries(used.filter((key) => chosen[key] !== before[key]).map((key) => [key, chosen[key]]))
+  const changes = Object.fromEntries(used.filter((key) => chosen[key] !== before[key]).map((key) => [key, chosen[key]]))
+  const usual = engineValues(job, health, chosen.engine)
+  const own = Object.entries(chosen.engine_options).filter(([name, value]) => name in usual && value !== usual[name])
+  return own.length ? { ...changes, engine_options: Object.fromEntries(own) } : changes
 }
 
 /**

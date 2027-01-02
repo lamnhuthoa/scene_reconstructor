@@ -176,9 +176,10 @@ export function FactRows({
     <dl className={`px-pad pb-3 ${
         fill ? 'lg:grid lg:min-h-0 lg:flex-1 lg:auto-rows-[minmax(min-content,3rem)] lg:content-start lg:pb-2 short:auto-rows-[minmax(min-content,2.5rem)]' : ''
       } ${className}`}>
-      {shown.map(([label, value]) => (
+      {shown.map(([label, value], index) => (
         <div
-          key={label}
+          // An engine can name a setting of its own like one of the others.
+          key={`${label} ${index}`}
           className="flex items-center justify-between gap-4 border-t py-1.5 first:border-t-0"
         >
           <dt className="shrink-0 text-ink-2">{label}</dt>

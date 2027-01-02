@@ -230,6 +230,57 @@ test('building again starts from the old settings and sends only what was change
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+const OWN: EngineOption['options'] = [
+  { name: 'sh_degree', label: 'Colour detail', type: 'integer', min: 0, max: 3, default: 2, description: 'More takes more memory.' },
+  { name: 'mode', label: 'Strategy', type: 'choice', choices: ['default', 'mcmc'], default: 'default' },
+  { name: 'masks', label: 'Use masks', type: 'switch', default: false },
+]
+const TUNED = { ...LAB, options: OWN }
+const WITH_OWN: HealthResponse = { ...HEALTH, engines: { ...HEALTH.engines!, trainers: [engine('3dgut'), TUNED] } }
+const TUNED_SCENE = job('a', {
+  metrics: metrics({ pipeline_mode: 'my_splats' }),
+  options: { ...OPTIONS, engine: 'my_splats', engine_options: { sh_degree: 3, mode: 'default', masks: false } },
+})
+
+test('building again keeps the settings of the engine, and sends those that changed', async () => {
+  serve(() => [TUNED_SCENE], { 'POST /api/jobs/a/rebuild': () => ({ body: { job_id: 'new', status: 'uploaded', message: '' } }) }, WITH_OWN)
+  const user = userEvent.setup()
+  show(<BuildAgain job={TUNED_SCENE} />)
+  await user.click(await buildAgain())
+  const row = screen.getByRole('button', { name: /^Engine settings/ })
+  expect(row).toHaveTextContent('Colour detail 3')
+  await user.click(row)
+  const dialog = screen.getByRole('dialog', { name: 'Engine settings' })
+  expect(within(dialog).getByLabelText('Colour detail')).toHaveValue('3')
+  await user.click(within(dialog).getByRole('radio', { name: 'mcmc' }))
+  await user.click(within(dialog).getByRole('button', { name: 'Use them' }))
+  await user.click(start())
+  await waitFor(() => expect(sent('/api/jobs/a/rebuild')).toEqual({ engine_options: { mode: 'mcmc' } }))
+})
+
+test('another engine begins with its own usual settings', async () => {
+  const before = { ...SCENE, options: { ...OPTIONS, engine_options: {} } }
+  serve(() => [before], { 'POST /api/jobs/a/rebuild': () => ({ body: { job_id: 'new', status: 'uploaded', message: '' } }) }, WITH_OWN)
+  const user = userEvent.setup()
+  show(<BuildAgain job={before} />)
+  await user.click(await buildAgain())
+  expect(screen.queryByRole('button', { name: /^Engine settings/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: /^Change\s*engine$/ }))
+  await user.click(screen.getByRole('radio', { name: /Lab splats/ }))
+  await user.click(screen.getByRole('button', { name: 'Use Lab splats' }))
+  expect(screen.getByRole('button', { name: /^Engine settings/ })).toHaveTextContent('Usual')
+  await user.click(start())
+  await waitFor(() => expect(sent('/api/jobs/a/rebuild')).toEqual({ engine: 'my_splats' }))
+})
+
+test('the settings of an engine are facts, also when it has lost them', () => {
+  const rows = (health: HealthResponse) => jobFacts(TUNED_SCENE, { health }).map(([name, value]) => `${name}: ${value}`)
+  expect(rows(WITH_OWN)).toEqual(expect.arrayContaining(['Colour detail: 3', 'Strategy: default', 'Use masks: Off']))
+  expect(rows(HEALTH)).toEqual(expect.arrayContaining(['sh_degree: 3', 'masks: Off']))
+  expect(jobFacts(TUNED_SCENE, { health: WITH_OWN, short: true }).map(([name]) => name)).not.toContain('Strategy')
+  expect(buildLabel(TUNED_SCENE, WITH_OWN)).toBe('Lab splats, High quality, Colour detail 3')
+})
+
 test('another way of photo matching finds the cameras again, and the dialog says so', async () => {
   serve(() => [SCENE], { 'POST /api/jobs/a/rebuild': () => ({ body: { job_id: 'new', status: 'uploaded', message: '' } }) })
   const user = userEvent.setup()

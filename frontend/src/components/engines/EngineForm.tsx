@@ -3,13 +3,16 @@ import { flushSync } from 'react-dom'
 import { EngineEntry, Messages, PLACEHOLDERS, splitCommand } from '../../lib/engineToml'
 import { AlertIcon } from '../icons'
 import { Button, Check, Field, Input, PanelHeading, Segmented, TextArea } from '../ui'
-import { changeKind, EngineDraft, suggestId } from './draft'
+import { changeKind, EngineDraft, suggestId, withOption } from './draft'
+import OptionFields from './OptionFields'
 
 export interface EngineFormProps {
   draft: EngineDraft
   onChange: (draft: EngineDraft) => void
   /** What the backend would refuse, for the fields where it is time to say so. */
   problems: Messages
+  /** The same for each setting of the engine, in their order. */
+  optionProblems: (string | undefined)[]
   /** What works, but may surprise. */
   advice: Messages
   /** The field with the focus, or null when it left. */
@@ -115,7 +118,11 @@ function CommandField({
         </div>
       )}
       <div role="group" aria-label="Words that the app fills in" className="flex flex-wrap gap-1 sm:gap-1.5">
-        {PLACEHOLDERS[draft.kind].words.map((word) => (
+        {[
+          ...PLACEHOLDERS[draft.kind].words,
+          // Settings of the engine are words too.
+          ...new Set(draft.options.map(({ name }) => name.trim()).filter((name) => name && !PLACEHOLDERS[draft.kind].words.includes(name))),
+        ].map((word) => (
           <Button
             key={word}
             size="sm"
@@ -137,7 +144,7 @@ const FROM = [
 ]
 
 /** The entries of `engine.toml` as fields, in the order in which people think about them. */
-export default function EngineForm({ draft, onChange, problems, advice, onFocus, onLeave }: EngineFormProps) {
+export default function EngineForm({ draft, onChange, problems, optionProblems, advice, onFocus, onLeave }: EngineFormProps) {
   const set = <K extends keyof EngineDraft>(key: K, value: EngineDraft[K]) => onChange({ ...draft, [key]: value })
 
   /** The id follows the name until somebody writes an own one. */
@@ -239,7 +246,12 @@ export default function EngineForm({ draft, onChange, problems, advice, onFocus,
           <Field
             label="Result"
             error={problems.result}
-            hint={hint('result', 'The file your program writes, without {output}/.')}
+            hint={hint(
+              'result',
+              draft.kind === 'scene'
+                ? 'The file your program writes, without {output}/. {steps} and {last_step}, which is one less, are filled in.'
+                : 'The file your program writes, without {output}/.',
+            )}
           >
             {(props) => (
               <Input
@@ -281,6 +293,16 @@ export default function EngineForm({ draft, onChange, problems, advice, onFocus,
             It needs an NVIDIA card with CUDA
           </Check>
         </div>
+      </Section>
+
+      <Section title="Its own settings">
+        <OptionFields
+          options={draft.options}
+          command={draft.command}
+          problems={optionProblems}
+          onChange={(options) => set('options', options)}
+          onUse={(option) => set('command', withOption(draft.command, option))}
+        />
       </Section>
 
       <Section title="Whose it is">

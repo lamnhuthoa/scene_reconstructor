@@ -32,7 +32,7 @@ import {
 } from '../components/ui'
 import { useBackend } from '../hooks/useBackend'
 import { useDesktop } from '../hooks/useMedia'
-import { adviseEngine, EngineEntry, engineToml, fileText, keptEngine } from '../lib/engineToml'
+import { adviseEngine, checkOptions, EngineEntry, engineToml, fileText, keptEngine } from '../lib/engineToml'
 import { REPO_URL } from '../lib/links'
 import { saveFile } from '../lib/saveFile'
 import '../components/engines/engines.css'
@@ -47,6 +47,7 @@ const LABELS: [EngineEntry, string][] = [
   ['command', 'command'],
   ['result', 'result'],
   ['env', 'variables'],
+  ['options', 'settings'],
   ['license', 'licence'],
   ['homepage', 'web page'],
 ]
@@ -94,6 +95,8 @@ export default function EngineBuilderPage() {
 
   function change(now: EngineDraft) {
     if (now.kind !== draft.kind && now.command.trim()) visit('command')
+    // A new setting is empty, and nobody has to read errors before writing anything.
+    if (now.options.length > draft.options.length) setVisited((before) => new Set([...before].filter((entry) => entry !== 'options')))
     setWork({ from, draft: now })
     setDownloaded(false)
   }
@@ -107,7 +110,10 @@ export default function EngineBuilderPage() {
 
   function showOpen() {
     visit(...ENTRIES)
-    form.current?.querySelector<HTMLElement>(`[data-entry="${open[0][0]}"] :is(input, textarea)`)?.focus()
+    const [first] = open[0]
+    const inside = first === 'options' ? '[data-problem]' : `[data-entry="${first}"]`
+    // A setting is marked with the next render.
+    setTimeout(() => form.current?.querySelector<HTMLElement>(`${inside} :is(input, textarea)`)?.focus())
   }
 
   const edited = !sameDraft(draft, STARTS[from].draft)
@@ -146,6 +152,7 @@ export default function EngineBuilderPage() {
             draft={draft}
             onChange={change}
             problems={shown}
+            optionProblems={visited.has('options') ? checkOptions(engine) : []}
             advice={advice}
             onFocus={setFocused}
             onLeave={(entry) => (entry === 'name' && draft.id ? visit('name', 'id') : visit(entry))}
@@ -172,13 +179,20 @@ export default function EngineBuilderPage() {
                 {kept.description && <p className="break-words text-meta text-ink-2">{kept.description}</p>}
                 <EngineLicence
                   engine={{
-                    ...kept,
+                    id: kept.id,
+                    name: kept.name,
+                    non_commercial: kept.non_commercial,
                     available: true,
                     license: kept.license || 'not named yet',
                     homepage: problems.homepage ? undefined : kept.homepage,
                   }}
                   className="block break-words"
                 />
+                {kept.options.some(({ label }) => label) && (
+                  <p className="break-words text-meta text-ink-2">
+                    Engine settings: {kept.options.map(({ label }) => label).filter(Boolean).join(', ')}
+                  </p>
+                )}
               </div>
             </div>
           </section>
@@ -186,7 +200,7 @@ export default function EngineBuilderPage() {
 
         <Panel title="What your program gets" area="gets" half>
           <div className="px-pad pb-4">
-            <ProgramGets kind={draft.kind} />
+            <ProgramGets kind={draft.kind} options={engine.options} />
           </div>
         </Panel>
 

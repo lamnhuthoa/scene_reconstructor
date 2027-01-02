@@ -4,14 +4,15 @@ import { useBackend } from '../../hooks/useBackend'
 import { useJobs } from '../../hooks/useJobs'
 import { DETAILS } from '../../lib/detail'
 import { deviceChoices, usableDevice } from '../../lib/devices'
+import { settingsOf, valuesFor } from '../../lib/engineOptions'
 import { engineText } from '../../lib/engines'
 import { countOf, sceneName } from '../../lib/format'
 import { rebuildJob } from '../../services/api'
 import { Detail } from '../../types'
 import { AlertIcon } from '../icons'
-import { Button, ButtonSize, ButtonVariant, Dialog, DockedAction, EngineLicence, EnginePicker, EngineRow, Notice, Segmented, TextLink } from '../ui'
+import { Button, ButtonSize, ButtonVariant, Dialog, DockedAction, EngineLicence, EnginePicker, EngineRow, EngineSettingsRow, Notice, Segmented, TextLink } from '../ui'
 import { AnyJob, engineName, engineOf, findEngine, isOnePhoto, photoCount } from './facts'
-import { CameraPlan, changesOf, Choices, enginesFor, planCameras, rebuildProblem, RebuildProblem, startChoices, useRebuildable } from './rebuild'
+import { CameraPlan, changesOf, Choices, enginesFor, engineValues, planCameras, rebuildProblem, RebuildProblem, startChoices, useRebuildable } from './rebuild'
 import { useHere } from './useHere'
 import { ANGLES, hasAngle, KEEPS, MATCHING, QUALITIES } from '../../lib/choices'
 
@@ -90,6 +91,7 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false }: Omit<RebuildDia
   const engine = findEngine(chosen.engine, health)
   const devices = deviceChoices(engine, health)
   chosen.device = usableDevice(chosen.device, devices)
+  chosen.engine_options = valuesFor(settingsOf(engine), changes.engine_options ?? engineValues(job, health, chosen.engine))
   const onePhoto = isOnePhoto(job)
   const methods = (health?.engines?.camera_methods ?? []).filter(({ available }) => available)
   const method = findEngine(chosen.camera_method, health)
@@ -253,6 +255,9 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false }: Omit<RebuildDia
                   </p>
                 )}
               </Setting>
+              <div className="bg-panel shadow-[0_-1px_0_var(--line)] empty:hidden">
+                <EngineSettingsRow engine={engine} values={chosen.engine_options} onChange={(engine_options) => choose({ engine_options })} />
+              </div>
             </div>
             {shown.map((setting, index) => (
               // Without a partner the first one takes the whole row, so no place stays empty.
@@ -271,7 +276,8 @@ function OpenRebuildDialog({ job, onClose, pickEngine = false }: Omit<RebuildDia
         value={chosen.engine}
         onChange={(id) => {
           picked.current = true
-          choose({ engine: id })
+          // The settings of one engine mean nothing to another one.
+          choose({ engine: id, engine_options: undefined })
         }}
         onClose={() => {
           if (picker === 'first' && !picked.current) onClose()

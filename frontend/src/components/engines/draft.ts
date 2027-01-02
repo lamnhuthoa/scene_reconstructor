@@ -1,12 +1,34 @@
+import { FileOption, MOST_OPTIONS, OPTION_TYPES, OptionType, readNumber } from '../../lib/engineOptions'
 import { checkEngine, EngineFile, EngineKind, Messages, RESERVED_IDS } from '../../lib/engineToml'
 import { local } from '../../lib/storage'
 
 const DRAFT_STORAGE = 'scene-reconstructor.engine-draft'
 
+/** A setting in the form. What belongs to another type stays, so that changing the type back loses nothing. */
+export interface OptionDraft {
+  name: string
+  label: string
+  description: string
+  type: OptionType
+  /** The usual value, except that of a switch. */
+  usual: string
+  min: string
+  max: string
+  /** One per line. */
+  choices: string
+  flag: string
+  on: boolean
+}
+
+export const NEW_OPTION: OptionDraft = {
+  name: '', label: '', description: '', type: 'integer', usual: '', min: '', max: '', choices: '', flag: '', on: false,
+}
+
 /** What is in the form: the lists are text with one entry per line. */
-export interface EngineDraft extends Omit<EngineFile, 'command' | 'env'> {
+export interface EngineDraft extends Omit<EngineFile, 'command' | 'env' | 'options'> {
   command: string
   env: string
+  options: OptionDraft[]
 }
 
 export const BLANK: EngineDraft = {
@@ -21,6 +43,7 @@ export const BLANK: EngineDraft = {
   non_commercial: false,
   homepage: '',
   env: '',
+  options: [],
 }
 
 /** The same as engines/examples in the repository. */
@@ -30,24 +53,37 @@ export const RELIEF: EngineDraft = {
   name: 'Photo relief',
   description: 'Bright parts stand out, dark parts sink in. An example engine.',
   kind: 'photo',
-  command: '{python}\nrelief.py\n{photo}\n{output}/model.glb\n{triangles}',
+  command: '{python}\nrelief.py\n{photo}\n{output}/model.glb\n--triangles\n{triangles}\n--depth\n{depth}\n{invert}',
   result: 'model.glb',
   license: 'Apache-2.0',
   homepage: 'https://github.com/lamnhuthoa/scene_reconstructor',
+  options: [
+    {
+      ...NEW_OPTION,
+      name: 'depth',
+      label: 'Depth',
+      description: 'As a part of the height of the photo.',
+      type: 'number',
+      min: '0.02',
+      max: '0.5',
+      usual: '0.1',
+    },
+    { ...NEW_OPTION, name: 'invert', label: 'Dark parts stand out', type: 'switch', flag: '--invert' },
+  ],
 }
 
 export const SMALL_BRUSH: EngineDraft = {
   ...BLANK,
   id: 'brush_small',
   name: 'Brush, small photos',
-  description: 'Trains on photos of 800 pixels. Quicker and softer.',
+  description: 'Trains on smaller photos. Quicker and softer.',
   command: [
     'brush_app',
     '{dataset}',
     '--total-steps',
     '{steps}',
     '--max-resolution',
-    '800',
+    '{max_resolution}',
     '--export-every',
     '{steps}',
     '--export-path',
@@ -58,6 +94,17 @@ export const SMALL_BRUSH: EngineDraft = {
   result: 'scene.ply',
   license: 'Apache-2.0',
   homepage: 'https://github.com/ArthurBrussee/brush',
+  options: [
+    {
+      ...NEW_OPTION,
+      name: 'max_resolution',
+      label: 'Longest side of a photo',
+      description: 'In pixels. Smaller is quicker and softer.',
+      min: '400',
+      max: '1600',
+      usual: '800',
+    },
+  ],
 }
 
 export type Start = 'blank' | 'relief' | 'brush'
@@ -82,6 +129,18 @@ const lines = (text: string) =>
 /** `NAME=value`, also as it is written in a terminal. */
 const VARIABLE = /^(?:export\s+|set\s+|\$env:)?([^\s="']+)\s*=\s*(.*)$/i
 
+function toOption(draft: OptionDraft): FileOption {
+  const { type } = draft
+  const option = { name: draft.name.trim(), label: draft.label.trim(), description: draft.description.trim(), type }
+  if (type === 'switch') return { ...option, flag: draft.flag.trim(), default: draft.on }
+  if (type === 'choice') {
+    const choices = lines(draft.choices)
+    // The first one, until somebody chose another.
+    return { ...option, choices, default: choices.includes(draft.usual) ? draft.usual : choices[0] }
+  }
+  return { ...option, min: readNumber(draft.min), max: readNumber(draft.max), default: readNumber(draft.usual) }
+}
+
 export function toFile(draft: EngineDraft): EngineFile {
   return {
     ...draft,
@@ -96,6 +155,7 @@ export function toFile(draft: EngineDraft): EngineFile {
       const match = VARIABLE.exec(line)
       return match ? [[match[1], match[2]] as [string, string]] : []
     }),
+    options: draft.options.map(toOption),
   }
 }
 
@@ -123,6 +183,12 @@ export function suggestId(name: string): string {
 /** A safe name for the folder of the engine. */
 export const folderName = (id: string) => suggestId(id).replace(/_/g, '-') || 'my-engine'
 
+/** How most programs take a setting: a flag with the same name, and the value after it. */
+export function withOption(command: string, { name, type }: OptionDraft): string {
+  const argument = type === 'switch' ? `{${name}}` : `--${name}\n{${name}}`
+  return [command.trimEnd(), argument].filter(Boolean).join('\n')
+}
+
 const SWAPS: [scene: string, photo: string][] = [
   ['{dataset}', '{photo}'],
   ['{steps}', '{triangles}'],
@@ -134,12 +200,24 @@ export function changeKind(draft: EngineDraft, kind: EngineKind): EngineDraft {
   if (kind === draft.kind) return draft
   const pairs = kind === 'photo' ? SWAPS : SWAPS.map(([scene, photo]) => [photo, scene])
   const swap = (text: string) => pairs.reduce((now, [old, other]) => now.split(old).join(other), text)
-  return { ...draft, kind, command: swap(draft.command), result: swap(draft.result) }
+  // One photo has no steps that the name of the result could depend on.
+  const result = kind === 'photo' ? draft.result.replace(/[_-]?\{(steps|last_step)\}/g, '') : draft.result
+  return { ...draft, kind, command: swap(draft.command), result: swap(result) }
 }
 
 const KEYS = Object.keys(BLANK) as (keyof EngineDraft)[]
 
-export const sameDraft = (a: EngineDraft, b: EngineDraft) => KEYS.every((key) => a[key] === b[key])
+export const sameDraft = (a: EngineDraft, b: EngineDraft) => KEYS.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]))
+
+/** Puts the saved texts into a draft, as far as they are what the draft has there. */
+function fill<T extends object>(blank: T, saved: unknown): T {
+  const draft = { ...blank }
+  for (const key of Object.keys(blank) as (keyof T)[]) {
+    const value = Object(saved)[key]
+    if (typeof value === typeof blank[key] && typeof value !== 'object') draft[key] = value
+  }
+  return draft
+}
 
 /** The draft of this browser, and the example it began with. */
 export function readDraft(): { from: Start; draft: EngineDraft } {
@@ -149,10 +227,12 @@ export function readDraft(): { from: Start; draft: EngineDraft } {
   } catch {
     // Not from this page, or cut off.
   }
-  const draft = { ...BLANK }
-  for (const key of KEYS) {
-    const value = saved?.[key]
-    if (typeof value === typeof BLANK[key]) Object.assign(draft, { [key]: value })
+  const draft = fill(BLANK, saved)
+  if (Array.isArray(saved?.options)) {
+    draft.options = saved.options.slice(0, MOST_OPTIONS).map((option) => {
+      const own = fill(NEW_OPTION, option)
+      return Object.keys(OPTION_TYPES).includes(own.type) ? own : { ...own, type: 'integer' as const }
+    })
   }
   if (draft.kind !== 'photo') draft.kind = 'scene'
   return { from: saved?.from === 'relief' || saved?.from === 'brush' ? saved.from : 'blank', draft }
