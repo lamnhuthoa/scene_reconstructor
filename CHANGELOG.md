@@ -2,7 +2,7 @@
 
 Changes that matter to people who use the app or write engines for it. The versions follow [Semantic Versioning](https://semver.org/): a new first number means that an `engine.toml`, the API or stored scenes need a change.
 
-## Unreleased
+## [1.3.0] - 2027-01-02
 
 ### New
 
@@ -18,6 +18,15 @@ Changes that matter to people who use the app or write engines for it. The versi
 
 - Words in braces in `result` other than these two are refused. Before, they were taken as a part of the name
 - The example engine `relief` has two settings, and its script takes its values by name. A copy of the old one works as before
+
+### Known limits
+
+- Nobody has trained with the original code of 3D Gaussian Splatting or with gsplat here. Settings, `{steps}` and the tqdm bar have been tested with a program that prints and writes like such a trainer
+- Ending everything an engine started has been tested with small programs on Linux, Windows and macOS, not with a real `conda run` or `torchrun`. Programs that an engine starts with `docker run -d` are not stopped
+- The whole app has been tested on Linux only. On Windows and macOS that is only the stopping of programs
+- Nothing has been tested with a real graphics card. If a build fails on yours, choose **Automatic**, and please [open an issue](https://github.com/lamnhuthoa/scene_reconstructor/issues)
+- Finding cards on Windows and macOS has been tested with recorded answers only
+- Pillow 13.0.0 has a [known flaw](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) in its ImageMath part without a fix so far. The app does not use that part
 
 ## [1.2.0] - 2026-12-29
 
