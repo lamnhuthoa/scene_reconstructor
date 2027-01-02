@@ -36,11 +36,12 @@ jobs:
         working-directory: backend
 
   # Stopping a program with all it started works differently on each system.
+  # macos-latest is the same macOS on Apple chips, and GitHub is often short of those computers.
   programs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
